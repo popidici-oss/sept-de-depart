@@ -5,6 +5,7 @@ import 'club.dart';
 import 'monde.dart';
 import 'extras.dart';
 import 'amateurs.dart';
+import 'supporters.dart';
 
 // Monde « léger » : seulement la pyramide, pour l'écran de choix du club.
 Monde creerMondeLeger(Map<String, dynamic> d) => _structure(d, 0, 0, Random(0));
@@ -77,6 +78,7 @@ Monde creerMonde(Map<String, dynamic> d, int moi, int graine) {
         1 + r.nextInt(12), saison));
   }
   m.objectif = objectifSaison(m);
+  nouvelleSaisonSupporters(m, r);
   m.message('Bienvenue au club',
       'Le président de ${mon.nom} vous souhaite la bienvenue. Objectif de la saison : '
       '${m.objectif}. Bon courage, coach !');

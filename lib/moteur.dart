@@ -158,6 +158,7 @@ class Match {
   final Camp a, b;
   final Random r;
   final bool domicileA;
+  final double bonusDomicile; // avantage du terrain (l'ambiance de la salle compte)
   final possessions = <Possession>[];
   final stats = <Joueur, Stat>{};
   final blesses = <Joueur>[];
@@ -174,7 +175,7 @@ class Match {
   bool pauseMiTemps = false;
   late final Map<Joueur, double> _humeur;
 
-  Match(this.a, this.b, this.r, {this.domicileA = true}) {
+  Match(this.a, this.b, this.r, {this.domicileA = true, this.bonusDomicile = 0.015}) {
     for (final j in [...a.feuille, ...b.feuille]) {
       stats[j] = Stat();
     }
@@ -466,7 +467,7 @@ class Match {
           (valTir * kA(tireur) - valGb) * 0.013 +
           (placee ? (moyA((j) => j.jeuPasse) - moyD((j) => j.defense)) * 0.006 : 0) +
           ecart * 0.07 +
-          ((ia == 0) == domicileA ? 0.015 : 0) +
+          ((ia == 0) == domicileA ? bonusDomicile : 0) +
           (marque != null && tireur != marque ? 0.015 : 0);
       if (butVide) p += 0.3;
       // Gestes techniques : roucoulette, lob, chabala. Tentés par les joueurs créatifs,

@@ -9,6 +9,7 @@ import 'extras.dart';
 import 'carriere.dart';
 import 'transferts.dart';
 import 'amateurs.dart';
+import 'supporters.dart';
 import '../moteur.dart' show Match, Camp;
 
 // ------------------------------------------------------------------ feuille de match
@@ -239,14 +240,29 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
         if (identical(p, maPoule)) {
           final match = (rc.concerne(moi) && monMatch != null)
               ? monMatch
-              : (Match(campDeEquipe(m, rc.dom), campDeEquipe(m, rc.ext), r)
+              : (Match(campDeEquipe(m, rc.dom), campDeEquipe(m, rc.ext), r,
+                  bonusDomicile: rc.dom == moi ? m.supporters.bonusDomicile : 0.015)
                 ..simuler());
           rc.bd = match.scoreA;
           rc.be = match.scoreB;
           enregistrerMatch(m, match, r);
           if (rc.concerne(moi)) {
             _apresMonMatch(m, rc, moi);
-            _recettesMatch(m, rc.dom == moi, r, derby: estDerby(m, rc.dom, rc.ext));
+            final derby = estDerby(m, rc.dom, rc.ext);
+            final domicile = rc.dom == moi;
+            final spect = domicile
+                ? min(capaciteSalle[m.monClub.palier(Inst.salle)], (spectateurs(m) * (derby ? 1.6 : 1)).round())
+                : 0;
+            final monCamp = domicile ? match.a : match.b;
+            supportersApresMatch(m,
+                domicile: domicile,
+                pour: domicile ? rc.bd! : rc.be!,
+                contre: domicile ? rc.be! : rc.bd!,
+                derby: derby,
+                spectateurs: spect,
+                jeunesAlignes: monCamp.feuille.where((j) => j.age <= 21 && match.stats[j]!.minutes > 5).length,
+                gestes: monCamp.feuille.fold(0, (s, j) => s + match.stats[j]!.gestes));
+            _recettesMatch(m, domicile, r, derby: derby);
           }
         } else {
           final (bd, be) = Monde.scoreRapide(m.forceReelle(rc.dom), m.forceReelle(rc.ext), r);
@@ -273,6 +289,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
     if (autre.idx != m.moi && autre.effectif != null) _blessuresEtForme(m, autre, r);
   }
   tourDeCoupe(m, r);
+  conflitsDeLaSemaine(m, r);
   vieDeGroupe(m, r);
   avancerMission(m);
   treveInternationale(m);
@@ -377,7 +394,7 @@ int spectateurs(Monde m) {
   final c = m.monClub;
   final niv = m.niveauClub(m.moi);
   final base = const {1: 4000, 2: 1800, 3: 900, 4: 500, 5: 300, 6: 180, 7: 130, 8: 100}[niv] ?? 60;
-  final attrait = (0.6 + c.reputation / 100) * (1 + 0.1 * c.palier(Inst.parking));
+  final attrait = (0.6 + c.reputation / 100) * (1 + 0.1 * c.palier(Inst.parking)) * m.supporters.attrait;
   return min(capaciteSalle[c.palier(Inst.salle)], (base * attrait * effetPrix(m)).round());
 }
 
@@ -432,6 +449,7 @@ Bilan finDeSaison(Monde m, Random r) {
   }
   noterHistorique(m);
   staffFinDeSaison(m, r);
+  supportersFinDeSaison(m, monRang, cl.length, bilan.lignes);
   bilan.lignes.addAll(trophees(m));
   retourDesPrets(m, bilan.lignes);
   // 2. Montées et descentes.
@@ -532,6 +550,8 @@ Bilan finDeSaison(Monde m, Random r) {
         'D\'autres clubs vous proposent un poste (voir l\'accueil).');
   }
   m.objectif = objectifSaison(m);
+  nouvelleSaisonSupporters(m, r);
+  m.conflits.clear();
   m.message('Nouvelle saison ${m.saison}-${m.saison + 1}',
       '${bilan.lignes.join('\n')}\n\nObjectif fixé par le président : ${m.objectif}.');
   return bilan;

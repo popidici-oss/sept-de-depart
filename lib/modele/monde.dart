@@ -9,6 +9,7 @@ import 'joueur.dart';
 import 'club.dart';
 import 'extras.dart';
 import 'amateurs.dart';
+import 'supporters.dart';
 
 class Club {
   final int idx;
@@ -170,6 +171,8 @@ class Monde {
   final Set<int> suivis = {}; // joueurs de ma liste de suivi (bien connus)
   final List<PetiteAnnonce> annonces = [];
   final List<Joueur> jeunesProposes = []; // -18 ans qui peuvent monter en seniors
+  Supporters supporters = Supporters();
+  final List<Conflit> conflits = [];
   (int, int)? mission; // recruteur en mission : (ligue, semaines restantes)
   bool limoge = false;
   final List<Joueur> libres = []; // joueurs sans club

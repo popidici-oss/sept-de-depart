@@ -11,6 +11,7 @@ import '../modele/transferts.dart';
 import '../modele/extras.dart';
 import '../modele/carriere.dart';
 import '../modele/amateurs.dart';
+import '../modele/supporters.dart';
 import 'commun.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
@@ -32,6 +33,7 @@ const _onglets = [
   (Icons.person_search, 'Recrutem.'),
   (Icons.leaderboard, 'Compét.'),
   (Icons.calendar_month, 'Calendrier'),
+  (Icons.campaign, 'Supporters'),
 ];
 
 class _BureauState extends State<Bureau> {
@@ -58,7 +60,8 @@ class _BureauState extends State<Bureau> {
         5 => _club(),
         6 => Recrutement(maj: maj),
         7 => _competitions(),
-        _ => _calendrier(),
+        8 => _calendrier(),
+        _ => _supporters(),
       },
     );
     return Scaffold(
@@ -243,6 +246,7 @@ class _BureauState extends State<Bureau> {
       ]),
       if (m.prepa > 0) _preparation(),
       if (m.jeunesProposes.isNotEmpty) _jeunes(),
+      if (m.conflits.isNotEmpty) _conflits(),
       if (m.offres.isNotEmpty) _offres(),
       if (m.offresEmploi.isNotEmpty) _offresEmploi(),
       _miniClassement(),
@@ -366,6 +370,64 @@ class _BureauState extends State<Bureau> {
           ),
       ]);
 
+  Widget _conflits() => carte([
+        titre(context, 'Vie du vestiaire'),
+        for (final k in [...m.conflits]) ...[
+          Text(k.texte),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (var i = 0; i < reponsesConflit(k).length; i++)
+              OutlinedButton(
+                onPressed: () async {
+                  final t = resoudreConflit(m, k, i, Jeu.r);
+                  setState(() {});
+                  sauver();
+                  await information(context, 'Vie du vestiaire', t);
+                },
+                child: Text(reponsesConflit(k)[i]),
+              ),
+          ]),
+          const SizedBox(height: 8),
+        ],
+      ]);
+
+  Widget _supporters() {
+    final s = m.supporters;
+    Widget barre(String t, int v, Color col) => Row(children: [
+          SizedBox(width: 130, child: Text(t)),
+          Expanded(child: LinearProgressIndicator(value: v / 100, minHeight: 9, color: col)),
+          const SizedBox(width: 8),
+          SizedBox(width: 44, child: Text('$v %')),
+        ]);
+    return ListView(children: [
+      carte([
+        titre(context, nomSupporters(c)),
+        barre('Satisfaction', s.satisfaction, s.satisfaction >= 60 ? Colors.greenAccent : s.satisfaction >= 35 ? Colors.amber : Colors.redAccent),
+        const SizedBox(height: 6),
+        barre('Ambiance en salle', s.ambiance, Colors.orangeAccent),
+        const SizedBox(height: 8),
+        Text('Une salle chaude pousse l\'équipe : avantage du terrain ${(s.bonusDomicile * 100).toStringAsFixed(1)} points de réussite au tir.',
+            style: const TextStyle(fontSize: 12, color: Colors.white60)),
+      ]),
+      carte([
+        titre(context, 'Chiffres de la saison'),
+        Text('Abonnés : ${s.abonnes}'),
+        Text('Affluence moyenne : ${s.moyenne} (${s.affluences.length} matchs à domicile)'),
+        Text('Record d\'affluence : ${s.record}'),
+        Text('Capacité de la salle : ${capaciteSalle[c.palier(Inst.salle)]} places'),
+        if (s.affluences.isNotEmpty) Text('Dernières affluences : ${s.affluences.reversed.take(8).join(' · ')}'),
+      ]),
+      carte([
+        titre(context, 'Ce qu\'ils attendent cette saison'),
+        Text(s.attente),
+        Text('Avancement : ${s.progresAttente}', style: const TextStyle(fontSize: 12, color: Colors.white60)),
+        const SizedBox(height: 6),
+        const Text('Ce qui les fait réagir : les résultats (surtout les derbys), les larges victoires, les jeunes du club '
+            'qui jouent, les beaux gestes, le prix des places, le départ des meilleurs joueurs.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+      ]),
+    ]);
+  }
+
   Widget _offresEmploi() => carte([
         titre(context, 'Des clubs veulent vous engager'),
         for (final cl in [...m.offresEmploi])
@@ -472,7 +534,8 @@ class _BureauState extends State<Bureau> {
     Match? joue;
     if (rc != null && anime) {
       final a = campDeEquipe(m, rc.dom), b = campDeEquipe(m, rc.ext);
-      final match = Match(a, b, Jeu.r);
+      final match = Match(a, b, Jeu.r,
+          bonusDomicile: rc.dom == m.monEquipe ? m.supporters.bonusDomicile : 0.015);
       final moi = rc.dom == m.monEquipe ? 0 : 1;
       joue = await Navigator.push<Match>(
           context, MaterialPageRoute(builder: (_) => EcranMatch(match, moi, c.tactique)));
