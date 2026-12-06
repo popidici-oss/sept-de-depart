@@ -19,8 +19,11 @@ class Camp {
   final Map<Joueur, double> fatigue = {};
   int tempsMorts = 3;
   double cohesion; // 0 à 1
+  double maitriseDef, maitriseAtt; // automatismes collectifs (0 à 1)
+  double poids; // importance du collectif à ce niveau
   Camp(this.nom, this.couleur, this.feuille, this.tactique,
-      {List<Joueur>? titulaires, this.tireur7m, this.cohesion = 0.7}) {
+      {List<Joueur>? titulaires, this.tireur7m, this.cohesion = 0.7, this.maitriseDef = 0.6,
+      this.maitriseAtt = 0.6, this.poids = 0.5}) {
     for (final j in feuille) {
       fatigue[j] = 0;
     }
@@ -332,7 +335,9 @@ class Match {
       final pPerte = 0.10 +
           (moyD((j) => j.v(Attr.interception) * 0.5 + j.defense * 0.5) - moyA((j) => j.jeuPasse)) *
               0.008 +
-          _modPerte[D.tactique.defense]! +
+          _modPerte[D.tactique.defense]! * (0.3 + 0.7 * D.maitriseDef) -
+          (A.maitriseAtt - 0.5) * 0.05 * A.poids +
+          (D.maitriseDef - 0.5) * 0.04 * D.poids +
           (rythme == Rythme.rapide ? 0.025 : rythme == Rythme.lent ? -0.02 : 0) -
           ecart * 0.02;
       final pSept = 0.075 + (exclu != null ? 0.3 : 0);
@@ -387,7 +392,8 @@ class Match {
       };
       final valGb = (zone == 'loin' || zone == 'sept' ? gb.gardien : gb.gardienFace) * kD(gb);
       var p = (butVide ? 0.9 : _base[zone]!) +
-          (placee ? _modTir[D.tactique.defense]![zone]! : 0) +
+          (placee ? _modTir[D.tactique.defense]![zone]! * (0.3 + 0.7 * D.maitriseDef) : 0) +
+          (placee ? (A.maitriseAtt - 0.5) * 0.06 * A.poids - (D.maitriseDef - 0.5) * 0.06 * D.poids : 0) +
           (valTir * kA(tireur) - valGb) * 0.013 +
           (placee ? (moyA((j) => j.jeuPasse) - moyD((j) => j.defense)) * 0.006 : 0) +
           ecart * 0.07 +

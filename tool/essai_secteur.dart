@@ -28,5 +28,6 @@ void main() {
   final pro = m.equipes.indexWhere((e) => m.niveauDe(m.equipes.indexOf(e)) == 1);
   final eff = m.effectifDe(m.equipes[pro].club);
   print('${m.clubs[m.equipes[pro].club].nom} : ${eff.map((j) => '${j.court} ${j.nation} ${abrPoste[j.poste]} ${j.taille}cm ${j.poids}kg').take(8).join(' | ')}');
+  print('annonces : ${m.annonces.length} ; maîtrise défense : ${m.monClub.autoDef} ; jeunes proposés : ${m.jeunesProposes.length}');
   print('étrangers : ${eff.where((j) => j.nation != 'FRA').length}/${eff.length}');
 }

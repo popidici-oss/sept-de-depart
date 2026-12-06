@@ -16,7 +16,7 @@ void main() async {
   final moi = m0.equipes[bas].club;
   final m = creerMonde(fixe, moi, 42);
   print('création ${sw.elapsedMilliseconds} ms ; mon club ${m.monClub.nom} niveau ${m.niveauClub(moi)} ; ${m.divisionDe(m.monEquipe).nom}');
-  final r = Random(1);
+  final r = Random(2);
   for (var s = 0; s < 3; s++) {
     sw.reset();
     while (!m.saisonFinie) { semaineSuivante(m, r); }

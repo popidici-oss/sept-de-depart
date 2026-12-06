@@ -10,6 +10,7 @@ import '../modele/vie.dart';
 import '../modele/transferts.dart';
 import '../modele/extras.dart';
 import '../modele/carriere.dart';
+import '../modele/amateurs.dart';
 import 'commun.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
@@ -240,6 +241,7 @@ class _BureauState extends State<Bureau> {
         ),
       ]),
       if (m.prepa > 0) _preparation(),
+      if (m.jeunesProposes.isNotEmpty) _jeunes(),
       if (m.offres.isNotEmpty) _offres(),
       if (m.offresEmploi.isNotEmpty) _offresEmploi(),
       _miniClassement(),
@@ -325,6 +327,43 @@ class _BureauState extends State<Bureau> {
         ]),
     ]);
   }
+
+  Widget _jeunes() => carte([
+        titre(context, 'Les -18 ans qui montent en seniors'),
+        const Text('Les jeunes du club arrivent de la catégorie d\'âge inférieure. Intègre ceux qui ont de l\'avenir : '
+            'ils coûtent peu et progressent vite. Les autres ne seront pas gardés.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+        for (final j in [...m.jeunesProposes])
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text('${j.complet} — ${nomPoste[j.poste]}, ${j.age} ans, ${j.taille} cm'),
+            subtitle: Text('Note ${j.noteEntiere} · potentiel estimé ${(j.potentiel - 2).clamp(1, 20)}-${(j.potentiel + 2).clamp(1, 20)} · ${j.infoP.nom}'),
+            trailing: Wrap(spacing: 6, children: [
+              TextButton(
+                  onPressed: () => setState(() {
+                        m.jeunesProposes.remove(j);
+                        sauver();
+                      }),
+                  child: const Text('Non')),
+              FilledButton(
+                onPressed: () => setState(() {
+                  m.jeunesProposes.remove(j);
+                  final pris = m.effectifDe(m.moi).map((x) => x.numero).toSet();
+                  var n = 20;
+                  while (pris.contains(n)) {
+                    n++;
+                  }
+                  j.numero = n;
+                  m.effectifDe(m.moi).add(j);
+                  m.message('Intégration', '${j.complet} rejoint le groupe seniors.');
+                  sauver();
+                }),
+                child: const Text('Intégrer'),
+              ),
+            ]),
+          ),
+      ]);
 
   Widget _offresEmploi() => carte([
         titre(context, 'Des clubs veulent vous engager'),
@@ -605,8 +644,14 @@ class _BureauState extends State<Bureau> {
     return ListView(children: [
       carte([
         titre(context, 'Consignes de jeu'),
-        choix('Défense', t.defense, nomSysteme, (v) => t.defense = v, aideSysteme[t.defense]),
-        choix('Attaque', t.style, nomStyle, (v) => t.style = v),
+        choix('Défense', t.defense, nomSysteme, (v) => t.defense = v,
+            '${aideSysteme[t.defense]}\nMaîtrise par ton équipe : ${c.autoDef[t.defense] ?? 30} %'),
+        choix('Attaque', t.style, nomStyle, (v) => t.style = v, 'Maîtrise par ton équipe : ${c.autoAtt[t.style] ?? 30} %'),
+        Text(
+            'Un système mal maîtrisé perd beaucoup de son efficacité, surtout en amateur : travaille-le à '
+            'l\'entraînement (thème « Tactique et mental ») et en match. Les systèmes délaissés s\'oublient peu à peu.',
+            style: const TextStyle(fontSize: 12, color: Colors.white60)),
+        const SizedBox(height: 8),
         choix('Rythme', t.rythme, nomRythme, (v) => t.rythme = v),
         choix('Jouer à 7 contre 6 (sans gardien)', t.septSix, nomSeptSix, (v) => t.septSix = v,
             'Un joueur de champ remplace le gardien en attaque : plus de solutions, mais le but est vide si on perd le ballon.'),
@@ -1129,6 +1174,27 @@ class _RecrutementState extends State<Recrutement> {
                   '(${emploisLibres(m)} emploi(s) disponible(s) chez tes partenaires).',
           style: const TextStyle(fontSize: 12, color: Colors.white70)),
       Text(texteFenetre(m), style: const TextStyle(fontSize: 12, color: Colors.white70)),
+      if (m.annonces.isNotEmpty)
+        ExpansionTile(
+          initiallyExpanded: true,
+          tilePadding: EdgeInsets.zero,
+          title: Text('Petites annonces : ${m.annonces.length} joueur(s) arrivent dans la région et cherchent un club'),
+          children: [
+            for (final a in m.annonces)
+              ListTile(
+                dense: true,
+                title: Text('${a.j.complet} — ${nomPoste[a.j.poste]}, ${a.j.age} ans · note ${valeur(a.j.noteEntiere, flou(m, a.j))}'),
+                subtitle: Text('${a.raison} (encore ${pluriel(a.semainesRestantes, 'semaine')})'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => FicheJoueur(a.j)));
+                  await Jeu.sauver();
+                  widget.maj();
+                  if (mounted) setState(() {});
+                },
+              ),
+          ],
+        ),
       if (c.staffDe(Role.recruteur) != null)
         Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text(m.mission != null

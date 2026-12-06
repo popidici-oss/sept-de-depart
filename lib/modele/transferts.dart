@@ -8,6 +8,7 @@ import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
 import 'extras.dart';
+import 'amateurs.dart';
 
 const distanceSansEmploi = 50.0; // km
 
@@ -21,6 +22,7 @@ double distanceKm(double la1, double lo1, double la2, double lo2) {
 
 // Où habite un joueur : chez son club, ou (s'il est libre) là où il a été créé.
 (double, double) domicile(Monde m, Joueur j) {
+  if (estAnnonce(m, j)) return (m.monClub.lat, m.monClub.lon); // il arrive dans la région
   final c = clubDe(m, j) ?? m.clubs[j.id % m.clubs.length]; // libre : un club « d'origine »
   return (c.lat, c.lon);
 }
@@ -93,6 +95,12 @@ Reponse evaluer(Monde m, Joueur j, Proposition p) {
   if (!plein && p.emploi && emploisLibres(m) <= 0) {
     return Reponse(false, 'Vos partenaires n\'ont plus d\'emploi disponible à proposer.');
   }
+  // Joueur d'une petite annonce : il cherche un club près de son nouveau domicile.
+  if (estAnnonce(m, j)) {
+    final dem = pleinTemps(monNiv) ? salaireDemande(m, j) : 0;
+    if (p.salaire < dem * 0.9) return Reponse(false, 'Il demande au moins $dem € par mois.', dem);
+    return Reponse(true, 'Il est ravi de trouver un club près de chez lui !');
+  }
   // 2. Niveau : on ne descend pas de plusieurs divisions (sauf pour un vrai projet de vie).
   if (club != null && monNiv > sonNiv + 1 && !(p.emploi && dist > distanceSansEmploi)) {
     return Reponse(false, 'Il joue plus haut et ne veut pas descendre de niveau.');
@@ -128,6 +136,7 @@ void signer(Monde m, Joueur j, Proposition p) {
   final ancien = clubDe(m, j);
   ancien?.effectif?.remove(j);
   m.libres.remove(j);
+  m.annonces.removeWhere((a) => identical(a.j, j));
   if (ancien != null) {
     ancien.solde += p.indemnite;
     ancien.titulaires.remove(j.id);

@@ -8,6 +8,7 @@ import 'dart:math';
 import 'joueur.dart';
 import 'club.dart';
 import 'extras.dart';
+import 'amateurs.dart';
 
 class Club {
   final int idx;
@@ -31,6 +32,8 @@ class Club {
   int cohesion = 70; // 0 à 100 : les recrues doivent s'intégrer
   int? prixPlace; // null = prix conseillé
   final Map<int, int> tuteurs = {}; // id du jeune -> id de son tuteur
+  final Map<Systeme, int> autoDef = {}; // maîtrise de chaque défense (0 à 100)
+  final Map<Style, int> autoAtt = {}; // maîtrise de chaque style d'attaque
   final List<String> palmares = [];
   // Construction en cours : installation, palier visé, semaines restantes.
   (int, int, int)? chantier;
@@ -59,7 +62,8 @@ class Club {
         'tac': tactique.versJson(), 'th': theme.index, 'int': intensite.index,
         'ti': travailIndiv.map((k, v) => MapEntry('$k', v.index)),
         'cap': capitaine, 't7': tireur7m, 'tit': titulaires, 'pal': palmares,
-        'coh': cohesion, 'prix': prixPlace, 'tut': tuteurs.map((k, v) => MapEntry('$k', v)),
+        'coh': cohesion, 'prix': prixPlace,
+        'ad': autoDef.map((k, v) => MapEntry('${k.index}', v)), 'aa': autoAtt.map((k, v) => MapEntry('${k.index}', v)), 'tut': tuteurs.map((k, v) => MapEntry('$k', v)),
         'ch': chantier == null ? null : [chantier!.$1, chantier!.$2, chantier!.$3],
         'nom': nom,
       };
@@ -81,6 +85,8 @@ class Club {
     tireur7m = j['t7'];
     titulaires = List<int>.from(j['tit']);
     cohesion = j['coh'] ?? 70;
+    ((j['ad'] ?? {}) as Map).forEach((k, v) => autoDef[Systeme.values[int.parse(k)]] = v);
+    ((j['aa'] ?? {}) as Map).forEach((k, v) => autoAtt[Style.values[int.parse(k)]] = v);
     prixPlace = j['prix'];
     ((j['tut'] ?? {}) as Map).forEach((k, v) => tuteurs[int.parse(k)] = v);
     palmares.addAll(List<String>.from(j['pal']));
@@ -155,6 +161,8 @@ class Monde {
   final List<String> actualites = [];
   final List<int> offresEmploi = []; // clubs qui me proposent un poste
   final Set<int> suivis = {}; // joueurs de ma liste de suivi (bien connus)
+  final List<PetiteAnnonce> annonces = [];
+  final List<Joueur> jeunesProposes = []; // -18 ans qui peuvent monter en seniors
   (int, int)? mission; // recruteur en mission : (ligue, semaines restantes)
   bool limoge = false;
   final List<Joueur> libres = []; // joueurs sans club

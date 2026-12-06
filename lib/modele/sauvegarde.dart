@@ -6,6 +6,7 @@ import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
 import 'extras.dart';
+import 'amateurs.dart';
 
 Map<String, dynamic> versJson(Monde m) => {
       'v': 1,
@@ -37,7 +38,9 @@ Map<String, dynamic> versJson(Monde m) => {
       'histo': m.historique,
       'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee, 'prepa': m.prepa, 'acs': m.amicalCetteSemaine,
       'prets': [for (final p in m.prets) [p.$1, p.$2]], 'actu': m.actualites, 'oe': m.offresEmploi,
-      'suivis': m.suivis.toList(), 'mission': m.mission == null ? null : [m.mission!.$1, m.mission!.$2],
+      'suivis': m.suivis.toList(),
+      'annonces': [for (final a in m.annonces) a.versJson()],
+      'jeunes': [for (final j in m.jeunesProposes) j.versJson()], 'mission': m.mission == null ? null : [m.mission!.$1, m.mission!.$2],
     };
 
 Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
@@ -100,6 +103,8 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.actualites.addAll(List<String>.from(s['actu'] ?? []));
   m.offresEmploi.addAll(List<int>.from(s['oe'] ?? []));
   m.suivis.addAll(List<int>.from(s['suivis'] ?? []));
+  m.annonces.addAll([for (final a in s['annonces'] ?? []) PetiteAnnonce.depuisJson(a)]);
+  m.jeunesProposes.addAll([for (final j in s['jeunes'] ?? []) Joueur.depuisJson(j)]);
   if (s['mission'] != null) m.mission = (s['mission'][0], s['mission'][1]);
   return m;
 }

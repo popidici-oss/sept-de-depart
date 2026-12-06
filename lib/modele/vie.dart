@@ -8,6 +8,7 @@ import 'creation.dart';
 import 'extras.dart';
 import 'carriere.dart';
 import 'transferts.dart';
+import 'amateurs.dart';
 import '../moteur.dart' show Match, Camp;
 
 // ------------------------------------------------------------------ feuille de match
@@ -46,8 +47,13 @@ Camp campDe(Monde m, int c) {
   final f = feuilleDe(m, c);
   final tit = [for (final id in club.titulaires) ...f.where((j) => j.id == id)];
   final t7 = f.where((j) => j.id == club.tireur7m).firstOrNull;
+  final niv = m.niveauClub(c);
+  final base = maitriseDeBase(niv, club.graine);
   return Camp(club.nom, couleurClub(club), f, club.tactique.copie(),
-      titulaires: tit, tireur7m: t7, cohesion: c == m.moi ? club.cohesion / 100 : 0.7);
+      titulaires: tit, tireur7m: t7, cohesion: c == m.moi ? club.cohesion / 100 : 0.7,
+      maitriseDef: (club.autoDef[club.tactique.defense] ?? base) / 100,
+      maitriseAtt: (club.autoAtt[club.tactique.style] ?? base) / 100,
+      poids: poidsCollectif(niv));
 }
 
 // L'équipe qui joue : l'effectif du club pour l'équipe première ; pour une réserve,
@@ -58,7 +64,9 @@ Camp campDeEquipe(Monde m, int e) {
   final club = m.clubs[q.club];
   final niv = m.niveauDe(e);
   final eff = genererEffectif(Random(club.graine * 31 + q.numero), q.force, niv, m.saison, null);
-  return Camp(m.nomEquipe(e), couleurClub(club), eff.take(tailleFeuille(niv)).toList(), club.tactique.copie());
+  final base = maitriseDeBase(niv, club.graine + q.numero) / 100;
+  return Camp(m.nomEquipe(e), couleurClub(club), eff.take(tailleFeuille(niv)).toList(), club.tactique.copie(),
+      maitriseDef: base, maitriseAtt: base, poids: poidsCollectif(niv));
 }
 
 // ------------------------------------------------------------------ après un match détaillé
@@ -121,7 +129,7 @@ double _facteurAge(int age) => age <= 19
 
 const _physiques = [Attr.vitesse, Attr.endurance, Attr.force, Attr.detente];
 
-void entrainer(Club c, Random r, {double semaines = 1}) {
+void entrainer(Club c, Random r, {double semaines = 1, double bonus = 1}) {
   final eff = c.effectif;
   if (eff == null) return;
   final intensite = switch (c.intensite) {
@@ -133,7 +141,7 @@ void entrainer(Club c, Random r, {double semaines = 1}) {
   final muscu = c.palier(Inst.musculation) / 5;
   for (final j in eff) {
     if (!j.disponible) continue;
-    final base = 0.045 * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression * semaines;
+    final base = 0.045 * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression * semaines * bonus;
     final plafond = j.note >= j.potentiel;
     for (final a in Attr.values) {
       if (attrsGardien.contains(a) != (j.poste == Poste.gb) && attrsGardien.contains(a)) continue;
@@ -175,7 +183,9 @@ void semainePreparation(Monde m, Random r) {
   m.prepa--;
   m.amicalCetteSemaine = false;
   final c = m.monClub;
-  entrainer(c, r, semaines: 1.2);
+  entrainer(c, r, semaines: 1.2, bonus: m.niveauClub(m.moi) >= 6 ? 1.12 : 1);
+  travailTactique(c, match: false);
+  petitesAnnonces(m, r);
   for (final j in m.effectifDe(m.moi)) {
     if (j.blessure != null) {
       j.blessure!.semaines--;
@@ -230,7 +240,14 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
 
   // Vie de mon club.
   final c = m.monClub;
-  entrainer(c, r);
+  // En bas de la pyramide, l'entraînement fait davantage la différence.
+  entrainer(c, r, bonus: m.niveauClub(m.moi) >= 6 ? 1.12 : 1);
+  travailTactique(c, match: monMatch != null || m.monMatchDeLaSemaine() != null);
+  petitesAnnonces(m, r);
+  if (m.semaine == 1 && m.jeunesProposes.isNotEmpty) {
+    m.message('Les jeunes non retenus', '${m.jeunesProposes.length} jeune(s) non intégré(s) restent en -18 ans ou partent.');
+    m.jeunesProposes.clear();
+  }
   _blessuresEtForme(m, c, r, monClub: true);
   // Les autres clubs dont l'effectif existe : forme et blessures seulement (léger).
   for (final autre in m.clubs) {
@@ -322,7 +339,7 @@ double _noteTitulaire(List<Joueur> eff, Poste p) {
 int masseSalariale(Club c) =>
     (c.effectif ?? []).fold(0, (s, j) => s + j.salaire) + c.staff.fold(0, (s, x) => s + x.salaire);
 
-int fraisFonctionnement(int niveau) => (budgetTypique(niveau) * 0.22 / 30).round();
+int fraisFonctionnement(int niveau) => (budgetTypique(niveau) * 0.5 / 30).round();
 
 void _financesSemaine(Monde m, Random r) {
   final c = m.monClub;
@@ -419,7 +436,8 @@ Bilan finDeSaison(Monde m, Random r) {
   for (final c in m.clubs) {
     final eff = c.effectif;
     if (eff == null) continue;
-    if (c.idx != m.moi) entrainer(c, r, semaines: 30);
+    // Les petits clubs gérés par l'ordinateur s'entraînent peu et mal.
+    if (c.idx != m.moi) entrainer(c, r, semaines: m.niveauClub(c.idx) >= 6 ? 20 : m.niveauClub(c.idx) >= 3 ? 25 : 30);
     final niv = m.niveauClub(c.idx);
     for (final j in [...eff]) {
       j.age++;
@@ -449,7 +467,7 @@ Bilan finDeSaison(Monde m, Random r) {
       }
       j.remiseAZeroSaison();
     }
-    _jeunes(m, c, niv, r, bilan);
+    jeunesQuiMontent(m, c, niv, r, bilan.lignes);
   }
   for (final j in m.libres) {
     j.age++;
@@ -531,22 +549,6 @@ void _retraite(Monde m, Club c, Joueur j, Random r, Bilan bilan) {
   }
 }
 
-void _jeunes(Monde m, Club c, int niv, Random r, Bilan bilan) {
-  final moi = c.idx == m.moi;
-  final palier = c.palier(Inst.formation);
-  final resp = c.effet(Role.formation);
-  final nb = moi ? 1 + palier + (resp > 0 ? 1 : 0) + r.nextInt(2) : 1 + r.nextInt(2);
-  for (var i = 0; i < min(nb, 6); i++) {
-    final p = ordrePostes[r.nextInt(7)];
-    final qualite = noteDuNiveau(niv) - 3.2 + palier * 0.5 + resp * 2 + r.nextDouble() * 2;
-    final j = creerJoueur(r, p, qualite, m.saison + 1, age: 16 + r.nextInt(3));
-    j.potentiel = (j.note + 3 + r.nextDouble() * (4 + palier + resp * 4)).round().clamp(j.noteEntiere, 20);
-    j.salaire = 0;
-    j.finContrat = m.saison + 3;
-    c.effectif!.add(j);
-    if (moi) bilan.lignes.add('Nouveau jeune du centre : ${j.complet} (${nomPoste[p]}, ${j.age} ans).');
-  }
-}
 
 void _nouveauBudget(Monde m, int niv, Random r, Bilan bilan) {
   final c = m.monClub;

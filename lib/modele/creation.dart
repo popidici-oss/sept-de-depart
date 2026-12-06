@@ -4,6 +4,7 @@ import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
 import 'extras.dart';
+import 'amateurs.dart';
 
 // Monde « léger » : seulement la pyramide, pour l'écran de choix du club.
 Monde creerMondeLeger(Map<String, dynamic> d) => _structure(d, 0, 0, Random(0));
@@ -55,6 +56,12 @@ Monde creerMonde(Map<String, dynamic> d, int moi, int graine) {
   }
   final mon = m.monClub;
   final niv = m.niveauClub(moi);
+  for (final s in Systeme.values) {
+    mon.autoDef[s] = s == mon.tactique.defense ? maitriseDeBase(niv, mon.graine) : 20 + r.nextInt(15);
+  }
+  for (final s in Style.values) {
+    mon.autoAtt[s] = s == mon.tactique.style ? maitriseDeBase(niv, mon.graine) : 20 + r.nextInt(15);
+  }
   for (final role in rolesPossibles(niv)) {
     if (r.nextDouble() < 0.6) mon.staff.add(creerMembre(r, role, niv, saison));
   }
@@ -91,6 +98,8 @@ void _equiperClub(Monde m, Club c, int niv, Random r) {
   c.inst[Inst.buvette.index] = niv <= 2 ? 3 : niv <= 6 ? 1 : 0;
   c.inst[Inst.recrutement.index] = niv <= 2 ? 2 : niv <= 4 ? 1 : 0;
   c.tactique = Tactique(Systeme.values[r.nextInt(3)]);
+  // La mairie soutient le club et peut proposer un emploi municipal à un joueur.
+  if (niv >= 3) c.sponsors.add(Sponsor('Mairie (soutien et emploi municipal)', 0, m.saison + 10, 1));
 }
 
 int _prochainMembre = 1;
