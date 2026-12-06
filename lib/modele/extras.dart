@@ -1,0 +1,230 @@
+// Ce qui fait vivre une saison autour du championnat : Coupe de France, offres des autres
+// clubs pour mes joueurs, fenêtres de mutations, staff qui vieillit, historique.
+import 'dart:math';
+import 'joueur.dart';
+import 'club.dart';
+import 'monde.dart';
+import 'vie.dart';
+import 'transferts.dart';
+import '../moteur.dart' show Match;
+
+// ------------------------------------------------------------------ fenêtres de mutations
+
+// Les joueurs sous contrat ne changent de club qu'en début de saison ou à mi-saison.
+bool fenetreOuverte(Monde m) {
+  final mi = m.nbJournees ~/ 2;
+  return m.semaine <= 3 || (m.semaine >= mi - 1 && m.semaine <= mi + 1);
+}
+
+String texteFenetre(Monde m) {
+  final mi = m.nbJournees ~/ 2;
+  return fenetreOuverte(m)
+      ? 'Période de mutations ouverte.'
+      : 'Période de mutations fermée (réouverture ${m.semaine < mi - 1 ? 'vers la journée ${mi - 1}' : 'en fin de saison'}) : '
+          'seuls les joueurs libres peuvent signer.';
+}
+
+// ------------------------------------------------------------------ offres reçues
+
+class Offre {
+  final int joueur; // id
+  final int club; // club acheteur
+  final int indemnite;
+  Offre(this.joueur, this.club, this.indemnite);
+  List versJson() => [joueur, club, indemnite];
+}
+
+void offresDesAutres(Monde m, Random r) {
+  if (!fenetreOuverte(m)) return;
+  final monNiv = m.niveauClub(m.moi);
+  final eff = m.effectifDe(m.moi);
+  for (final j in eff) {
+    if (m.offres.any((o) => o.joueur == j.id)) continue;
+    // Un joueur nettement au-dessus du niveau du club attire les convoitises.
+    final ecart = j.note - noteDuNiveau(monNiv);
+    if (ecart < 1.5 || r.nextDouble() > 0.04 * ecart) continue;
+    final cibleNiv = max(1, monNiv - 1 - r.nextInt(2));
+    final candidats = <int>[];
+    for (var e = 0; e < m.equipes.length; e++) {
+      if (m.equipes[e].numero != 1 || m.equipes[e].club == m.moi) continue;
+      if (m.niveauDe(e) != cibleNiv) continue;
+      final c = m.clubs[m.equipes[e].club];
+      // Les amateurs ne vont pas loin (sauf avec un emploi : les clubs plus riches en ont).
+      if (!pleinTemps(cibleNiv) && distanceKm(c.lat, c.lon, m.monClub.lat, m.monClub.lon) > 120) continue;
+      candidats.add(c.idx);
+    }
+    if (candidats.isEmpty) continue;
+    final acheteur = candidats[r.nextInt(candidats.length)];
+    final indem = cibleNiv <= 4 ? max(500, j.valeur(cibleNiv)) : 150;
+    m.offres.add(Offre(j.id, acheteur, indem));
+    m.message('Offre pour ${j.complet}',
+        '${m.clubs[acheteur].nom} (niveau $cibleNiv) veut recruter ${j.complet} et propose ${indem} €. '
+        'Réponds depuis l\'accueil.');
+  }
+}
+
+void accepterOffre(Monde m, Offre o, Random r) {
+  m.offres.remove(o);
+  final eff = m.effectifDe(m.moi);
+  final j = eff.where((x) => x.id == o.joueur).firstOrNull;
+  if (j == null) return;
+  eff.remove(j);
+  m.monClub.titulaires.remove(j.id);
+  j.emploi = false;
+  m.monClub.solde += o.indemnite;
+  final acheteur = m.clubs[o.club];
+  toucher(m, acheteur);
+  acheteur.effectif!.add(j);
+  j.salaire = salaireJoueur(j, m.niveauClub(o.club), r);
+  j.finContrat = m.saison + 2;
+  m.message('Départ : ${j.complet}', '${j.complet} rejoint ${acheteur.nom}. Le club encaisse ${o.indemnite} €.');
+}
+
+void refuserOffre(Monde m, Offre o) {
+  m.offres.remove(o);
+  final j = m.effectifDe(m.moi).where((x) => x.id == o.joueur).firstOrNull;
+  if (j == null) return;
+  final ambitieux = j.perso == Personnalite.mercenaire ||
+      j.perso == Personnalite.talentueux ||
+      j.perso == Personnalite.competiteur;
+  if (ambitieux) {
+    j.moral = max(0, j.moral - 20);
+    m.message('${j.complet} est déçu', 'Il espérait rejoindre ${m.clubs[o.club].nom}. Son moral baisse.');
+  }
+}
+
+// ------------------------------------------------------------------ Coupe de France
+
+class Coupe {
+  List<int> restants; // équipes encore qualifiées
+  int tour = 0;
+  final List<List<Rencontre>> tours = [];
+  Coupe(this.restants);
+  Map<String, dynamic> versJson() => {
+        'r': restants,
+        't': tour,
+        'h': [for (final t in tours) [for (final x in t) x.versJson()]],
+      };
+  static Coupe depuisJson(Map<String, dynamic> j) => Coupe(List<int>.from(j['r']))
+    ..tour = j['t']
+    ..tours.addAll([
+      for (final t in j['h']) [for (final x in t) Rencontre(x[0], x[1], x[2], x[3])]
+    ]);
+}
+
+Coupe nouvelleCoupe(Monde m) => Coupe([
+      for (var e = 0; e < m.equipes.length; e++)
+        if (m.equipes[e].numero == 1 && m.place.containsKey(e)) e
+    ]);
+
+// Semaines de coupe, réparties sur la saison.
+List<int> semainesCoupe(Monde m, int nbTours) {
+  final n = m.nbJournees;
+  return [for (var i = 0; i < nbTours; i++) max(1, ((i + 1) * n / (nbTours + 1)).round())];
+}
+
+int nbToursCoupe(int equipes) => (log(equipes) / ln2).ceil();
+
+String nomTour(int restants, int tour) => restants <= 2
+    ? 'finale'
+    : restants <= 4
+        ? 'demi-finales'
+        : restants <= 8
+            ? 'quarts de finale'
+            : restants <= 16
+                ? 'huitièmes de finale'
+                : '${tour + 1}${tour == 0 ? 'er' : 'e'} tour';
+
+// Joue le tour de coupe de la semaine, s'il y en a un.
+void tourDeCoupe(Monde m, Random r) {
+  final c = m.coupe;
+  if (c == null || c.restants.length < 2) return;
+  final semaines = semainesCoupe(m, nbToursCoupe(nouvelleCoupe(m).restants.length));
+  if (c.tour >= semaines.length || semaines[c.tour] != m.semaine) return;
+  final l = [...c.restants]..shuffle(r);
+  final qualifies = <int>[];
+  if (l.length.isOdd) qualifies.add(l.removeLast()); // exempt
+  final matchs = <Rencontre>[];
+  final nom = nomTour(c.restants.length, c.tour);
+  for (var i = 0; i + 1 < l.length; i += 2) {
+    // L'équipe de la division la plus basse reçoit.
+    var d = l[i], e = l[i + 1];
+    if (m.niveauDe(e) > m.niveauDe(d)) (d, e) = (e, d);
+    final rc = Rencontre(d, e);
+    int bd, be;
+    if (rc.concerne(m.monEquipe)) {
+      final match = Match(campDeEquipe(m, d), campDeEquipe(m, e), r)..simuler();
+      enregistrerMatch(m, match, r);
+      bd = match.scoreA;
+      be = match.scoreB;
+    } else {
+      (bd, be) = Monde.scoreRapide(m.forceReelle(d), m.forceReelle(e), r);
+    }
+    rc.bd = bd;
+    rc.be = be;
+    var gagnant = bd > be ? d : bd < be ? e : -1;
+    if (gagnant < 0) {
+      // Séance de tirs au but : un peu de hasard, un peu de talent.
+      final pd = 0.5 + (m.forceReelle(d) - m.forceReelle(e)) * 0.04;
+      gagnant = r.nextDouble() < pd ? d : e;
+    }
+    qualifies.add(gagnant);
+    matchs.add(rc);
+    if (rc.concerne(m.monEquipe)) {
+      final moi = m.monEquipe;
+      final adv = rc.dom == moi ? rc.ext : rc.dom;
+      final gagne = gagnant == moi;
+      m.message('Coupe de France ($nom) : ${gagne ? 'qualifiés !' : 'éliminés'}',
+          '${m.nomEquipe(rc.dom)} ${rc.bd} - ${rc.be} ${m.nomEquipe(rc.ext)}'
+          '${bd == be ? ' (tirs au but)' : ''}. ${gagne ? 'Prochain tour à venir.' : 'Fin de l\'aventure contre ${m.nomEquipe(adv)}.'}');
+      if (gagne) m.monClub.solde += 300.0 * (c.tour + 1);
+    }
+  }
+  c.tours.add(matchs);
+  c.restants = qualifies;
+  c.tour++;
+  if (qualifies.length == 1) {
+    final v = qualifies.first;
+    m.message('Coupe de France', '${m.nomEquipe(v)} remporte la Coupe de France !');
+    m.historique.add('${m.saison}-${m.saison + 1} : Coupe de France remportée par ${m.nomEquipe(v)}');
+    if (v == m.monEquipe) {
+      m.monClub.palmares.add('${m.saison}-${m.saison + 1} : vainqueur de la Coupe de France');
+      m.confiance = min(100, m.confiance + 30);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ staff qui vieillit
+
+void staffFinDeSaison(Monde m, Random r) {
+  final c = m.monClub;
+  for (final s in [...c.staff]) {
+    s.age++;
+    if (s.age < 45 && r.nextDouble() < 0.4) s.competence = min(20, s.competence + 1);
+    if (s.age > 60 && r.nextDouble() < 0.3) s.competence = max(1, s.competence - 1);
+    if (s.age >= 65 && r.nextDouble() < 0.35) {
+      c.staff.remove(s);
+      m.message('Départ à la retraite', '${s.complet} (${nomRole[s.role]!.toLowerCase()}) prend sa retraite.');
+    } else if (s.finContrat <= m.saison) {
+      s.finContrat = m.saison + 2;
+    }
+  }
+  for (final s in m.staffLibre) {
+    s.age++;
+  }
+  m.staffLibre.removeWhere((s) => s.age >= 68);
+}
+
+// ------------------------------------------------------------------ historique
+
+void noterHistorique(Monde m) {
+  for (final d in m.divisions.where((d) => d.niveau <= 3)) {
+    for (final p in d.poules) {
+      final cl = m.classement(p);
+      if (cl.isEmpty) continue;
+      m.historique.add('${m.saison}-${m.saison + 1} : ${m.nomEquipe(cl.first.equipe)} champion de ${d.nom}'
+          '${d.poules.length > 1 ? ' (${p.nom})' : ''}');
+    }
+  }
+  if (m.historique.length > 300) m.historique.removeRange(0, m.historique.length - 300);
+}

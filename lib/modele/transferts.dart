@@ -7,6 +7,7 @@ import 'dart:math';
 import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
+import 'extras.dart';
 
 const distanceSansEmploi = 50.0; // km
 
@@ -96,7 +97,11 @@ Reponse evaluer(Monde m, Joueur j, Proposition p) {
   if (club != null && monNiv > sonNiv + 1 && !(p.emploi && dist > distanceSansEmploi)) {
     return Reponse(false, 'Il joue plus haut et ne veut pas descendre de niveau.');
   }
-  // 3. Son club le laisse-t-il partir ?
+  // 3. Hors période de mutations, un joueur sous contrat ne peut pas bouger.
+  if (club != null && j.salaire > 0 && !fenetreOuverte(m)) {
+    return Reponse(false, 'Il est sous contrat et la période de mutations est fermée.');
+  }
+  // 4. Son club le laisse-t-il partir ?
   final indem = indemniteDemandee(m, j);
   if (p.indemnite < indem) {
     return Reponse(false, 'Son club réclame au moins $indem € pour le laisser partir.');

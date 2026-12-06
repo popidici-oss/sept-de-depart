@@ -5,6 +5,7 @@ import 'dart:io';
 import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
+import 'extras.dart';
 
 Map<String, dynamic> versJson(Monde m) => {
       'v': 1,
@@ -31,6 +32,9 @@ Map<String, dynamic> versJson(Monde m) => {
       'libres': [for (final j in m.libres) j.versJson()],
       'staff': [for (final s in m.staffLibre) s.versJson()],
       'msg': [for (final x in m.messages) x.versJson()],
+      'offres': [for (final o in m.offres) o.versJson()],
+      'coupe': m.coupe?.versJson(),
+      'histo': m.historique,
     };
 
 Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
@@ -81,6 +85,9 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.libres.addAll([for (final j in s['libres']) Joueur.depuisJson(j)]);
   m.staffLibre.addAll([for (final x in s['staff']) Membre.depuisJson(x)]);
   m.messages.addAll([for (final x in s['msg']) Message(x[0], x[1], x[2], x[3], x[4])]);
+  m.offres.addAll([for (final o in s['offres'] ?? []) Offre(o[0], o[1], o[2])]);
+  if (s['coupe'] != null) m.coupe = Coupe.depuisJson(s['coupe']);
+  m.historique.addAll(List<String>.from(s['histo'] ?? []));
   return m;
 }
 

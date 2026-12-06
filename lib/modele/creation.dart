@@ -3,6 +3,7 @@ import 'dart:math';
 import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
+import 'extras.dart';
 
 // Monde « léger » : seulement la pyramide, pour l'écran de choix du club.
 Monde creerMondeLeger(Map<String, dynamic> d) => _structure(d, 0, 0, Random(0));
@@ -46,6 +47,7 @@ Monde creerMonde(Map<String, dynamic> d, int moi, int graine) {
     _equiperClub(m, c, niv, r);
   }
   m.nouveauxCalendriers(r);
+  m.coupe = nouvelleCoupe(m);
 
   // Mon club et les clubs de ma poule : effectifs fabriqués tout de suite.
   for (final e in m.pouleDe(m.monEquipe).equipes) {

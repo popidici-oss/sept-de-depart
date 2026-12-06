@@ -31,6 +31,8 @@ void main() async {
   final tailles = <int, int>{};
   for (final d in m.divisions) { tailles[d.niveau] = (tailles[d.niveau] ?? 0) + d.poules.fold(0, (s, p) => s + p.equipes.length); }
   print('équipes par niveau : $tailles');
+  print(m.historique.where((h) => h.contains('Coupe') || h.contains('Élite')).toList());
+  print(m.messages.where((x) => x.titre.contains('Coupe') || x.titre.contains('Offre')).map((x) => x.titre).take(12).toList());
   final eff = m.effectifDe(moi);
   print('mon effectif ${eff.length} : ${eff.map((j) => '${j.court} ${j.age}a ${j.note.toStringAsFixed(1)}').take(6).join(', ')}');
   sw.reset();

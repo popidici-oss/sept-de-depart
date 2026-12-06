@@ -7,6 +7,7 @@
 import 'dart:math';
 import 'joueur.dart';
 import 'club.dart';
+import 'extras.dart';
 
 class Club {
   final int idx;
@@ -142,6 +143,9 @@ class Monde {
   final List<Joueur> libres = []; // joueurs sans club
   final List<Membre> staffLibre = [];
   final List<Message> messages = [];
+  final List<Offre> offres = []; // offres d'autres clubs pour mes joueurs
+  Coupe? coupe;
+  final List<String> historique = [];
   // Position de chaque équipe : (division, poule).
   final Map<int, (int, int)> place = {};
 

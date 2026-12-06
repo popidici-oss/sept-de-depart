@@ -8,6 +8,7 @@ import '../modele/club.dart';
 import '../modele/monde.dart';
 import '../modele/vie.dart';
 import '../modele/transferts.dart';
+import '../modele/extras.dart';
 import 'commun.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
@@ -169,6 +170,7 @@ class _BureauState extends State<Bureau> {
         const SizedBox(height: 6),
         Text('Trésorerie : ${euros(c.solde)}'),
       ]),
+      if (m.offres.isNotEmpty) _offres(),
       _miniClassement(),
     ]);
     final droite = carte([
@@ -221,6 +223,39 @@ class _BureauState extends State<Bureau> {
         const Text('contre'),
         Expanded(child: eq(r.ext)),
       ]),
+    ]);
+  }
+
+  Widget _offres() {
+    final eff = m.effectifDe(m.moi);
+    return carte([
+      titre(context, 'Offres reçues'),
+      for (final o in [...m.offres])
+        if (eff.any((j) => j.id == o.joueur))
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text('${m.clubs[o.club].nom} veut ${eff.firstWhere((j) => j.id == o.joueur).complet}'),
+            subtitle: Text('Niveau ${m.niveauClub(o.club)} · propose ${euros(o.indemnite)}'),
+            trailing: Wrap(spacing: 6, children: [
+              TextButton(
+                onPressed: () => setState(() {
+                  refuserOffre(m, o);
+                  sauver();
+                }),
+                child: const Text('Refuser'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  if (await confirmer(context, 'Accepter ?', 'Le joueur quittera le club.', 'Accepter')) {
+                    setState(() => accepterOffre(m, o, Jeu.r));
+                    sauver();
+                  }
+                },
+                child: const Text('Accepter'),
+              ),
+            ]),
+          ),
     ]);
   }
 
@@ -665,6 +700,11 @@ class _BureauState extends State<Bureau> {
       ]),
       if (c.palmares.isNotEmpty)
         carte([titre(context, 'Palmarès'), for (final p in c.palmares) Text(p)]),
+      if (m.historique.isNotEmpty)
+        carte([
+          titre(context, 'Historique du handball français'),
+          for (final h in m.historique.reversed.take(60)) Text(h, style: const TextStyle(fontSize: 13)),
+        ]),
     ]);
   }
 
@@ -783,12 +823,37 @@ class _BureauState extends State<Bureau> {
         Text(estPro(div.niveau) ? 'Victoire 2 points, nul 1, défaite 0.' : 'Barème FFHB : victoire 3 points, nul 2, défaite 1.',
             style: const TextStyle(fontSize: 12, color: Colors.white54)),
       ]),
+      _coupe(),
       if (buteurs.isNotEmpty)
         carte([
           titre(context, 'Meilleurs buteurs'),
           for (final (j, cl) in buteurs.take(10))
             Text('${j.complet} (${cl.nom}) : ${j.buts} buts en ${j.matchs} matchs'),
         ]),
+    ]);
+  }
+
+  Widget _coupe() {
+    final cp = m.coupe;
+    if (cp == null) return const SizedBox.shrink();
+    final dedans = cp.restants.contains(m.monEquipe);
+    final semaines = semainesCoupe(m, nbToursCoupe(nouvelleCoupe(m).restants.length));
+    final prochain = cp.tour < semaines.length ? semaines[cp.tour] : null;
+    final mesMatchs = [for (final t in cp.tours) ...t.where((x) => x.concerne(m.monEquipe))];
+    return carte([
+      titre(context, 'Coupe de France'),
+      Text(cp.restants.length == 1
+          ? 'Vainqueur : ${m.nomEquipe(cp.restants.first)}'
+          : dedans
+              ? 'Ton équipe est encore en course (${cp.restants.length} équipes qualifiées).'
+                  '${prochain != null ? ' Prochain tour à la journée $prochain.' : ''}'
+              : 'Ton équipe est éliminée. ${cp.restants.length} équipes encore en course.'),
+      for (final x in mesMatchs) _ligneResultat(x),
+      if (cp.tours.isNotEmpty && cp.tours.last.length <= 8) ...[
+        const SizedBox(height: 6),
+        Text('Dernier tour :', style: const TextStyle(fontWeight: FontWeight.bold)),
+        for (final x in cp.tours.last) _ligneResultat(x),
+      ],
     ]);
   }
 
@@ -863,6 +928,7 @@ class _RecrutementState extends State<Recrutement> {
               : 'Tes joueurs sont amateurs : au-delà de ${distanceSansEmploi.round()} km, il faudra leur trouver un emploi '
                   '(${emploisLibres(m)} emploi(s) disponible(s) chez tes partenaires).',
           style: const TextStyle(fontSize: 12, color: Colors.white70)),
+      Text(texteFenetre(m), style: const TextStyle(fontSize: 12, color: Colors.white70)),
       const SizedBox(height: 6),
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         DropdownButton<Poste?>(

@@ -5,6 +5,7 @@ import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
 import 'creation.dart';
+import 'extras.dart';
 import '../moteur.dart' show Match, Camp;
 
 // ------------------------------------------------------------------ feuille de match
@@ -205,6 +206,8 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
   for (final autre in m.clubs) {
     if (autre.idx != m.moi && autre.effectif != null) _blessuresEtForme(m, autre, r);
   }
+  tourDeCoupe(m, r);
+  offresDesAutres(m, r);
   _financesSemaine(m, r);
   _chantier(m);
   if (m.semaine == 1 || m.semaine == (m.nbJournees ~/ 2)) _versementsSponsors(m);
@@ -241,6 +244,10 @@ void _blessuresEtForme(Monde m, Club c, Random r, {bool monClub = false}) {
   final kine = c.effet(Role.kine), prep = c.effet(Role.preparateur);
   final infirmerie = c.palier(Inst.infirmerie) / 5;
   final intensite = c.intensite == Intensite.forte ? 1.5 : c.intensite == Intensite.legere ? 0.6 : 1.0;
+  // Un bon capitaine (ou un leader dans le groupe) tire le moral vers le haut.
+  final cap = eff.where((j) => j.id == c.capitaine).firstOrNull;
+  final leaders = eff.where((j) => j.perso == Personnalite.leader).length;
+  final cibleMoral = 58 + (cap == null ? 0 : cap.v(Attr.leadership) / 2) + min(2, leaders) * 2;
   for (final j in eff) {
     if (j.blessure != null) {
       j.blessure!.semaines--;
@@ -267,7 +274,7 @@ void _blessuresEtForme(Monde m, Club c, Random r, {bool monClub = false}) {
       if (attendu && !joue) j.moral = max(0, j.moral - (3 * j.infoP.moralBanc).round());
       if (joue) j.moral = min(100, j.moral + 1);
     }
-    j.moral += ((65 - j.moral) * 0.05).round();
+    j.moral += ((cibleMoral - j.moral) * 0.05).round();
   }
 }
 
@@ -353,6 +360,8 @@ Bilan finDeSaison(Monde m, Random r) {
   if (monRang == 1) {
     m.monClub.palmares.add('${m.saison}-${m.saison + 1} : champion de ${m.divisionDe(m.monEquipe).nom}');
   }
+  noterHistorique(m);
+  staffFinDeSaison(m, r);
   // 2. Montées et descentes.
   _monteesDescentes(m, r);
   final niveauApres = m.niveauClub(m.moi);
@@ -428,6 +437,8 @@ Bilan finDeSaison(Monde m, Random r) {
   m.saison++;
   m.semaine = 0;
   m.nouveauxCalendriers(r);
+  m.coupe = nouvelleCoupe(m);
+  m.offres.clear();
   for (final e in m.pouleDe(m.monEquipe).equipes) {
     m.effectifDe(m.equipes[e].club);
   }
