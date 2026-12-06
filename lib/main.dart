@@ -32,22 +32,34 @@ class Accueil extends StatefulWidget {
 
 class _AccueilState extends State<Accueil> {
   bool charge = false;
+  final parties = <int, Monde?>{};
 
   @override
   void initState() {
     super.initState();
-    Jeu.charger().then((m) => setState(() {
-          Jeu.monde = m;
-          charge = true;
-        }));
+    _lire();
   }
 
-  void _ouvrir() async {
+  Future<void> _lire() async {
+    for (final n in [1, 2, 3]) {
+      parties[n] = await Jeu.charger(n);
+    }
+    if (mounted) setState(() => charge = true);
+  }
+
+  void _ouvrir([int? n]) async {
+    if (n != null) {
+      Jeu.emplacement = n;
+      Jeu.monde = parties[n];
+    }
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const Bureau()));
+    parties[Jeu.emplacement] = Jeu.monde;
     if (mounted) setState(() {});
   }
 
-  void _nouvelle() async {
+  void _nouvelle(int n) async {
+    Jeu.emplacement = n;
+    Jeu.monde = parties[n];
     if (Jeu.monde != null) {
       final ok = await confirmer(context, 'Nouvelle partie ?', 'La partie en cours sera effacée.',
           'Effacer et recommencer');
@@ -55,12 +67,14 @@ class _AccueilState extends State<Accueil> {
     }
     final fait = await Navigator.push<bool>(
         context, MaterialPageRoute(builder: (_) => const ChoixClub()));
-    if (fait == true && mounted) _ouvrir();
+    if (fait == true && mounted) {
+      parties[n] = Jeu.monde;
+      _ouvrir();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final m = Jeu.monde;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -72,22 +86,30 @@ class _AccueilState extends State<Accueil> {
             const Text('Entraîneur de handball'),
             const SizedBox(height: 40),
             if (!charge) const CircularProgressIndicator(),
-            if (charge && m != null) ...[
-              FilledButton.icon(
-                onPressed: _ouvrir,
-                icon: const Icon(Icons.play_arrow),
-                label: Text('Continuer : ${m.monClub.nom}, saison ${m.saison}-${m.saison + 1}'),
-                style: FilledButton.styleFrom(padding: const EdgeInsets.all(20)),
-              ),
-              const SizedBox(height: 14),
-            ],
             if (charge)
-              OutlinedButton.icon(
-                onPressed: _nouvelle,
-                icon: const Icon(Icons.add),
-                label: const Text('Nouvelle partie'),
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(18)),
-              ),
+              for (final n in [1, 2, 3])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: SizedBox(
+                    width: 520,
+                    child: Card(
+                      child: ListTile(
+                        leading: CircleAvatar(child: Text('$n')),
+                        title: Text(parties[n] == null
+                            ? 'Emplacement libre'
+                            : '${parties[n]!.monClub.nom} — saison ${parties[n]!.saison}-${parties[n]!.saison + 1}'),
+                        subtitle: parties[n] == null
+                            ? null
+                            : Text('${parties[n]!.divisionDe(parties[n]!.monEquipe).nom}, journée ${parties[n]!.semaine}'),
+                        trailing: Wrap(spacing: 8, children: [
+                          if (parties[n] != null)
+                            FilledButton(onPressed: () => _ouvrir(n), child: const Text('Continuer')),
+                          OutlinedButton(onPressed: () => _nouvelle(n), child: const Text('Nouvelle')),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
           ]),
         ),
       ),
