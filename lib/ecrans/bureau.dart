@@ -14,7 +14,9 @@ import '../modele/amateurs.dart';
 import '../modele/supporters.dart';
 import '../modele/europe.dart';
 import '../orientation.dart';
+import '../theme.dart';
 import 'commun.dart';
+import 'tableau.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
 import 'edition.dart';
@@ -41,6 +43,7 @@ const _onglets = [
 class _BureauState extends State<Bureau> {
   int onglet = 0;
   bool occupe = false;
+  final _triEffectif = TriTableau();
   Monde get m => Jeu.monde!;
   Club get c => m.monClub;
 
@@ -52,7 +55,7 @@ class _BureauState extends State<Bureau> {
   Widget build(BuildContext context) {
     final etroit = ecranEtroit(context);
     final corps = Padding(
-      padding: EdgeInsets.all(etroit ? 8 : 14),
+      padding: EdgeInsets.all(etroit || ecranBas(context) ? 4 : 10),
       child: switch (onglet) {
         0 => _accueil(),
         1 => _effectif(),
@@ -68,7 +71,7 @@ class _BureauState extends State<Bureau> {
     );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: ecranBas(context) ? 44 : null,
+        toolbarHeight: ecranBas(context) ? 36 : null,
         actions: const [BoutonRotation()],
         title: Row(children: [
           pastille(couleurClub(c), rayon: 8),
@@ -97,17 +100,31 @@ class _BureauState extends State<Bureau> {
           ? corps
           : SafeArea(
               child: Row(children: [
-              NavigationRail(
-                scrollable: true,
-                selectedIndex: onglet,
-                onDestinationSelected: (i) => setState(() => onglet = i),
-                labelType: NavigationRailLabelType.all,
-                destinations: [
-                  for (final o in _onglets)
-                    NavigationRailDestination(icon: Icon(o.$1), label: Text(o.$2)),
-                ],
+              // Le menu de gauche, en liste serrée.
+              Container(
+                width: 116,
+                decoration: const BoxDecoration(color: panneauJeu, border: Border(right: BorderSide(color: bordJeu))),
+                child: ListView(children: [
+                  for (final (i, o) in _onglets.indexed)
+                    InkWell(
+                      onTap: () => setState(() => onglet = i),
+                      child: Container(
+                        height: ecranBas(context) ? 30 : 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        decoration: i == onglet ? degradeBandeau : null,
+                        child: Row(children: [
+                          Icon(o.$1, size: 16, color: i == onglet ? Colors.amber : Colors.white70),
+                          const SizedBox(width: 6),
+                          Expanded(
+                              child: Text(o.$2,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(fontSize: 14, fontWeight: i == onglet ? FontWeight.bold : null))),
+                        ]),
+                      ),
+                    ),
+                ]),
               ),
-              const VerticalDivider(width: 1),
               Expanded(child: corps),
             ])),
     );
@@ -628,65 +645,35 @@ class _BureauState extends State<Bureau> {
     final camp = campDe(m, m.moi);
     final tit = camp.terrain.values.toSet();
     final surFeuille = camp.feuille.toSet();
-    final etroit = ecranEtroit(context);
-    return enTeteEtListe(context, [
-      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Text('${pluriel(eff.length, 'joueur')} · masse salariale ${euros(masseSalariale(c))} par mois',
-            style: const TextStyle(color: Colors.white70)),
-        OutlinedButton.icon(
-          onPressed: () => setState(() {
-            c.titulaires.clear();
-            sauver();
-          }),
-          icon: const Icon(Icons.auto_fix_high, size: 18),
-          label: const Text('Composition automatique'),
-        ),
-        OutlinedButton.icon(
-          onPressed: _ajouterCopain,
-          icon: const Icon(Icons.person_add, size: 18),
-          label: const Text('Ajouter un joueur (mode édition)'),
-        ),
-        const Text('✔ titulaire · ○ sur la feuille · touche un joueur pour sa fiche',
-            style: TextStyle(fontSize: 12, color: Colors.white54)),
-      ]),
-      const SizedBox(height: 6),
-    ], [
-          for (final j in eff)
-            ListTile(
-              dense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              leading: SizedBox(
-                width: 60,
-                child: Row(children: [
-                  Icon(tit.contains(j) ? Icons.check_circle : surFeuille.contains(j) ? Icons.radio_button_unchecked : Icons.remove,
-                      size: 16, color: tit.contains(j) ? Colors.greenAccent : Colors.white38),
-                  const SizedBox(width: 4),
-                  CircleAvatar(radius: 13, child: Text('${j.numero}', style: const TextStyle(fontSize: 11))),
-                ]),
-              ),
-              title: Row(children: [
-                Flexible(
-                    child: etroit
-                        ? Text(j.complet, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))
-                        : Text(j.complet,
-                            overflow: TextOverflow.ellipsis, style: ecranBas(context) ? const TextStyle(fontSize: 17, fontWeight: FontWeight.w600) : null)),
-                if (j.blessure != null) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.healing, size: 16, color: Colors.redAccent)),
-                if (c.capitaine == j.id) const Padding(padding: EdgeInsets.only(left: 6), child: Text('(C)', style: TextStyle(color: Colors.amber))),
-              ]),
-              subtitle: Text('${abrPoste[j.poste]} · ${etroit ? 'forme ${j.forme} % · ' : ''}${j.age} ans${j.nation != 'FRA' ? ' · ${j.nomPays}' : ''} · ${j.matchs} m · ${j.buts} buts'
-                  '${j.matchs > 0 ? ' · note ${j.noteMoyenne.toStringAsFixed(1)}' : ''}'
-                  '${j.blessure != null ? ' · ${statutBlessure(j)}' : ''}'),
-              trailing: SizedBox(
-                width: etroit ? 64 : 210,
-                child: Row(children: [
-                  SizedBox(width: etroit ? 24 : 34, child: Text(j.note.toStringAsFixed(0), style: TextStyle(fontWeight: FontWeight.bold, color: couleurValeur(j.noteEntiere)))),
-                  iconeMoral(j.moral),
-                  if (!etroit) ...[const SizedBox(width: 6), Expanded(child: BarreForme(j.forme))],
-                ]),
-              ),
-              onTap: () => _fiche(j),
-            ),
-    ]);
+    return LayoutBuilder(builder: (context, bc) {
+      final (entete, lignes) = tableau<Joueur>(
+        largeur: bc.maxWidth,
+        colonnes: colonnesEffectif(titulaires: tit, feuille: surFeuille, capitaine: c.capitaine, large: bc.maxWidth > 560),
+        lignes: eff,
+        tri: _triEffectif,
+        maj: maj,
+        toucher: _fiche,
+      );
+      return Column(children: [
+        Row(children: [
+          Expanded(
+            child: Text('${pluriel(eff.length, 'joueur')} · salaires ${euros(masseSalariale(c))} par mois',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70)),
+          ),
+          OutlinedButton(
+            onPressed: () => setState(() {
+              c.titulaires.clear();
+              sauver();
+            }),
+            child: Text(bc.maxWidth > 560 ? 'Composition automatique' : 'Compo auto'),
+          ),
+          const SizedBox(width: 6),
+          OutlinedButton(onPressed: _ajouterCopain, child: Text(bc.maxWidth > 560 ? 'Ajouter un joueur' : 'Ajouter')),
+        ]),
+        entete,
+        Expanded(child: ListView(children: lignes)),
+      ]);
+    });
   }
 
   Future<void> _ajouterCopain() async {
@@ -1342,6 +1329,7 @@ class _RecrutementState extends State<Recrutement> {
   int zone = 0; // 0 libres, 1 ma ligue, 2 mon comité, 3 toute la France, 4 liste de suivi
   int ligueMission = 0;
   int ageMax = 40;
+  final _tri = TriTableau();
   List<(Joueur, Club?)>? resultats;
   Monde get m => Jeu.monde!;
 
@@ -1367,6 +1355,32 @@ class _RecrutementState extends State<Recrutement> {
   Widget build(BuildContext context) {
     final c = m.monClub;
     final niv = m.niveauClub(m.moi);
+    return LayoutBuilder(builder: (context, bc) {
+    int km(Joueur j) => distanceKm(domicile(m, j).$1, domicile(m, j).$2, c.lat, c.lon).round();
+    final (entete, lignes) = tableau<(Joueur, Club?)>(
+      largeur: bc.maxWidth,
+      tri: _tri,
+      maj: () => setState(() {}),
+      lignes: resultats ?? const [],
+      toucher: (x) => _ouvrir(x.$1),
+      colonnes: [
+        Colonne('Poste', 'Poste', 42, 0, (x) => etiquettePoste(x.$1.poste), cle: (x) => x.$1.poste.index, decroissant: false),
+        Colonne('Nom', 'Nom du joueur', 130, 0,
+            (x) => Padding(padding: const EdgeInsets.only(left: 4), child: texteCellule(x.$1.complet, gras: true, align: TextAlign.left)),
+            cle: (x) => x.$1.nom, decroissant: false, souple: true),
+        Colonne('Âge', 'Âge', 32, 0, (x) => texteCellule('${x.$1.age}'), cle: (x) => x.$1.age, decroissant: false),
+        Colonne('Niv.', 'Niveau estimé, sur 20', 48, 0,
+            (x) => texteCellule(valeur(x.$1.noteEntiere, flou(m, x.$1)), gras: true, couleur: Colors.amber), cle: (x) => x.$1.noteEntiere),
+        Colonne('Moy.', 'Note moyenne des matchs de la saison, sur 10', 38, 4,
+            (x) => celluleMoyenne(x.$1.noteMoyenne, x.$1.matchs > 0), cle: (x) => x.$1.noteMoyenne),
+        Colonne('Buts', 'Buts de la saison', 40, 5, (x) => texteCellule('${x.$1.buts}'), cle: (x) => x.$1.buts),
+        Colonne('Km', 'Distance de ton club', 44, 1, (x) => texteCellule('${km(x.$1)}'), cle: (x) => km(x.$1), decroissant: false),
+        Colonne('Div.', 'Niveau du club (1 = élite)', 34, 3, (x) => texteCellule(x.$2 == null ? '-' : '${m.niveauClub(x.$2!.idx)}')),
+        Colonne('Club', 'Club actuel', 150, 2,
+            (x) => texteCellule(x.$2?.nom ?? 'Sans club', couleur: Colors.white70, align: TextAlign.left),
+            cle: (x) => x.$2?.nom ?? '', decroissant: false, souple: true),
+      ],
+    );
     return enTeteEtListe(context, [
       Text(
           pleinTemps(niv)
@@ -1450,22 +1464,18 @@ class _RecrutementState extends State<Recrutement> {
             style: const TextStyle(fontSize: 12, color: Colors.white54)),
       ]),
       const SizedBox(height: 6),
-      if (resultats != null) Text('${resultats!.length} joueurs (les 200 meilleurs affichés)'),
-    ], [
-          for (final (j, club) in resultats ?? <(Joueur, Club?)>[])
-            ListTile(
-              dense: true,
-              title: Text('${j.complet} — ${nomPoste[j.poste]}, ${j.age} ans'),
-              subtitle: Text('${club?.nom ?? 'Sans club'}${club != null ? ' (niveau ${m.niveauClub(club.idx)})' : ''} · '
-                  '${distanceKm(domicile(m, j).$1, domicile(m, j).$2, c.lat, c.lon).round()} km'),
-              trailing: Text(valeur(j.noteEntiere, flou(m, j)), style: const TextStyle(fontWeight: FontWeight.bold)),
-              onTap: () async {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => FicheJoueur(j)));
-                await Jeu.sauver();
-                widget.maj();
-                if (mounted) setState(() {});
-              },
-            ),
-    ]);
+      if (resultats != null) ...[
+        Text('${resultats!.length} joueurs (les 200 meilleurs affichés)'),
+        entete,
+      ],
+    ], lignes);
+    });
+  }
+
+  Future<void> _ouvrir(Joueur j) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => FicheJoueur(j)));
+    await Jeu.sauver();
+    widget.maj();
+    if (mounted) setState(() {});
   }
 }

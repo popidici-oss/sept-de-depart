@@ -1,6 +1,7 @@
 // Petits éléments d'affichage partagés par les écrans.
 import 'package:flutter/material.dart';
 import '../modele/joueur.dart';
+import '../theme.dart';
 
 String pluriel(int n, String mot) => '$n $mot${n > 1 ? 's' : ''}';
 
@@ -136,12 +137,16 @@ Widget pastille(int couleur, {double rayon = 7}) => Container(
       ),
     );
 
-Widget titre(BuildContext context, String t) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(t, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+// Bandeau de titre d'un panneau.
+Widget titre(BuildContext context, String t) => Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: degradeBandeau,
+      child: Text(t, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
     );
 
-Widget carte(List<Widget> enfants, {EdgeInsets padding = const EdgeInsets.all(14)}) => Card(
+Widget carte(List<Widget> enfants, {EdgeInsets padding = const EdgeInsets.all(8)}) => Card(
       child: Padding(
         padding: padding,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: enfants),

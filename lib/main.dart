@@ -6,6 +6,7 @@ import 'ecrans/bureau.dart';
 import 'ecrans/commun.dart';
 import 'mise_a_jour.dart';
 import 'orientation.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,11 +20,8 @@ class Appli extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Sept de départ',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          brightness: Brightness.dark,
-          colorSchemeSeed: const Color(0xFF2E7D32),
-          useMaterial3: true,
-        ),
+        theme: themeJeu(),
+        builder: echelleJeu,
         home: const Accueil(),
       );
 }

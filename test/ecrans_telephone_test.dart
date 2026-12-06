@@ -14,6 +14,7 @@ import 'package:sept_de_depart/ecrans/fiche_joueur.dart';
 import 'package:sept_de_depart/etat.dart';
 import 'package:sept_de_depart/modele/creation.dart';
 import 'package:sept_de_depart/modele/vie.dart';
+import 'package:sept_de_depart/theme.dart';
 
 void main() {
   final dossier = Platform.environment['CAPTURES'];
@@ -29,6 +30,10 @@ void main() {
     final m0 = creerMondeLeger(fixe);
     final e = m0.divisions.firstWhere((d) => d.niveau == 8).poules.first.equipes.first;
     Jeu.monde = creerMonde(fixe, m0.equipes[e].club, 7);
+    final r = Random(3);
+    for (var i = 0; i < 9; i++) {
+      semaineSuivante(Jeu.monde!, r);
+    }
   });
 
   for (final (nom, taille) in [('debout', const Size(360, 780)), ('couche', const Size(780, 360))]) {
@@ -57,7 +62,8 @@ void main() {
           child: MaterialApp(
               key: UniqueKey(),
               debugShowCheckedModeBanner: false,
-              theme: ThemeData(brightness: Brightness.dark, colorSchemeSeed: const Color(0xFF2E7D32), platform: TargetPlatform.android),
+              theme: themeJeu(TargetPlatform.android),
+              builder: echelleJeu,
               home: w));
 
       await t.pumpWidget(appli(const Bureau()));
@@ -65,13 +71,23 @@ void main() {
         Icons.home, Icons.groups, Icons.sports, Icons.fitness_center, Icons.badge, Icons.account_balance,
         Icons.person_search, Icons.leaderboard, Icons.calendar_month, Icons.campaign,
       ].indexed) {
-        final f = find.descendant(
-            of: find.byType(nom == 'debout' ? NavigationBar : NavigationRail), matching: find.byIcon(icone));
+        final f = nom == 'debout'
+            ? find.descendant(of: find.byType(NavigationBar), matching: find.byIcon(icone))
+            : find.byIcon(icone);
         await t.ensureVisible(f.first);
         await t.pump();
         await t.tap(f.first);
         await t.pump(const Duration(milliseconds: 600));
         await photo('bureau$i');
+        if (i == 6) {
+          await t.ensureVisible(find.text('Chercher'));
+          await t.pump();
+          await t.tap(find.text('Chercher'));
+          await t.pump();
+          await t.ensureVisible(find.text('Km').first);
+          await t.pump();
+          await photo('recherche');
+        }
       }
       final m = Jeu.monde!;
       await t.pumpWidget(appli(FicheJoueur(m.effectifDe(m.moi).first)));
@@ -89,6 +105,11 @@ void main() {
       await t.tap(find.textContaining('mort (').first);
       await t.pump();
       await photo('match2');
+      await t.tap(find.textContaining('Fin du temps mort'));
+      await t.pump();
+      await t.tap(find.textContaining('Résultat'));
+      await t.pump();
+      await photo('match3');
       expect(erreurs, isEmpty);
     });
   }

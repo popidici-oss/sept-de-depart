@@ -8,6 +8,7 @@ import '../animation.dart';
 import '../modele/carriere.dart';
 import '../orientation.dart';
 import 'commun.dart';
+import 'tableau.dart';
 
 class EcranMatch extends StatefulWidget {
   final Match m;
@@ -356,14 +357,25 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
           ]),
         const SizedBox(height: 10),
         const Text('Tes joueurs :', style: TextStyle(fontWeight: FontWeight.bold)),
+        _ligneStats(null, 'Joueur', 'Buts', 'Fatigue'),
         for (final j in joueurs)
-          Text('  ${j.court} (${abrPoste[j.poste]}) : ${pluriel(st[j]!.buts, 'but')} / ${pluriel(st[j]!.tirs, 'tir')}'
-              '${j.poste == Poste.gb ? ', ${pluriel(st[j]!.arrets, 'arrêt')}' : ''}'
-              ' · fatigue ${(moi.fatigue[j] ?? 0).round()} %',
-              style: const TextStyle(fontSize: 14)),
+          _ligneStats(j.poste, j.court, j.poste == Poste.gb ? '${st[j]!.arrets} arr.' : '${st[j]!.buts}/${st[j]!.tirs}',
+              '${(moi.fatigue[j] ?? 0).round()} %'),
       ]),
     );
   }
+
+  // Une ligne de statistiques (poste absent : la ligne de titres).
+  Widget _ligneStats(Poste? p, String nom, String a, String b) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [
+          SizedBox(width: 40, child: p == null ? null : etiquettePoste(p)),
+          const SizedBox(width: 4),
+          Expanded(child: texteCellule(nom, gras: true, align: TextAlign.left, couleur: p == null ? Colors.white60 : null)),
+          SizedBox(width: 76, child: texteCellule(a, couleur: p == null ? Colors.white60 : null)),
+          SizedBox(width: 56, child: texteCellule(b, gras: p != null, couleur: p == null ? Colors.white60 : Colors.amber)),
+        ]),
+      );
 
   Widget _resume() {
     final homme = m.hommeDuMatch();
@@ -376,11 +388,11 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
           Expanded(child: Text(e.nom, style: const TextStyle(fontWeight: FontWeight.bold))),
           Text('$score', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         ]),
+        _ligneStats(null, 'Joueur', 'Buts', 'Note'),
         for (final j in l)
-          Text('  ${j.court} (${abrPoste[j.poste]}) : '
-              '${j.poste == Poste.gb ? '${pluriel(s[j]!.arrets, 'arrêt')} sur ${s[j]!.tirsCadresSubis} tirs cadrés' : '${s[j]!.buts}/${s[j]!.tirs}'}'
-              ' · note ${s[j]!.note(j).toStringAsFixed(1)}',
-              style: const TextStyle(fontSize: 14)),
+          _ligneStats(j.poste, j.court,
+              j.poste == Poste.gb ? '${s[j]!.arrets}/${s[j]!.tirsCadresSubis} arr.' : '${s[j]!.buts}/${s[j]!.tirs}',
+              s[j]!.note(j).toStringAsFixed(1)),
         const SizedBox(height: 10),
       ]);
     }
