@@ -189,7 +189,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
           enregistrerMatch(m, match, r);
           if (rc.concerne(moi)) {
             _apresMonMatch(m, rc, moi);
-            _recettesMatch(m, rc.dom == moi, r);
+            _recettesMatch(m, rc.dom == moi, r, derby: estDerby(m, rc.dom, rc.ext));
           }
         } else {
           final (bd, be) = Monde.scoreRapide(m.forceReelle(rc.dom), m.forceReelle(rc.ext), r);
@@ -227,7 +227,8 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
 void _apresMonMatch(Monde m, Rencontre rc, int moi) {
   final pour = rc.dom == moi ? rc.bd! : rc.be!;
   final contre = rc.dom == moi ? rc.be! : rc.bd!;
-  final delta = pour > contre ? 6 : pour == contre ? 0 : -5;
+  final derby = estDerby(m, rc.dom, rc.ext);
+  final delta = (pour > contre ? 6 : pour == contre ? 0 : -5) * (derby ? 2 : 1);
   final c = m.monClub;
   for (final j in m.effectifDe(m.moi)) {
     var d = delta.toDouble();
@@ -316,11 +317,11 @@ int spectateurs(Monde m) {
 
 int prixPlace(int niveau) => niveau <= 2 ? 15 : niveau <= 5 ? 8 : niveau <= 8 ? 5 : 3;
 
-void _recettesMatch(Monde m, bool domicile, Random r) {
+void _recettesMatch(Monde m, bool domicile, Random r, {bool derby = false}) {
   if (!domicile) return;
   final c = m.monClub;
   final niv = m.niveauClub(m.moi);
-  final s = spectateurs(m);
+  final s = min(capaciteSalle[c.palier(Inst.salle)], (spectateurs(m) * (derby ? 1.6 : 1)).round());
   final recette = s * (c.prixPlace ?? prixPlace(niv)) + s * (1 + c.palier(Inst.buvette)) * 0.8;
   c.solde += recette;
 }

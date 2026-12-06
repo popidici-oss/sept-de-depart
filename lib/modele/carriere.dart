@@ -349,3 +349,52 @@ void mercatoDesAutres(Monde m, Random r) {
   }
   if (m.actualites.length > 150) m.actualites.removeRange(150, m.actualites.length);
 }
+
+// ------------------------------------------------------------------ derbys et presse
+
+bool estDerby(Monde m, int e1, int e2) {
+  final a = m.clubs[m.equipes[e1].club], b = m.clubs[m.equipes[e2].club];
+  return a.idx != b.idx && distanceKm(a.lat, a.lon, b.lat, b.lon) < 25;
+}
+
+class Question {
+  final String texte;
+  final List<(String, int, int)> reponses; // texte, effet moral, effet confiance du président
+  Question(this.texte, this.reponses);
+}
+
+// Question de journaliste après mon match (pas à chaque fois).
+Question? conference(Monde m, Rencontre rc, Random r) {
+  if (r.nextDouble() > 0.45) return null;
+  final moi = m.monEquipe;
+  final pour = rc.dom == moi ? rc.bd! : rc.be!;
+  final contre = rc.dom == moi ? rc.be! : rc.bd!;
+  final adv = m.nomEquipe(rc.dom == moi ? rc.ext : rc.dom);
+  final derby = estDerby(m, rc.dom, rc.ext);
+  if (pour > contre) {
+    return Question('${derby ? 'Victoire dans le derby ! ' : ''}Votre équipe a battu $adv. Votre réaction ?', [
+      ('« Bravo aux joueurs, ils ont tout donné. »', 4, 1),
+      ('« C\'est bien, mais on peut faire beaucoup mieux. »', -2, 2),
+      ('« Personne ne peut nous arrêter cette saison ! »', 3, -2),
+    ]);
+  }
+  if (pour < contre) {
+    return Question('${derby ? 'Le derby est perdu. ' : ''}Défaite contre $adv. Comment l\'expliquez-vous ?', [
+      ('« Je prends mes responsabilités, c\'est à moi de trouver des solutions. »', 2, 1),
+      ('« Certains joueurs n\'étaient pas au niveau. »', -5, 1),
+      ('« L\'arbitrage nous a coûté le match. »', 1, -3),
+    ]);
+  }
+  return Question('Match nul contre $adv. Satisfait ?', [
+    ('« Un point, c\'est toujours bon à prendre. »', 1, 0),
+    ('« On méritait mieux, on va travailler. »', 0, 1),
+  ]);
+}
+
+void repondre(Monde m, (String, int, int) rep) {
+  for (final j in m.effectifDe(m.moi)) {
+    final d = rep.$2 * (j.perso == Personnalite.fragile && rep.$2 < 0 ? 2 : 1);
+    j.moral = (j.moral + d).clamp(0, 100);
+  }
+  m.confiance = (m.confiance + rep.$3).clamp(0, 100);
+}

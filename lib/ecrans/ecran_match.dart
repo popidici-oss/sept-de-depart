@@ -306,6 +306,31 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         Text('Défense adverse : ${nomSysteme[m.eq(1 - widget.moi).tactique.defense]}',
             style: const TextStyle(fontSize: 12, color: Colors.white60)),
         const SizedBox(height: 10),
+        const Text('Sur le terrain :', style: TextStyle(fontWeight: FontWeight.bold)),
+        for (final p in ordrePostes)
+          Row(children: [
+            SizedBox(width: 40, child: Text(abrPoste[p]!, style: const TextStyle(fontSize: 12))),
+            Expanded(
+              child: DropdownButton<Joueur>(
+                isExpanded: true,
+                isDense: true,
+                value: moi.terrain[p],
+                items: [
+                  for (final j in moi.feuille.where((j) =>
+                      !m.blesses.contains(j) && !m.disqualifies.contains(j) &&
+                      (j == moi.terrain[p] || !moi.terrain.values.contains(j))))
+                    DropdownMenuItem(
+                        value: j,
+                        child: Text('${j.court} (${abrPoste[j.poste]}, fatigue ${(moi.fatigue[j] ?? 0).round()} %)',
+                            style: const TextStyle(fontSize: 12))),
+                ],
+                onChanged: (j) => setState(() {
+                  if (j != null) moi.terrain[p] = j;
+                }),
+              ),
+            ),
+          ]),
+        const SizedBox(height: 10),
         const Text('Tes joueurs :', style: TextStyle(fontWeight: FontWeight.bold)),
         for (final j in joueurs)
           Text('  ${j.court} (${abrPoste[j.poste]}) : ${pluriel(st[j]!.buts, 'but')} / ${pluriel(st[j]!.tirs, 'tir')}'

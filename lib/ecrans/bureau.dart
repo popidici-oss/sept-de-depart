@@ -263,7 +263,7 @@ class _BureauState extends State<Bureau> {
     }
 
     return Column(children: [
-      Text('Journée $journee — ${r.dom == m.monEquipe ? 'à domicile' : 'à l\'extérieur'}',
+      Text('Journée $journee — ${r.dom == m.monEquipe ? 'à domicile' : 'à l\'extérieur'}${estDerby(m, r.dom, r.ext) ? ' — DERBY !' : ''}',
           style: const TextStyle(color: Colors.white70)),
       const SizedBox(height: 10),
       Row(children: [
@@ -419,6 +419,27 @@ class _BureauState extends State<Bureau> {
     if (rc != null) {
       final p = m.pouleDe(m.monEquipe);
       final res = p.journees[m.semaine - 1];
+      final q = conference(m, rc, Jeu.r);
+      if (q != null && mounted) {
+        final choix = await showDialog<(String, int, int)>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Conférence de presse'),
+            children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text(q.texte)),
+              const SizedBox(height: 8),
+              for (final x in q.reponses)
+                SimpleDialogOption(onPressed: () => Navigator.pop(ctx, x), child: Text(x.$1)),
+            ],
+          ),
+        );
+        if (choix != null) {
+          repondre(m, choix);
+          await sauver();
+        }
+      }
+      if (!mounted) return;
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
