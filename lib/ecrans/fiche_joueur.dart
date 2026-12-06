@@ -7,6 +7,7 @@ import '../modele/monde.dart';
 import '../modele/transferts.dart';
 import '../modele/carriere.dart';
 import 'commun.dart';
+import 'edition.dart';
 
 class FicheJoueur extends StatefulWidget {
   final Joueur j;
@@ -27,7 +28,19 @@ class _FicheJoueurState extends State<FicheJoueur> {
     final connaitPerso = chezMoi || f <= 1;
     final estimPot = _potentielEstime();
     return Scaffold(
-      appBar: AppBar(title: Text('${j.complet} — ${nomPoste[j.poste]}')),
+      appBar: AppBar(
+        title: Text('${j.complet} — ${nomPoste[j.poste]}'),
+        actions: [
+          IconButton(
+            tooltip: 'Mode édition',
+            icon: const Icon(Icons.edit),
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => EditionJoueur(j)));
+              setState(() {});
+            },
+          ),
+        ],
+      ),
       body: ListView(padding: const EdgeInsets.all(14), children: [
         carte([
           Wrap(spacing: 24, runSpacing: 8, children: [

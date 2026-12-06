@@ -187,8 +187,8 @@ class Blessure {
 
 class Joueur {
   final int id;
-  final String prenom, nom;
-  final Poste poste;
+  String prenom, nom; // modifiables en mode édition
+  Poste poste;
   int numero;
   int age;
   String nation = 'FRA'; // code du pays
@@ -196,9 +196,9 @@ class Joueur {
   int taille = 185, poids = 85; // cm, kg
   final List<int> a; // caractéristiques, de 1 à 20, dans l'ordre de Attr
   int potentiel; // note maximale atteignable (caché)
-  final int apprentissage; // capacité d'apprentissage, 1 à 20 (cachée)
-  final int robustesse; // résistance aux blessures, 1 à 20 (cachée)
-  final Personnalite perso;
+  int apprentissage; // capacité d'apprentissage, 1 à 20 (cachée)
+  int robustesse; // résistance aux blessures, 1 à 20 (cachée)
+  Personnalite perso;
   int forme = 100; // fraîcheur physique
   int moral = 70;
   Blessure? blessure;

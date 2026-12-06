@@ -14,6 +14,7 @@ import '../modele/amateurs.dart';
 import 'commun.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
+import 'edition.dart';
 
 class Bureau extends StatefulWidget {
   const Bureau({super.key});
@@ -569,6 +570,11 @@ class _BureauState extends State<Bureau> {
           icon: const Icon(Icons.auto_fix_high, size: 18),
           label: const Text('Composition automatique'),
         ),
+        OutlinedButton.icon(
+          onPressed: _ajouterCopain,
+          icon: const Icon(Icons.person_add, size: 18),
+          label: const Text('Ajouter un joueur (mode édition)'),
+        ),
         const Text('✔ titulaire · ○ sur la feuille · touche un joueur pour sa fiche',
             style: TextStyle(fontSize: 12, color: Colors.white54)),
       ]),
@@ -610,6 +616,23 @@ class _BureauState extends State<Bureau> {
         ]),
       ),
     ]);
+  }
+
+  Future<void> _ajouterCopain() async {
+    final niv = m.niveauClub(m.moi);
+    final j = creerJoueur(Jeu.r, Poste.dc, noteDuNiveau(niv), m.saison, age: 25, niveauDivision: niv);
+    j.salaire = 0;
+    final pris = m.effectifDe(m.moi).map((x) => x.numero).toSet();
+    while (pris.contains(j.numero)) {
+      j.numero = j.numero % 99 + 1;
+    }
+    final ok = await Navigator.push<bool>(
+        context, MaterialPageRoute(builder: (_) => EditionJoueur(j, nouveau: true)));
+    if (ok == true) {
+      setState(() => m.effectifDe(m.moi).add(j));
+      m.message('Nouveau joueur', '${j.complet} rejoint le club (mode édition).');
+      await sauver();
+    }
   }
 
   Future<void> _fiche(Joueur j) async {
@@ -689,6 +712,47 @@ class _BureauState extends State<Bureau> {
                 }),
               ),
             ),
+          ]),
+      ]),
+      carte([
+        titre(context, 'Temps de jeu partagé'),
+        const Text('Pour chaque poste, choisis une doublure et la part du temps de jeu du titulaire : '
+            'il joue le début de chaque mi-temps, sa doublure la fin. « Automatique » : le staff remplace '
+            'selon la fatigue. Tu peux toujours changer à la main pendant un temps mort ou à la mi-temps.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+        for (final p in ordrePostes)
+          Row(children: [
+            SizedBox(width: 120, child: Text(nomPoste[p]!)),
+            Expanded(
+              child: DropdownButton<int?>(
+                isExpanded: true,
+                value: c.partage[p] != null && eff.any((j) => j.id == c.partage[p]!.$1) ? c.partage[p]!.$1 : null,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Automatique (selon la fatigue)')),
+                  for (final j in eff.where((j) => j.disponible && j != camp.terrain[p]))
+                    DropdownMenuItem(value: j.id, child: Text('Doublure : ${j.complet} (${abrPoste[j.poste]})')),
+                ],
+                onChanged: (id) => setState(() {
+                  if (id == null) {
+                    c.partage.remove(p);
+                  } else {
+                    c.partage[p] = (id, c.partage[p]?.$2 ?? 70);
+                  }
+                  sauver();
+                }),
+              ),
+            ),
+            if (c.partage[p] != null) ...[
+              const SizedBox(width: 8),
+              DropdownButton<int>(
+                value: c.partage[p]!.$2,
+                items: [for (final x in [90, 80, 75, 70, 60, 50]) DropdownMenuItem(value: x, child: Text('$x % / ${100 - x} %'))],
+                onChanged: (x) => setState(() {
+                  c.partage[p] = (c.partage[p]!.$1, x!);
+                  sauver();
+                }),
+              ),
+            ],
           ]),
       ]),
       carte([

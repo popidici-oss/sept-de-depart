@@ -49,11 +49,18 @@ Camp campDe(Monde m, int c) {
   final t7 = f.where((j) => j.id == club.tireur7m).firstOrNull;
   final niv = m.niveauClub(c);
   final base = maitriseDeBase(niv, club.graine);
-  return Camp(club.nom, couleurClub(club), f, club.tactique.copie(),
+  final camp = Camp(club.nom, couleurClub(club), f, club.tactique.copie(),
       titulaires: tit, tireur7m: t7, cohesion: c == m.moi ? club.cohesion / 100 : 0.7,
       maitriseDef: (club.autoDef[club.tactique.defense] ?? base) / 100,
       maitriseAtt: (club.autoAtt[club.tactique.style] ?? base) / 100,
-      poids: poidsCollectif(niv));
+      poids: poidsCollectif(niv),
+      vivacite: niv <= 2 ? 1.1 : niv <= 5 ? 1.03 : 1.0);
+  club.partage.forEach((p, v) {
+    final tit = camp.terrain[p];
+    final dbl = f.where((j) => j.id == v.$1).firstOrNull;
+    if (tit != null && dbl != null && dbl != tit) camp.partage[p] = (tit, dbl, v.$2 / 100);
+  });
+  return camp;
 }
 
 // L'équipe qui joue : l'effectif du club pour l'équipe première ; pour une réserve,

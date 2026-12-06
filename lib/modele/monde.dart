@@ -34,6 +34,8 @@ class Club {
   final Map<int, int> tuteurs = {}; // id du jeune -> id de son tuteur
   final Map<Systeme, int> autoDef = {}; // maîtrise de chaque défense (0 à 100)
   final Map<Style, int> autoAtt = {}; // maîtrise de chaque style d'attaque
+  // Temps de jeu partagé : poste -> (id de la doublure, % de temps du titulaire).
+  final Map<Poste, (int, int)> partage = {};
   final List<String> palmares = [];
   // Construction en cours : installation, palier visé, semaines restantes.
   (int, int, int)? chantier;
@@ -63,6 +65,7 @@ class Club {
         'ti': travailIndiv.map((k, v) => MapEntry('$k', v.index)),
         'cap': capitaine, 't7': tireur7m, 'tit': titulaires, 'pal': palmares,
         'coh': cohesion, 'prix': prixPlace,
+        'pt': partage.map((k, v) => MapEntry('${k.index}', [v.$1, v.$2])),
         'ad': autoDef.map((k, v) => MapEntry('${k.index}', v)), 'aa': autoAtt.map((k, v) => MapEntry('${k.index}', v)), 'tut': tuteurs.map((k, v) => MapEntry('$k', v)),
         'ch': chantier == null ? null : [chantier!.$1, chantier!.$2, chantier!.$3],
         'nom': nom,
@@ -85,6 +88,7 @@ class Club {
     tireur7m = j['t7'];
     titulaires = List<int>.from(j['tit']);
     cohesion = j['coh'] ?? 70;
+    ((j['pt'] ?? {}) as Map).forEach((k, v) => partage[Poste.values[int.parse(k)]] = (v[0] as int, v[1] as int));
     ((j['ad'] ?? {}) as Map).forEach((k, v) => autoDef[Systeme.values[int.parse(k)]] = v);
     ((j['aa'] ?? {}) as Map).forEach((k, v) => autoAtt[Style.values[int.parse(k)]] = v);
     prixPlace = j['prix'];
@@ -428,12 +432,13 @@ List<Joueur> genererEffectif(Random r, double base, int niveau, int saison, Club
 int salaireJoueur(Joueur j, int niveau, Random r) {
   final n = j.note / 10;
   final base = switch (niveau) {
-    1 => 6000.0,
-    2 => 3000.0,
-    3 => 1200.0,
-    4 => 500.0,
-    5 => 200.0,
-    6 || 7 => 60.0,
+    // Calé pour retrouver environ 6 300 € brut par mois en moyenne en D1 (chiffre réel Starligue).
+    1 => 1700.0,
+    2 => 1000.0,
+    3 => 320.0,
+    4 => 150.0,
+    5 => 60.0,
+    6 || 7 => 20.0,
     _ => 0.0,
   };
   return (base * pow(n, 2.5) * (0.8 + r.nextDouble() * 0.4)).round() ~/ 10 * 10;

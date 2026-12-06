@@ -21,9 +21,12 @@ class Camp {
   double cohesion; // 0 à 1
   double maitriseDef, maitriseAtt; // automatismes collectifs (0 à 1)
   double poids; // importance du collectif à ce niveau
+  double vivacite; // rythme du jeu à ce niveau (les pros jouent plus vite)
+  // Temps de jeu partagé : poste -> (titulaire, doublure, part du titulaire entre 0 et 1).
+  final Map<Poste, (Joueur, Joueur, double)> partage = {};
   Camp(this.nom, this.couleur, this.feuille, this.tactique,
       {List<Joueur>? titulaires, this.tireur7m, this.cohesion = 0.7, this.maitriseDef = 0.6,
-      this.maitriseAtt = 0.6, this.poids = 0.5}) {
+      this.maitriseAtt = 0.6, this.poids = 0.5, this.vivacite = 1.0}) {
     for (final j in feuille) {
       fatigue[j] = 0;
     }
@@ -219,12 +222,30 @@ class Match {
         c.fatigue[j] = max(0, f - duree / 60 * 4);
       }
     }
+    // Rotations programmées par l'entraîneur : le titulaire joue le début de chaque période,
+    // sa doublure la fin (par exemple 70 % / 30 %).
+    final minute = (_t % 1800) / 60;
+    for (final e in c.partage.entries) {
+      final p = e.key;
+      final (tit, dbl, part) = e.value;
+      final actuel = c.terrain[p];
+      if (actuel == null || absents.contains(actuel)) continue;
+      final voulu = minute < part * 30 ? tit : dbl;
+      final dispo = !blesses.contains(voulu) && !disqualifies.contains(voulu) && !absents.contains(voulu) &&
+          !c.terrain.values.any((x) => x == voulu && x != actuel);
+      if (dispo && voulu != actuel) {
+        c.terrain[p] = voulu;
+        changements.add('${voulu.court} remplace ${actuel.court}');
+      }
+    }
+    final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2]};
     for (final p in ordrePostes) {
+      if (c.partage.containsKey(p)) continue;
       final j = c.terrain[p];
       if (j == null || absents.contains(j)) continue;
       final f = c.fatigue[j] ?? 0;
       if (f < 55) continue;
-      final rempl = c.meilleur(p, {...blesses, ...disqualifies, ...absents});
+      final rempl = c.meilleur(p, {...blesses, ...disqualifies, ...absents, ...reserves});
       if (rempl == null) continue;
       final gain = rempl.noteA(p) * (1 - (c.fatigue[rempl] ?? 0) / 160) - j.noteA(p) * (1 - f / 160);
       if (gain > -1.5) {
@@ -241,7 +262,7 @@ class Match {
     final duree = contre
         ? 6 + r.nextDouble() * 5
         : (rythme == Rythme.lent ? 28 : rythme == Rythme.rapide ? 18 : 22) + r.nextDouble() * 26;
-    final fin = min(t + duree, limite);
+    final fin = min(t + duree / ((a.vivacite + b.vivacite) / 2), limite);
     final absents = _exclusions.keys.toSet();
     final chg = [_rotations(A, fin - t, absents), _rotations(D, fin - t, absents)]
         .whereType<String>()
