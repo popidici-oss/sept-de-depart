@@ -191,6 +191,9 @@ class Joueur {
   final Poste poste;
   int numero;
   int age;
+  String nation = 'FRA'; // code du pays
+  int naissance = 0; // AAAAMMJJ
+  int taille = 185, poids = 85; // cm, kg
   final List<int> a; // caractéristiques, de 1 à 20, dans l'ordre de Attr
   int potentiel; // note maximale atteignable (caché)
   final int apprentissage; // capacité d'apprentissage, 1 à 20 (cachée)
@@ -231,6 +234,12 @@ class Joueur {
 
   String get court => '${prenom[0]}. $nom';
   String get complet => '$prenom $nom';
+  String get nomPays => nations[nation]?.$1 ?? nation;
+  String get dateNaissance {
+    if (naissance == 0) return '?';
+    final s = '$naissance';
+    return '${s.substring(6, 8)}/${s.substring(4, 6)}/${s.substring(0, 4)}';
+  }
   int v(Attr x) => a[x.index];
   InfoPerso get infoP => infoPerso[perso]!;
   bool get disponible => blessure == null;
@@ -289,6 +298,7 @@ class Joueur {
 
   Map<String, dynamic> versJson() => {
         'id': id, 'p': prenom, 'n': nom, 'po': poste.index, 'num': numero, 'age': age,
+        'nat': nation, 'nai': naissance, 'ta': taille, 'pd': poids,
         'a': a, 'pot': potentiel, 'app': apprentissage, 'rob': robustesse, 'pe': perso.index,
         'f': forme, 'm': moral, 'b': blessure?.versJson(), 'sal': salaire, 'fc': finContrat,
         'pf': [for (final x in progresFins) double.parse(x.toStringAsFixed(3))],
@@ -306,6 +316,10 @@ class Joueur {
     )
       ..forme = j['f']
       ..moral = j['m']
+      ..nation = j['nat'] ?? 'FRA'
+      ..naissance = j['nai'] ?? 0
+      ..taille = j['ta'] ?? 185
+      ..poids = j['pd'] ?? 85
       ..veutStaff = j['vs'] ?? false
       ..emploi = j['em'] ?? false
       ..aVendre = j['av'] ?? false
@@ -396,8 +410,15 @@ set prochainIdJoueur(int v) => _prochainId = v;
 
 // Crée un joueur dont la note tourne autour de « niveau » (1 à 20).
 Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
-    {int? age, Set<String>? nomsPris, int? numero}) {
+    {int? age, Set<String>? nomsPris, int? numero, int niveauDivision = 9}) {
   final ag = age ?? (18 + r.nextInt(17));
+  final nat = tirerNation(r, niveauDivision);
+  // Gabarit typique du poste, puis écart propre au joueur.
+  final (tMoy, pMoy) = gabarit[p]!;
+  double gauss() => sqrt(-2 * log(max(1e-9, r.nextDouble()))) * cos(2 * pi * r.nextDouble());
+  final zt = gauss().clamp(-2.5, 2.5), zp = (gauss() * 0.7 + zt * 0.5).clamp(-2.5, 2.5);
+  final taille = (tMoy + zt * 5.5).round();
+  final poids = (pMoy + zp * 7).round();
   final bonus = bonusPoste(p);
   final gb = p == Poste.gb;
   final a = <int>[];
@@ -407,16 +428,30 @@ Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
     if (estGb && !gb) base = 1 + r.nextInt(4).toDouble();
     if (x == Attr.leadership && ag < 23) base -= 2;
     if (x == Attr.endurance && ag > 31) base -= (ag - 31) * 0.5;
+    // Effet du gabarit : grand = détente, contre, puissance ; lourd = force mais moins vif.
+    base += switch (x) {
+      Attr.detente => zt * 0.9 - zp * 0.4,
+      Attr.contre => zt * 1.0,
+      Attr.puissance => zt * 0.4 + zp * 0.5,
+      Attr.force => zp * 1.2,
+      Attr.vitesse => -zp * 0.8 - zt * 0.2,
+      Attr.endurance => -zp * 0.5,
+      Attr.feinte => -zt * 0.4,
+      Attr.placementGb => zt * 0.6,
+      Attr.reflexes => -zt * 0.2,
+      _ => 0.0,
+    };
     a.add(base.round().clamp(1, 20));
   }
+  final (lPrenoms, lNoms) = nat == 'FRA' ? (prenoms, noms) : (nations[nat]!.$2, nations[nat]!.$3);
   String n;
   var essais = 0;
   do {
-    n = noms[r.nextInt(noms.length)];
+    n = lNoms[r.nextInt(lNoms.length)];
   } while (nomsPris != null && !nomsPris.add(n) && ++essais < 30);
   final j = Joueur(
     id: _prochainId++,
-    prenom: prenoms[r.nextInt(prenoms.length)],
+    prenom: lPrenoms[r.nextInt(lPrenoms.length)],
     nom: n,
     poste: p,
     numero: numero ?? (gb ? 1 : 2 + r.nextInt(30)),
@@ -438,8 +473,81 @@ Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
               ? r.nextDouble() * 2
               : 0.0;
   j.potentiel = (j.note + marge).round().clamp(j.noteEntiere, 20);
+  j.nation = nat;
+  j.taille = taille;
+  j.poids = poids;
+  j.naissance = (saison - ag) * 10000 + (1 + r.nextInt(12)) * 100 + 1 + r.nextInt(28);
   return j;
 }
+
+// Taille (cm) et poids (kg) moyens par poste.
+const gabarit = {
+  Poste.gb: (191, 93),
+  Poste.aig: (181, 79),
+  Poste.aid: (181, 79),
+  Poste.arg: (194, 97),
+  Poste.ard: (193, 95),
+  Poste.dc: (187, 88),
+  Poste.piv: (194, 108),
+};
+
+// Plus le niveau est élevé, plus il y a de joueurs étrangers.
+String tirerNation(Random r, int niveauDivision) {
+  final pEtranger = switch (niveauDivision) {
+    1 => 0.38,
+    2 => 0.25,
+    3 => 0.12,
+    4 => 0.08,
+    5 => 0.05,
+    _ => 0.025,
+  };
+  if (r.nextDouble() >= pEtranger) return 'FRA';
+  final l = nations.keys.where((k) => k != 'FRA').toList();
+  return l[r.nextInt(l.length)];
+}
+
+// Pays : nom, prénoms, noms (des noms courants, inventés pour le jeu).
+const nations = <String, (String, List<String>, List<String>)>{
+  'FRA': ('France', [], []),
+  'ESP': ('Espagne', ['Álvaro', 'Jorge', 'Daniel', 'Adrià', 'Iker', 'Raúl', 'Sergio'],
+      ['García', 'Fernández', 'Martínez', 'López', 'Sánchez', 'Romero', 'Navarro', 'Ortega']),
+  'DEN': ('Danemark', ['Mads', 'Magnus', 'Rasmus', 'Mikkel', 'Emil', 'Kasper', 'Jonas'],
+      ['Jensen', 'Nielsen', 'Hansen', 'Pedersen', 'Andersen', 'Larsen', 'Sørensen']),
+  'NOR': ('Norvège', ['Sander', 'Kristian', 'Harald', 'Eivind', 'Magnus', 'Tobias'],
+      ['Johansen', 'Olsen', 'Berg', 'Haugen', 'Bakke', 'Lie', 'Dahl']),
+  'SWE': ('Suède', ['Erik', 'Oscar', 'Felix', 'Lukas', 'Albin', 'Hampus'],
+      ['Andersson', 'Karlsson', 'Nilsson', 'Lindberg', 'Eriksson', 'Holm']),
+  'CRO': ('Croatie', ['Luka', 'Ivan', 'Marko', 'Domagoj', 'Igor', 'Josip'],
+      ['Horvat', 'Kovačić', 'Babić', 'Marić', 'Jurić', 'Novak']),
+  'SRB': ('Serbie', ['Nemanja', 'Stefan', 'Miloš', 'Dragan', 'Nikola'],
+      ['Jovanović', 'Petrović', 'Nikolić', 'Marković', 'Đorđević']),
+  'SLO': ('Slovénie', ['Blaž', 'Jure', 'Matej', 'Gašper', 'Žiga'],
+      ['Novak', 'Kranjc', 'Zupan', 'Potočnik', 'Kovač']),
+  'HUN': ('Hongrie', ['Bence', 'Máté', 'Dániel', 'Zoltán', 'Ádám'],
+      ['Nagy', 'Kovács', 'Szabó', 'Tóth', 'Varga', 'Horváth']),
+  'GER': ('Allemagne', ['Lukas', 'Jannik', 'Felix', 'Tim', 'Niklas', 'Paul'],
+      ['Schmidt', 'Weber', 'Wagner', 'Becker', 'Hoffmann', 'Schäfer']),
+  'ISL': ('Islande', ['Gísli', 'Ómar', 'Aron', 'Bjarki', 'Viggó'],
+      ['Jónsson', 'Gunnarsson', 'Sigurðsson', 'Kristjánsson', 'Pálsson']),
+  'POR': ('Portugal', ['João', 'Miguel', 'Rui', 'Tiago', 'Pedro'],
+      ['Silva', 'Santos', 'Ferreira', 'Pereira', 'Costa', 'Martins']),
+  'EGY': ('Égypte', ['Ahmed', 'Mohamed', 'Omar', 'Youssef', 'Karim'],
+      ['Hassan', 'Mostafa', 'Ibrahim', 'Mahmoud', 'Fathy']),
+  'TUN': ('Tunisie', ['Amine', 'Wael', 'Oussama', 'Skander', 'Mehdi'],
+      ['Ben Ali', 'Trabelsi', 'Jaziri', 'Gharbi', 'Ayari']),
+  'ALG': ('Algérie', ['Rafik', 'Messaoud', 'Hichem', 'Riad', 'Sofiane'],
+      ['Benali', 'Bouzid', 'Haddad', 'Mansouri', 'Saidi']),
+  'BRA': ('Brésil', ['Thiago', 'Rafael', 'Lucas', 'Gustavo', 'Bruno'],
+      ['Souza', 'Oliveira', 'Lima', 'Rodrigues', 'Alves']),
+  'POL': ('Pologne', ['Kamil', 'Piotr', 'Michał', 'Szymon', 'Jakub'],
+      ['Nowak', 'Kowalski', 'Wiśniewski', 'Wójcik', 'Kamiński']),
+  'BEL': ('Belgique', ['Arthur', 'Louis', 'Jules', 'Thibault', 'Senne'],
+      ['Peeters', 'Janssens', 'Maes', 'Claes', 'Dubois']),
+  'SUI': ('Suisse', ['Luca', 'Noah', 'Nicolas', 'Lenny', 'Andy'],
+      ['Müller', 'Meier', 'Brunner', 'Gerber', 'Keller']),
+  'MNE': ('Monténégro', ['Vuk', 'Milos', 'Branko', 'Stefan'],
+      ['Vujović', 'Radović', 'Popović', 'Lazović']),
+};
 
 Personnalite _tirerPerso(Random r) {
   const poids = {

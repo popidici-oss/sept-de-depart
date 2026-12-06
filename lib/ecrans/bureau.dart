@@ -134,13 +134,41 @@ class _BureauState extends State<Bureau> {
     final nonLus = m.messages.where((x) => !x.lu).length;
     final gauche = ListView(children: [
       carte([
-        titre(context, m.saisonFinie ? 'Saison terminée' : (aVenir == null ? 'Semaine sans match' : 'Prochain match')),
+        titre(context, m.prepa > 0
+            ? 'Préparation de reprise : encore ${pluriel(m.prepa, 'semaine')}'
+            : m.saisonFinie
+                ? 'Saison terminée'
+                : (aVenir == null ? 'Semaine sans match' : 'Prochain match')),
         if (aVenir != null) _affiche(aVenir, prochaine),
         if (m.saisonFinie) const Text('Tous les matchs sont joués. Place au bilan !'),
         const SizedBox(height: 12),
         if (occupe) const LinearProgressIndicator(),
         Wrap(spacing: 10, runSpacing: 8, children: [
-          if (m.saisonFinie)
+          if (m.prepa > 0) ...[
+            FilledButton.icon(
+              onPressed: occupe
+                  ? null
+                  : () async {
+                      semainePreparation(m, Jeu.r);
+                      setState(() {});
+                      await sauver();
+                    },
+              icon: const Icon(Icons.fitness_center),
+              label: const Text('Semaine de préparation suivante'),
+            ),
+            OutlinedButton(
+              onPressed: occupe
+                  ? null
+                  : () async {
+                      while (m.prepa > 0) {
+                        semainePreparation(m, Jeu.r);
+                      }
+                      setState(() {});
+                      await sauver();
+                    },
+              child: const Text('Passer la préparation'),
+            ),
+          ] else if (m.saisonFinie)
             FilledButton.icon(
               onPressed: occupe ? null : _finDeSaison,
               icon: const Icon(Icons.emoji_events),
@@ -211,7 +239,7 @@ class _BureauState extends State<Bureau> {
           child: const Text('Demander une rallonge budgétaire'),
         ),
       ]),
-      if (m.semaine == 0) _preparation(),
+      if (m.prepa > 0) _preparation(),
       if (m.offres.isNotEmpty) _offres(),
       if (m.offresEmploi.isNotEmpty) _offresEmploi(),
       _miniClassement(),
@@ -278,9 +306,11 @@ class _BureauState extends State<Bureau> {
     final adv = adversairesAmicaux(m);
     return carte([
       titre(context, 'Préparation de la saison'),
-      Text('Matchs amicaux joués : ${m.amicaux}/3. Ils soudent le groupe (cohésion ${c.cohesion} %).',
+      Text('Les joueurs reviennent de vacances : quelques semaines pour retrouver la forme, intégrer les recrues '
+          '(la période de mutations est ouverte) et jouer des matchs amicaux, un par semaine. '
+          'Matchs amicaux joués : ${m.amicaux}. Cohésion du groupe : ${c.cohesion} %.',
           style: const TextStyle(fontSize: 12)),
-      if (m.amicaux < 3)
+      if (!m.amicalCetteSemaine)
         Wrap(spacing: 8, runSpacing: 6, children: [
           for (final e in adv)
             OutlinedButton(
@@ -524,7 +554,7 @@ class _BureauState extends State<Bureau> {
                 if (j.blessure != null) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.healing, size: 16, color: Colors.redAccent)),
                 if (c.capitaine == j.id) const Padding(padding: EdgeInsets.only(left: 6), child: Text('(C)', style: TextStyle(color: Colors.amber))),
               ]),
-              subtitle: Text('${abrPoste[j.poste]} · ${j.age} ans · ${j.matchs} m · ${j.buts} buts'
+              subtitle: Text('${abrPoste[j.poste]} · ${j.age} ans${j.nation != 'FRA' ? ' · ${j.nomPays}' : ''} · ${j.matchs} m · ${j.buts} buts'
                   '${j.matchs > 0 ? ' · note ${j.noteMoyenne.toStringAsFixed(1)}' : ''}'
                   '${j.blessure != null ? ' · ${statutBlessure(j)}' : ''}'),
               trailing: SizedBox(
@@ -900,11 +930,16 @@ class _BureauState extends State<Bureau> {
   Widget _competitions() {
     final (dMoi, pMoi) = m.place[m.monEquipe]!;
     final d = _divVue ?? dMoi;
-    final pIdx = (_pouleVue ?? (d == dMoi ? pMoi : 0)).clamp(0, m.divisions[d].poules.length - 1);
+    var pIdx = (_pouleVue ?? (d == dMoi ? pMoi : 0)).clamp(0, m.divisions[d].poules.length - 1);
+    if (!m.active(d, pIdx)) {
+      pIdx = List.generate(m.divisions[d].poules.length, (i) => i).firstWhere((i) => m.active(d, i), orElse: () => pIdx);
+    }
     final div = m.divisions[d];
     final p = div.poules[pIdx];
     final cl = m.classement(p);
     final ordre = List.generate(m.divisions.length, (i) => i)
+        .where((i) => m.actives.any((x) => x.$1 == i))
+        .toList()
       ..sort((a, b) {
         final x = m.divisions[a], y = m.divisions[b];
         return x.niveau != y.niveau ? x.niveau.compareTo(y.niveau) : m.nomZone(x).compareTo(m.nomZone(y));
@@ -936,7 +971,10 @@ class _BureauState extends State<Bureau> {
         if (div.poules.length > 1)
           DropdownButton<int>(
             value: pIdx,
-            items: [for (var i = 0; i < div.poules.length; i++) DropdownMenuItem(value: i, child: Text(div.poules[i].nom))],
+            items: [
+              for (var i = 0; i < div.poules.length; i++)
+                if (m.active(d, i)) DropdownMenuItem(value: i, child: Text(div.poules[i].nom)),
+            ],
             onChanged: (v) => setState(() => _pouleVue = v),
           ),
         TextButton(
@@ -947,6 +985,8 @@ class _BureauState extends State<Bureau> {
           child: const Text('Ma poule'),
         ),
       ]),
+      const Text('Seules les poules de ton secteur (ta division et celles au-dessus que tu peux atteindre) sont jouées.',
+          style: TextStyle(fontSize: 12, color: Colors.white54)),
       carte([
         Row(children: const [
           SizedBox(width: 28),

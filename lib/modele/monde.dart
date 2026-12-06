@@ -148,6 +148,8 @@ class Monde {
   String objectif = '';
   int reputationCoach = 20; // ma réputation d'entraîneur (0 à 100)
   int amicaux = 0; // matchs amicaux joués cette avant-saison
+  int prepa = 4; // semaines de préparation restantes avant la reprise du championnat
+  bool amicalCetteSemaine = false;
   bool rallongeDemandee = false;
   final List<(int, int)> prets = []; // (id du joueur prêté, club d'accueil)
   final List<String> actualites = [];
@@ -170,6 +172,7 @@ class Monde {
   }
 
   void indexer() {
+    _actives = null;
     place.clear();
     for (var d = 0; d < divisions.length; d++) {
       for (var p = 0; p < divisions[d].poules.length; p++) {
@@ -204,8 +207,53 @@ class Monde {
           ? nomsLigues[d.ligue]
           : 'National';
 
-  int get nbJournees =>
-      divisions.fold(0, (m, d) => d.poules.fold(m, (m2, p) => max(m2, p.journees.length)));
+  // Seules les poules de mon secteur sont jouées : ma division et celles au-dessus
+  // accessibles depuis mon comité et ma ligue, les poules nationales de ma région, les pros.
+  Set<(int, int)>? _actives;
+  Set<(int, int)> get actives => _actives ??= _calculerActives();
+  bool active(int d, int p) => actives.contains((d, p));
+
+  Set<(int, int)> _calculerActives() {
+    final res = <(int, int)>{};
+    final e = monEquipe;
+    if (!place.containsKey(e)) return res;
+    final club = monClub;
+    final monNiv = divisionDe(e).niveau;
+    res.add(place[e]!);
+    for (var d = 0; d < divisions.length; d++) {
+      final div = divisions[d];
+      if (div.niveau >= monNiv || div.poules.isEmpty) continue;
+      // Les divisions au-dessus sur mon chemin : nationales, celles de ma ligue, de mon comité.
+      final surMonChemin = div.niveau <= 5 ||
+          (div.comite < 0 && div.ligue == club.ligue) ||
+          (div.comite >= 0 && div.comite == club.comite);
+      if (!surMonChemin) continue;
+      // Dans chacune, la poule de mon secteur : celle dont les clubs sont les plus proches.
+      var best = 0;
+      var dist = double.infinity;
+      for (var p = 0; p < div.poules.length; p++) {
+        final eq = div.poules[p].equipes;
+        if (eq.isEmpty) continue;
+        final la = eq.map((x) => clubs[equipes[x].club].lat).reduce((a, b) => a + b) / eq.length;
+        final lo = eq.map((x) => clubs[equipes[x].club].lon).reduce((a, b) => a + b) / eq.length;
+        final dd = (la - club.lat) * (la - club.lat) + (lo - club.lon) * (lo - club.lon);
+        if (dd < dist) {
+          dist = dd;
+          best = p;
+        }
+      }
+      res.add((d, best));
+    }
+    return res;
+  }
+
+  int get nbJournees {
+    var n = 0;
+    for (final (d, p) in actives) {
+      n = max(n, divisions[d].poules[p].journees.length);
+    }
+    return n;
+  }
   bool get saisonFinie => semaine >= nbJournees;
 
   void message(String titre, String texte) {
@@ -362,7 +410,7 @@ List<Joueur> genererEffectif(Random r, double base, int niveau, int saison, Club
     while (!numeros.add(num)) {
       num = 2 + r.nextInt(40);
     }
-    final j = creerJoueur(r, p, niv, saison, nomsPris: pris, numero: num);
+    final j = creerJoueur(r, p, niv, saison, nomsPris: pris, numero: num, niveauDivision: niveau);
     j.salaire = salaireJoueur(j, niveau, r);
     res.add(j);
   }

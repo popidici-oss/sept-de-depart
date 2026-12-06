@@ -167,6 +167,32 @@ void entrainer(Club c, Random r, {double semaines = 1}) {
   }
 }
 
+// ------------------------------------------------------------------ préparation de reprise
+
+// Une semaine de préparation : on retrouve la forme, on travaille, on intègre les recrues.
+void semainePreparation(Monde m, Random r) {
+  if (m.prepa <= 0) return;
+  m.prepa--;
+  m.amicalCetteSemaine = false;
+  final c = m.monClub;
+  entrainer(c, r, semaines: 1.2);
+  for (final j in m.effectifDe(m.moi)) {
+    if (j.blessure != null) {
+      j.blessure!.semaines--;
+      if (j.blessure!.semaines <= 0) j.blessure = null;
+      continue;
+    }
+    j.forme = min(100, j.forme + 7 + (c.effet(Role.preparateur) * 5).round());
+    final risque = (c.intensite == Intensite.forte ? 0.006 : 0.003) * (1.5 - j.robustesse / 20);
+    if (r.nextDouble() < risque) blesser(j, c, r, m);
+  }
+  c.cohesion = min(100, c.cohesion + 3);
+  offresDesAutres(m, r);
+  _financesSemaine(m, r);
+  _chantier(m);
+  if (m.prepa == 0) m.message('Fin de la préparation', 'Le groupe est prêt. Le championnat peut commencer !');
+}
+
 // ------------------------------------------------------------------ une semaine
 
 // Joue la semaine : mon match (déjà joué et passé en paramètre, ou simulé ici), les autres
@@ -175,8 +201,9 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
   m.semaine++;
   final moi = m.monEquipe;
   final maPoule = m.place.containsKey(moi) ? m.pouleDe(moi) : null;
-  for (final d in m.divisions) {
-    for (final p in d.poules) {
+  for (final (di, pi) in m.actives) {
+    final p = m.divisions[di].poules[pi];
+    {
       if (m.semaine > p.journees.length) continue;
       for (final rc in p.journees[m.semaine - 1]) {
         if (rc.jouee) continue;
@@ -431,7 +458,7 @@ Bilan finDeSaison(Monde m, Random r) {
   // Nouveaux joueurs libres pour garder un marché vivant.
   for (var i = 0; i < 60; i++) {
     final n = 1 + r.nextInt(12);
-    final j = creerJoueur(r, ordrePostes[r.nextInt(7)], noteDuNiveau(n) - 0.5, m.saison + 1);
+    final j = creerJoueur(r, ordrePostes[r.nextInt(7)], noteDuNiveau(n) - 0.5, m.saison + 1, niveauDivision: n);
     j.salaire = salaireJoueur(j, n, r);
     m.libres.add(j);
   }
@@ -450,7 +477,13 @@ Bilan finDeSaison(Monde m, Random r) {
   m.coupe = nouvelleCoupe(m);
   m.offres.clear();
   m.amicaux = 0;
+  m.prepa = 6;
+  m.amicalCetteSemaine = false;
   m.rallongeDemandee = false;
+  // Retour de vacances : la forme est à reconstruire.
+  for (final j in m.effectifDe(m.moi)) {
+    j.forme = 55 + Random().nextInt(15);
+  }
   for (final e in m.pouleDe(m.monEquipe).equipes) {
     m.effectifDe(m.equipes[e].club);
   }
@@ -585,8 +618,13 @@ void _monteesDescentes(Monde m, Random r) {
   final parents = [for (var d = 0; d < nd; d++) parent(m, d)];
   final montees = <int, int>{}; // équipe -> division d'arrivée
   final descentes = <int, int>{};
+  // Poules non suivies : pas de matchs joués, on classe selon la force (avec du hasard).
   final classements = [
-    for (final d in m.divisions) [for (final p in d.poules) m.classement(p)]
+    for (var d = 0; d < m.divisions.length; d++)
+      [
+        for (var p = 0; p < m.divisions[d].poules.length; p++)
+          m.active(d, p) ? m.classement(m.divisions[d].poules[p]) : classementVirtuel(m, m.divisions[d].poules[p], r)
+      ]
   ];
   // Montées : le premier « autorisé » de chaque poule (D2 : les deux premiers ; N1 : les deux
   // meilleurs premiers de poule).
@@ -665,6 +703,18 @@ void _redecouper(Monde m, Division div, List<int> equipes) {
     div.poules[i].equipes = equipes.skip(i * taille).take(taille).toList();
   }
   div.poules.removeWhere((p) => p.equipes.length < 2);
+}
+
+List<Ligne> classementVirtuel(Monde m, Poule p, Random r) {
+  final l = [for (final e in p.equipes) (e, m.equipes[e].force + (r.nextDouble() - 0.5) * 2.5)]
+    ..sort((a, b) => b.$2.compareTo(a.$2));
+  final n = l.length;
+  return [
+    for (var i = 0; i < n; i++)
+      Ligne(l[i].$1)
+        ..j = 2 * (n - 1)
+        ..pts = (n - i) * 3
+  ];
 }
 
 // Nom d'un club qui devient pro : on garde la ville, on invente le reste.

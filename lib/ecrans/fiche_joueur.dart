@@ -33,6 +33,10 @@ class _FicheJoueurState extends State<FicheJoueur> {
           Wrap(spacing: 24, runSpacing: 8, children: [
             _info('Club', club?.nom ?? 'Sans club'),
             _info('Âge', '${j.age} ans'),
+            _info('Né le', j.dateNaissance),
+            _info('Nationalité', j.nomPays),
+            _info('Taille', '${(j.taille / 100).toStringAsFixed(2).replaceAll('.', ',')} m'),
+            _info('Poids', '${j.poids} kg'),
             _info('Numéro', '${j.numero}'),
             _info('Note', valeur(j.noteEntiere, f)),
             _info('Potentiel estimé', estimPot),

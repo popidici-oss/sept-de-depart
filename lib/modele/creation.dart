@@ -61,7 +61,7 @@ Monde creerMonde(Map<String, dynamic> d, int moi, int graine) {
   // Un marché de joueurs libres et de membres de staff disponibles.
   for (var i = 0; i < 120; i++) {
     final n = 1 + r.nextInt(12);
-    final j = creerJoueur(r, ordrePostes[r.nextInt(7)], noteDuNiveau(n) - 0.5, saison);
+    final j = creerJoueur(r, ordrePostes[r.nextInt(7)], noteDuNiveau(n) - 0.5, saison, niveauDivision: n);
     j.salaire = salaireJoueur(j, n, r);
     m.libres.add(j);
   }

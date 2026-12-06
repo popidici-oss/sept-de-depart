@@ -13,7 +13,7 @@ import '../moteur.dart' show Match;
 // Les joueurs sous contrat ne changent de club qu'en début de saison ou à mi-saison.
 bool fenetreOuverte(Monde m) {
   final mi = m.nbJournees ~/ 2;
-  return m.semaine <= 3 || (m.semaine >= mi - 1 && m.semaine <= mi + 1);
+  return m.prepa > 0 || m.semaine <= 3 || (m.semaine >= mi - 1 && m.semaine <= mi + 1);
 }
 
 String texteFenetre(Monde m) {
@@ -120,7 +120,7 @@ class Coupe {
 
 Coupe nouvelleCoupe(Monde m) => Coupe([
       for (var e = 0; e < m.equipes.length; e++)
-        if (m.equipes[e].numero == 1 && m.place.containsKey(e)) e
+        if (m.equipes[e].numero == 1 && m.place.containsKey(e) && m.active(m.place[e]!.$1, m.place[e]!.$2)) e
     ]);
 
 // Semaines de coupe, réparties sur la saison.

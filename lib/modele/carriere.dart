@@ -79,6 +79,7 @@ String jouerAmical(Monde m, int adversaire, Random r) {
   final moi = m.monEquipe;
   final match = Match(campDeEquipe(m, moi), campDeEquipe(m, adversaire), r)..simuler();
   m.amicaux++;
+  m.amicalCetteSemaine = true;
   final c = m.monClub;
   c.cohesion = min(100, c.cohesion + 8);
   // Un amical fatigue un peu mais remet en jambes.
