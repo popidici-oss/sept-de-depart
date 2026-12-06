@@ -175,7 +175,16 @@ class Match {
   bool pauseMiTemps = false;
   late final Map<Joueur, double> _humeur;
 
-  Match(this.a, this.b, this.r, {this.domicileA = true, this.bonusDomicile = 0.015}) {
+  // Arbitres : certains sifflent beaucoup plus que d'autres.
+  final double severite; // 0,75 (coulants) à 1,35 (très sévères)
+  final String arbitres;
+  final List<String> avantMatch = []; // remarques annoncées au coup d'envoi
+
+  String get texteArbitres => 'Arbitres : M. $arbitres, ${severite >= 1.2 ? 'réputés très sévères' : severite >= 1.05 ? 'plutôt sévères' : severite <= 0.85 ? 'connus pour laisser jouer' : 'sans réputation particulière'}.';
+
+  Match(this.a, this.b, this.r, {this.domicileA = true, this.bonusDomicile = 0.015, double? severite})
+      : severite = severite ?? 0.75 + r.nextDouble() * 0.6,
+        arbitres = '${noms[r.nextInt(noms.length)]} et M. ${noms[r.nextInt(noms.length)]}' {
     for (final j in [...a.feuille, ...b.feuille]) {
       stats[j] = Stat();
     }
@@ -376,7 +385,7 @@ class Match {
       }
       final agressif = D.tactique.defense == Systeme.d42 || D.tactique.defense == Systeme.d321;
       // Avertissement (carton jaune) : un par joueur, trois au plus par équipe.
-      if (D.jaunes < 3 && r.nextDouble() < 0.045) {
+      if (D.jaunes < 3 && r.nextDouble() < 0.045 * severite) {
         final candidats = defenseurs.where((j) => !_jaunes.contains(j)).toList();
         if (candidats.isNotEmpty) {
           final j = auHasard(candidats, (x) => (24.0 - x.v(Attr.discipline)) * (1 + x.infoP.discipline));
@@ -386,7 +395,7 @@ class Match {
           texteCarton = '${minute(t + duree * 0.2)} Carton jaune pour ${j.court} (${D.nom}) : ${_hasard(const ['faute sur le tireur', 'ceinturage', 'contestation', 'retenue de maillot', 'charge en défense'])}.';
         }
       }
-      if (r.nextDouble() < (agressif ? 0.068 : 0.058) && defenseurs.length > 4) {
+      if (r.nextDouble() < (agressif ? 0.068 : 0.058) * severite && defenseurs.length > 4) {
         exclu = auHasard(
             defenseurs,
             (j) =>
@@ -527,7 +536,8 @@ class Match {
         final risque = 0.00016 *
             (1.45 - j.robustesse / 20) *
             (1 + (camp.fatigue[j] ?? 0) / 100) *
-            (j.perso == Personnalite.professionnel ? 0.8 : 1);
+            (j.perso == Personnalite.professionnel ? 0.8 : 1) *
+            j.fragilite;
         if (r.nextDouble() < risque) {
           blesse = j;
           blesses.add(j);

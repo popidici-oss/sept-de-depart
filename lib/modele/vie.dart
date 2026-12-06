@@ -112,16 +112,29 @@ void blesser(Joueur j, Club? club, Random r, Monde m) {
   final x = r.nextDouble();
   final grave = 0.08 * (1 - medecin * 0.5);
   final gravite = x < grave ? Gravite.grave : x < grave + 0.22 ? Gravite.moyenne : Gravite.legere;
-  final types = [for (var i = 0; i < typesBlessure.length; i++) if (typesBlessure[i].gravite == gravite) i];
+  var types = [for (var i = 0; i < typesBlessure.length; i++) if (typesBlessure[i].gravite == gravite) i];
+  // Rechute : une zone déjà touchée a de bonnes chances de lâcher de nouveau.
+  final zf = j.zoneFragile ?? (j.zonesBlessees.indexWhere((z) => z > 0));
+  var rechute = false;
+  if (zf >= 0 && r.nextDouble() < 0.25 + j.zonesBlessees[zf] * 0.12) {
+    final memeZone = [for (var i = 0; i < typesBlessure.length; i++) if (zoneDeBlessure[i] == zf) i];
+    final memeGravite = types.where(memeZone.contains).toList();
+    types = memeGravite.isNotEmpty ? memeGravite : memeZone;
+    rechute = true;
+  }
   final t = types[r.nextInt(types.length)];
   final info = typesBlessure[t];
+  final zone = zoneDeBlessure[t];
+  final deja = j.zonesBlessees[zone];
   final duree = (info.minSem + r.nextInt(info.maxSem - info.minSem + 1)) *
-      (1 - kine * 0.25 - infirmerie * 0.15);
+      (1 - kine * 0.25 - infirmerie * 0.15) * (1 + deja * 0.15);
+  j.zonesBlessees[zone] = min(6, deja + (info.gravite == Gravite.legere ? 1 : 2));
   j.blessure = Blessure(t, max(1, duree.round()) + 1); // +1 : la semaine en cours
   if (club != null && club.idx == m.moi) {
     m.message('Blessure : ${j.complet}',
         '${j.complet} souffre de : ${info.nom.toLowerCase()}. '
-        'Indisponible environ ${j.blessure!.semaines} semaine${j.blessure!.semaines > 1 ? 's' : ''}.');
+        'Indisponible environ ${j.blessure!.semaines} semaine${j.blessure!.semaines > 1 ? 's' : ''}.'
+        '${rechute && deja > 0 ? ' Encore ${zonesCorps[zone] == 'épaule' || zonesCorps[zone] == 'main' || zonesCorps[zone] == 'cheville' || zonesCorps[zone] == 'cuisse' ? 'la' : 'le'} ${zonesCorps[zone]} : le médecin parle d\'une fragilité qui s\'installe.' : ''}');
   }
 }
 
@@ -207,6 +220,7 @@ void semainePreparation(Monde m, Random r) {
   entrainer(c, r, semaines: 1.2, bonus: m.niveauClub(m.moi) >= 6 ? 1.12 : 1);
   travailTactique(c, match: false);
   petitesAnnonces(m, r);
+  mutationsProfessionnelles(m, r);
   for (final j in m.effectifDe(m.moi)) {
     if (j.blessure != null) {
       j.blessure!.semaines--;
@@ -222,6 +236,30 @@ void semainePreparation(Monde m, Random r) {
   _financesSemaine(m, r);
   _chantier(m);
   if (m.prepa == 0) m.message('Fin de la préparation', 'Le groupe est prêt. Le championnat peut commencer !');
+}
+
+// ------------------------------------------------------------------ avant le match
+
+// Prépare un match : les deux équipes, l'avantage du terrain, la fatigue du voyage.
+Match preparerMatch(Monde m, int dom, int ext, Random r, {bool neutre = false}) {
+  final a = campDeEquipe(m, dom), b = campDeEquipe(m, ext);
+  final match = Match(a, b, r,
+      bonusDomicile: neutre ? 0 : dom == m.monEquipe ? m.supporters.bonusDomicile : 0.015);
+  if (!neutre) {
+    final cd = m.clubs[m.equipes[dom].club], ce = m.clubs[m.equipes[ext].club];
+    final km = distanceKm(cd.lat, cd.lon, ce.lat, ce.lon);
+    // Les amateurs voyagent en minibus, souvent le jour même ; les pros récupèrent mieux.
+    final pro = estPro(m.niveauDe(ext));
+    final f = ((km - 150) / 35).clamp(0.0, 18.0) * (pro ? 0.45 : 1.0);
+    if (f >= 2) {
+      for (final j in b.feuille) {
+        b.fatigue[j] = f;
+      }
+      match.avantMatch.add('Long déplacement pour ${b.nom} (${km.round()} km)'
+          '${f >= 8 ? ' : les jambes sont lourdes après le voyage.' : '.'}');
+    }
+  }
+  return match;
 }
 
 // ------------------------------------------------------------------ une semaine
@@ -241,9 +279,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
         if (identical(p, maPoule)) {
           final match = (rc.concerne(moi) && monMatch != null)
               ? monMatch
-              : (Match(campDeEquipe(m, rc.dom), campDeEquipe(m, rc.ext), r,
-                  bonusDomicile: rc.dom == moi ? m.supporters.bonusDomicile : 0.015)
-                ..simuler());
+              : (preparerMatch(m, rc.dom, rc.ext, r)..simuler());
           rc.bd = match.scoreA;
           rc.be = match.scoreB;
           enregistrerMatch(m, match, r);
@@ -354,7 +390,7 @@ void _blessuresEtForme(Monde m, Club c, Random r, {bool monClub = false}) {
     j.forme = min(100, j.forme + recup.round());
     // Blessure à l'entraînement (rare).
     final risque = 0.004 * intensite * (1.5 - j.robustesse / 20) * (1 - prep * 0.4) *
-        (j.forme < 50 ? 1.6 : 1);
+        (j.forme < 50 ? 1.6 : 1) * j.fragilite;
     if (r.nextDouble() < risque) blesser(j, c, r, m);
     // Moral : le temps de jeu compte (selon la personnalité).
     if (monClub && m.semaine > 4) {

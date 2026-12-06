@@ -220,6 +220,10 @@ const typesBlessure = [
   TypeBlessure('Fracture du pied', Gravite.grave, 8, 14),
 ];
 
+// Zone du corps touchée par chaque type de blessure (dans l'ordre de typesBlessure).
+const zonesCorps = ['cheville', 'cuisse', 'main', 'genou', 'dos', 'épaule', 'pied'];
+const zoneDeBlessure = [0, 1, 2, 3, 4, 1, 3, 1, 5, 2, 3, 5, 6, 6];
+
 class Blessure {
   final int type; // indice dans typesBlessure
   int semaines; // semaines restantes
@@ -263,6 +267,22 @@ class Joueur {
   Lateralite lateralite = Lateralite.droitier;
   final Map<Poste, int> postesAppris = {}; // poste -> habitude (0 à 100)
   Desinteret? desinteret;
+  // Blessures passées par zone du corps : une zone souvent touchée devient fragile.
+  final List<int> zonesBlessees = List.filled(zonesCorps.length, 0);
+
+  // Risque de blessure accru par les blessures à répétition.
+  double get fragilite => 1 + min(1.0, zonesBlessees.fold(0, (a, b) => a + b) * 0.12);
+  // Zone la plus fragile (null si aucune).
+  int? get zoneFragile {
+    var best = -1, n = 1;
+    for (var i = 0; i < zonesBlessees.length; i++) {
+      if (zonesBlessees[i] > n) {
+        n = zonesBlessees[i];
+        best = i;
+      }
+    }
+    return best < 0 ? null : best;
+  }
 
   Joueur({
     required this.id,
@@ -353,6 +373,10 @@ class Joueur {
   }
 
   void remiseAZeroSaison() {
+    // Avec le temps, une ancienne blessure pèse un peu moins.
+    for (var i = 0; i < zonesBlessees.length; i++) {
+      if (zonesBlessees[i] > 0 && (i + age) % 2 == 0) zonesBlessees[i]--;
+    }
     matchs = 0;
     buts = 0;
     arrets = 0;
@@ -369,6 +393,7 @@ class Joueur {
         'st': [matchs, buts, arrets, exclusions, sommeNotes, carriereMatchs, carriereButs],
         'vs': veutStaff, 'em': emploi, 'av': aVendre, 'res': reserve, 'pc': parcours,
         'lat': lateralite.index, 'pa': postesAppris.map((k, v) => MapEntry('${k.index}', v)), 'di': desinteret?.index,
+        if (zonesBlessees.any((z) => z > 0)) 'zb': zonesBlessees,
       };
 
   static Joueur depuisJson(Map<String, dynamic> j) {
@@ -393,6 +418,12 @@ class Joueur {
       ..lateralite = Lateralite.values[j['lat'] ?? 0]
       ..desinteret = j['di'] == null ? null : Desinteret.values[j['di']];
     ((j['pa'] ?? {}) as Map).forEach((k, v) => x.postesAppris[Poste.values[int.parse(k)]] = v);
+    if (j['zb'] != null) {
+      final zb = List<int>.from(j['zb']);
+      for (var i = 0; i < zb.length && i < x.zonesBlessees.length; i++) {
+        x.zonesBlessees[i] = zb[i];
+      }
+    }
     if (j['b'] != null) x.blessure = Blessure(j['b'][0], j['b'][1]);
     final st = j['st'] as List;
     x.matchs = st[0];

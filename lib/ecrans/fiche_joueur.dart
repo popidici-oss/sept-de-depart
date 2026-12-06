@@ -77,6 +77,12 @@ class _FicheJoueurState extends State<FicheJoueur> {
               padding: const EdgeInsets.only(top: 6),
               child: Text('Blessé : ${statutBlessure(j)}', style: const TextStyle(color: Colors.redAccent)),
             ),
+          if (j.zoneFragile != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Blessures à répétition : zone fragile (${zonesCorps[j.zoneFragile!]}). Risque de rechute accru.',
+                  style: const TextStyle(color: Colors.orangeAccent)),
+            ),
           const SizedBox(height: 6),
           Text(club == null
               ? 'Libre, sans contrat${chezMoi ? '' : ' (demanderait ${euros(salaireDemande(m, j))} par mois chez toi)'}'

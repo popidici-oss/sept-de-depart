@@ -171,7 +171,7 @@ void tourDeCoupe(Monde m, Random r) {
     rc.be = be;
     var gagnant = bd > be ? d : bd < be ? e : -1;
     if (gagnant < 0) {
-      // Séance de tirs au but : un peu de hasard, un peu de talent.
+      // Séance de jets de 7 m : un peu de hasard, un peu de talent.
       final pd = 0.5 + (m.forceReelle(d) - m.forceReelle(e)) * 0.04;
       gagnant = r.nextDouble() < pd ? d : e;
     }
@@ -183,7 +183,7 @@ void tourDeCoupe(Monde m, Random r) {
       final gagne = gagnant == moi;
       m.message('Coupe de France ($nom) : ${gagne ? 'qualifiés !' : 'éliminés'}',
           '${m.nomEquipe(rc.dom)} ${rc.bd} - ${rc.be} ${m.nomEquipe(rc.ext)}'
-          '${bd == be ? ' (tirs au but)' : ''}. ${gagne ? 'Prochain tour à venir.' : 'Fin de l\'aventure contre ${m.nomEquipe(adv)}.'}');
+          '${bd == be ? ' (jets de 7 m)' : ''}. ${gagne ? 'Prochain tour à venir.' : 'Fin de l\'aventure contre ${m.nomEquipe(adv)}.'}');
       if (gagne) m.monClub.solde += 300.0 * (c.tour + 1);
     }
   }

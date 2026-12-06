@@ -534,9 +534,7 @@ class _BureauState extends State<Bureau> {
     }();
     Match? joue;
     if (rc != null && anime) {
-      final a = campDeEquipe(m, rc.dom), b = campDeEquipe(m, rc.ext);
-      final match = Match(a, b, Jeu.r,
-          bonusDomicile: rc.dom == m.monEquipe ? m.supporters.bonusDomicile : 0.015);
+      final match = preparerMatch(m, rc.dom, rc.ext, Jeu.r);
       final moi = rc.dom == m.monEquipe ? 0 : 1;
       joue = await Navigator.push<Match>(
           context, MaterialPageRoute(builder: (_) => EcranMatch(match, moi, c.tactique)));
@@ -1227,19 +1225,67 @@ class _BureauState extends State<Bureau> {
   }
 
   Widget _coupeEurope(CoupeEurope ce) {
-    final dedans = ce.restants.contains(m.monEquipe);
-    final mesMatchs = [for (final t in ce.tours) ...t.where((x) => x.concerne(m.monEquipe))];
+    final moi = m.monEquipe;
+    final engage = ce.groupes.any((g) => g.contains(moi)) || ce.restants.contains(moi) ||
+        ce.tours.any((t) => t.any((x) => x.concerne(moi)));
+    final dedans = ce.restants.contains(moi);
+    final mesMatchs = [
+      for (final t in ce.matchsGroupes) ...t.where((x) => x.concerne(moi)),
+      for (final t in ce.tours) ...t.where((x) => x.concerne(moi)),
+    ];
+    final ic = m.europe.indexOf(ce);
+    final dates = semainesEurope(m, ic);
+    final prochaine = ce.restants.length >= 2 && ce.etape < dates.length ? dates[ce.etape] : null;
+    final maPoule = ce.groupes.indexWhere((g) => g.contains(moi));
+    const gras = TextStyle(fontWeight: FontWeight.bold);
+    Widget tableau(int gi) {
+      final cl = classementPouleEurope(ce, gi);
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Poule ${lettresPoules[gi]}', style: gras),
+        for (var i = 0; i < cl.length; i++)
+          Row(children: [
+            SizedBox(width: 22, child: Text('${i + 1}')),
+            Expanded(
+                child: Text(m.nomEquipe(cl[i].$1),
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontWeight: cl[i].$1 == moi ? FontWeight.bold : null,
+                        color: i < 2 && ce.etape >= 6 ? Colors.greenAccent : null))),
+            SizedBox(width: 28, child: Text('${cl[i].$5}', textAlign: TextAlign.right)),
+            SizedBox(width: 44, child: Text('${cl[i].$3 > 0 ? '+' : ''}${cl[i].$3}', textAlign: TextAlign.right)),
+            SizedBox(width: 34, child: Text('${cl[i].$2}', textAlign: TextAlign.right, style: gras)),
+          ]),
+        const SizedBox(height: 6),
+      ]);
+    }
+
     return carte([
       titre(context, ce.nom),
       Text(ce.restants.length == 1
           ? 'Vainqueur : ${m.nomEquipe(ce.restants.first)}'
-          : '${ce.restants.length} équipes encore en course${dedans ? ', dont la tienne !' : '.'}'),
-      for (final x in mesMatchs) _ligneResultat(x),
+          : ce.enPoules
+              ? 'Phase de poules : journée ${ce.etape} sur 6. Les deux premiers de chaque poule vont en quarts.'
+              : '${ce.restants.length} équipes encore en course${dedans ? ', dont la tienne !' : '.'}'),
+      if (prochaine != null && (dedans || !engage))
+        Text('Prochaine date : journée $prochaine${ce.retour ? ' (matchs retour)' : ''}.',
+            style: const TextStyle(fontSize: 12, color: Colors.white70)),
+      const SizedBox(height: 6),
+      if (maPoule >= 0) tableau(maPoule),
+      if (mesMatchs.isNotEmpty) ...[
+        const Text('Tes matchs :', style: gras),
+        for (final x in mesMatchs) _ligneResultat(x),
+      ],
+      if (ce.groupes.isNotEmpty)
+        ExpansionTile(
+          title: const Text('Toutes les poules'),
+          tilePadding: EdgeInsets.zero,
+          children: [for (var gi = 0; gi < ce.groupes.length; gi++) if (gi != maPoule) tableau(gi)],
+        ),
       if (ce.tours.isNotEmpty) ...[
         const SizedBox(height: 6),
-        const Text('Dernier tour :', style: TextStyle(fontWeight: FontWeight.bold)),
+        const Text('Dernière manche :', style: gras),
         for (final x in ce.tours.last) _ligneResultat(x),
-      ] else
+      ] else if (ce.groupes.isEmpty)
         Text('Engagés : ${ce.restants.map((e) => m.nomEquipe(e)).join(', ')}', style: const TextStyle(fontSize: 12)),
     ]);
   }

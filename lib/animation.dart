@@ -108,6 +108,10 @@ class Lecteur {
       }
     }
     journal.add(Annonce('Coup d\'envoi ! ${m.a.nom} reçoit ${m.b.nom}.', -1, important: true));
+    journal.add(Annonce(m.texteArbitres, -1));
+    for (final t in m.avantMatch) {
+      journal.add(Annonce(t, -1));
+    }
     porteur = m.a.terrain[Poste.dc];
     if (porteur != null) pos[porteur!] = const P(20, 10);
     _cibles.addAll(pos);

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
+import 'transferts.dart' show distanceKm;
 
 // ------------------------------------------------------------------ petites annonces
 
@@ -228,3 +229,36 @@ void jeunesQuiMontent(Monde m, Club c, int niv, Random r, List<String> lignes) {
 }
 
 String pluralJeunes(int n) => n > 1 ? '$n jeunes' : 'Un jeune';
+
+// ------------------------------------------------------------------ mutations professionnelles
+
+// Chez les amateurs, le handball n'est pas le métier : un employeur peut muter un joueur
+// loin du club, en pleine saison. Un emploi trouvé par le club protège un peu.
+void mutationsProfessionnelles(Monde m, Random r) {
+  final niv = m.niveauClub(m.moi);
+  if (niv < 3 || m.semaine < 2) return;
+  final c = m.monClub;
+  final eff = c.effectif!;
+  final base = niv >= 6 ? 0.0026 : 0.0010;
+  for (final j in [...eff]) {
+    if (j.age < 21 || j.age > 38) continue;
+    if (r.nextDouble() >= base * (j.emploi ? 0.3 : 1)) continue;
+    // Une destination lointaine.
+    final loin = [
+      for (final o in m.clubs)
+        if (o.pays == 'FRA' && distanceKm(o.lat, o.lon, c.lat, c.lon) > 250) o
+    ];
+    if (loin.isEmpty) return;
+    final dest = loin[r.nextInt(loin.length)];
+    eff.remove(j);
+    c.titulaires.remove(j.id);
+    if (c.capitaine == j.id) c.capitaine = null;
+    if (c.tireur7m == j.id) c.tireur7m = null;
+    if (dest.effectif != null) dest.effectif!.add(j..reserve = false);
+    m.message('Mutation professionnelle : ${j.complet}',
+        'L\'employeur de ${j.complet} le mute à ${distanceKm(dest.lat, dest.lon, c.lat, c.lon).round()} km, '
+        '${dest.ville != null ? 'à ${dest.ville}' : dest.comite >= 0 && dest.comite < m.nomsComites.length ? 'dans le département ${m.nomsComites[dest.comite]}' : 'en ${m.nomsLigues[dest.ligue]}'}. '
+        'Il quitte le club en cours de saison${dest.effectif != null ? ' et signe à ${dest.nom}' : ''}.');
+    return; // au plus une par semaine
+  }
+}
