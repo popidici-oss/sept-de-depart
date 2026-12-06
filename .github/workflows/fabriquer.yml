@@ -1,0 +1,31 @@
+name: Fabriquer le jeu (Linux et Windows)
+on:
+  workflow_dispatch:
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev
+      - run: flutter build linux --release
+      - run: cd build/linux/x64/release && tar czf ../../../../sept-de-depart-linux.tar.gz bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sept-de-depart-linux
+          path: sept-de-depart-linux.tar.gz
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter build windows --release
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath sept-de-depart-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sept-de-depart-windows
+          path: sept-de-depart-windows.zip

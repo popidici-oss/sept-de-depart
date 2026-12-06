@@ -1,0 +1,451 @@
+// Les joueurs : caractéristiques détaillées, personnalité, forme, moral, blessures, contrat.
+import 'dart:math';
+
+enum Poste { gb, aig, arg, dc, ard, aid, piv }
+
+const abrPoste = {
+  Poste.gb: 'GB', Poste.aig: 'AiG', Poste.arg: 'ArG', Poste.dc: 'DC',
+  Poste.ard: 'ArD', Poste.aid: 'AiD', Poste.piv: 'Piv',
+};
+
+const nomPoste = {
+  Poste.gb: 'Gardien', Poste.aig: 'Ailier gauche', Poste.arg: 'Arrière gauche',
+  Poste.dc: 'Demi-centre', Poste.ard: 'Arrière droit', Poste.aid: 'Ailier droit',
+  Poste.piv: 'Pivot',
+};
+
+const ordrePostes = [
+  Poste.gb, Poste.aig, Poste.arg, Poste.dc, Poste.ard, Poste.aid, Poste.piv
+];
+
+// ------------------------------------------------------------------ caractéristiques
+
+enum Attr {
+  precision, puissance, passe, feinte, septMetres, // technique
+  def1c1, contre, interception, placement, // défense
+  vitesse, endurance, force, detente, // physique
+  sangFroid, vision, combativite, leadership, discipline, // mental
+  reflexes, placementGb, unContreUnGb, relance, // gardien
+}
+
+const nomAttr = {
+  Attr.precision: 'Précision de tir',
+  Attr.puissance: 'Puissance de tir',
+  Attr.passe: 'Passe',
+  Attr.feinte: 'Feinte (1 contre 1)',
+  Attr.septMetres: 'Jet de 7 m',
+  Attr.def1c1: 'Défense 1 contre 1',
+  Attr.contre: 'Contre',
+  Attr.interception: 'Interception',
+  Attr.placement: 'Placement défensif',
+  Attr.vitesse: 'Vitesse',
+  Attr.endurance: 'Endurance',
+  Attr.force: 'Force',
+  Attr.detente: 'Détente',
+  Attr.sangFroid: 'Sang-froid',
+  Attr.vision: 'Vision du jeu',
+  Attr.combativite: 'Combativité',
+  Attr.leadership: 'Leadership',
+  Attr.discipline: 'Discipline',
+  Attr.reflexes: 'Réflexes',
+  Attr.placementGb: 'Placement (gardien)',
+  Attr.unContreUnGb: 'Face-à-face',
+  Attr.relance: 'Relance',
+};
+
+enum Groupe { technique, defense, physique, mental, gardien }
+
+const nomGroupe = {
+  Groupe.technique: 'Technique',
+  Groupe.defense: 'Défense',
+  Groupe.physique: 'Physique',
+  Groupe.mental: 'Mental',
+  Groupe.gardien: 'Gardien',
+};
+
+Groupe groupeDe(Attr a) => a.index <= 4
+    ? Groupe.technique
+    : a.index <= 8
+        ? Groupe.defense
+        : a.index <= 12
+            ? Groupe.physique
+            : a.index <= 17
+                ? Groupe.mental
+                : Groupe.gardien;
+
+const attrsGardien = [Attr.reflexes, Attr.placementGb, Attr.unContreUnGb, Attr.relance];
+
+// Poids de chaque caractéristique dans la note d'un poste.
+Map<Attr, double> poidsPoste(Poste p) => switch (p) {
+      Poste.gb => {
+          Attr.reflexes: 4, Attr.placementGb: 3, Attr.unContreUnGb: 2.5, Attr.relance: 1,
+          Attr.sangFroid: 1.5, Attr.detente: 1, Attr.vitesse: 0.5,
+        },
+      Poste.aig || Poste.aid => {
+          Attr.precision: 3, Attr.vitesse: 3, Attr.detente: 2, Attr.feinte: 1,
+          Attr.def1c1: 1, Attr.interception: 1, Attr.sangFroid: 1, Attr.endurance: 1,
+        },
+      Poste.arg || Poste.ard => {
+          Attr.puissance: 3, Attr.precision: 2.5, Attr.detente: 2, Attr.force: 1.5,
+          Attr.def1c1: 1.5, Attr.contre: 1, Attr.passe: 1, Attr.feinte: 1, Attr.endurance: 1,
+        },
+      Poste.dc => {
+          Attr.passe: 3, Attr.vision: 3, Attr.feinte: 2, Attr.precision: 1.5,
+          Attr.puissance: 1, Attr.def1c1: 1, Attr.sangFroid: 1, Attr.endurance: 1,
+        },
+      Poste.piv => {
+          Attr.force: 3, Attr.precision: 2, Attr.placement: 2, Attr.contre: 1.5,
+          Attr.def1c1: 1.5, Attr.combativite: 1, Attr.sangFroid: 1, Attr.endurance: 1,
+        },
+    };
+
+// ------------------------------------------------------------------ personnalités
+
+enum Personnalite {
+  leader, bosseur, professionnel, competiteur, fidele,
+  talentueux, fragile, teteBrulee, mercenaire, discret,
+}
+
+class InfoPerso {
+  final String nom, description;
+  final double progression; // multiplicateur des progrès à l'entraînement
+  final double regularite; // 1 = régulier ; plus haut = performances en dents de scie
+  final double pression; // effet dans les matchs serrés (+ = se sublime)
+  final double discipline; // + = plus d'exclusions
+  final double moralBanc; // sensibilité au manque de temps de jeu
+  final double fidelite; // + = reste au club, accepte moins d'argent
+  const InfoPerso(this.nom, this.description,
+      {this.progression = 1, this.regularite = 1, this.pression = 0, this.discipline = 0,
+      this.moralBanc = 1, this.fidelite = 0});
+}
+
+const infoPerso = {
+  Personnalite.leader: InfoPerso('Leader',
+      'Tire le groupe vers le haut : le moral de l\'équipe tient mieux, surtout s\'il est capitaine.',
+      pression: 0.03, moralBanc: 1.3, fidelite: 0.1),
+  Personnalite.bosseur: InfoPerso('Bosseur',
+      'Ne lâche rien à l\'entraînement : progresse nettement plus vite.', progression: 1.35),
+  Personnalite.professionnel: InfoPerso('Professionnel',
+      'Sérieux et régulier ; prend soin de son corps (moins de blessures).',
+      progression: 1.15, regularite: 0.7),
+  Personnalite.competiteur: InfoPerso('Compétiteur',
+      'Se sublime dans les matchs serrés et les grands rendez-vous.', pression: 0.06),
+  Personnalite.fidele: InfoPerso('Fidèle',
+      'Attaché au club : accepte un rôle de remplaçant et un salaire plus modeste.',
+      moralBanc: 0.5, fidelite: 0.4),
+  Personnalite.talentueux: InfoPerso('Talentueux mais nonchalant',
+      'Très doué, mais travaille peu et alterne coups d\'éclat et matchs ratés.',
+      progression: 0.75, regularite: 1.8),
+  Personnalite.fragile: InfoPerso('Fragile mentalement',
+      'Perd ses moyens sous la pression et quand les résultats sont mauvais.',
+      pression: -0.07, regularite: 1.3),
+  Personnalite.teteBrulee: InfoPerso('Tête brûlée',
+      'Engagé, parfois trop : plus d\'exclusions, et râle s\'il ne joue pas.',
+      discipline: 0.6, moralBanc: 1.6, pression: 0.02),
+  Personnalite.mercenaire: InfoPerso('Mercenaire',
+      'Va là où l\'argent est : demande plus et part facilement.', fidelite: -0.5),
+  Personnalite.discret: InfoPerso('Discret', 'Pas de vague : un joueur sans histoire.'),
+};
+
+// ------------------------------------------------------------------ blessures
+
+enum Gravite { legere, moyenne, grave }
+
+class TypeBlessure {
+  final String nom;
+  final Gravite gravite;
+  final int minSem, maxSem; // durée en semaines
+  const TypeBlessure(this.nom, this.gravite, this.minSem, this.maxSem);
+}
+
+const typesBlessure = [
+  TypeBlessure('Entorse de la cheville', Gravite.legere, 1, 3),
+  TypeBlessure('Contracture musculaire', Gravite.legere, 1, 2),
+  TypeBlessure('Doigt luxé', Gravite.legere, 1, 2),
+  TypeBlessure('Coup au genou', Gravite.legere, 1, 2),
+  TypeBlessure('Lumbago', Gravite.legere, 1, 3),
+  TypeBlessure('Élongation à la cuisse', Gravite.moyenne, 3, 5),
+  TypeBlessure('Entorse du genou', Gravite.moyenne, 3, 7),
+  TypeBlessure('Déchirure musculaire', Gravite.moyenne, 4, 8),
+  TypeBlessure('Tendinite de l\'épaule', Gravite.moyenne, 3, 6),
+  TypeBlessure('Fracture de la main', Gravite.moyenne, 5, 8),
+  TypeBlessure('Rupture des ligaments croisés', Gravite.grave, 26, 38),
+  TypeBlessure('Luxation de l\'épaule', Gravite.grave, 10, 16),
+  TypeBlessure('Rupture du tendon d\'Achille', Gravite.grave, 24, 36),
+  TypeBlessure('Fracture du pied', Gravite.grave, 8, 14),
+];
+
+class Blessure {
+  final int type; // indice dans typesBlessure
+  int semaines; // semaines restantes
+  Blessure(this.type, this.semaines);
+  TypeBlessure get info => typesBlessure[type];
+  List<int> versJson() => [type, semaines];
+}
+
+// ------------------------------------------------------------------ joueur
+
+class Joueur {
+  final int id;
+  final String prenom, nom;
+  final Poste poste;
+  int numero;
+  int age;
+  final List<int> a; // caractéristiques, de 1 à 20, dans l'ordre de Attr
+  int potentiel; // note maximale atteignable (caché)
+  final int apprentissage; // capacité d'apprentissage, 1 à 20 (cachée)
+  final int robustesse; // résistance aux blessures, 1 à 20 (cachée)
+  final Personnalite perso;
+  int forme = 100; // fraîcheur physique
+  int moral = 70;
+  Blessure? blessure;
+  int salaire; // euros par mois
+  int finContrat; // dernière saison du contrat
+  // Progrès fins accumulés à l'entraînement (un point entier = +1).
+  final List<double> progresFins;
+  // Statistiques de la saison et de la carrière.
+  int matchs = 0, buts = 0, arrets = 0, exclusions = 0;
+  double sommeNotes = 0;
+  int carriereMatchs = 0, carriereButs = 0;
+  bool veutStaff = false; // retraité intéressé par un poste dans un staff
+
+  Joueur({
+    required this.id,
+    required this.prenom,
+    required this.nom,
+    required this.poste,
+    required this.numero,
+    required this.age,
+    required this.a,
+    required this.potentiel,
+    required this.apprentissage,
+    required this.robustesse,
+    required this.perso,
+    required this.salaire,
+    required this.finContrat,
+    List<double>? progresFins,
+  }) : progresFins = progresFins ?? List.filled(Attr.values.length, 0.0);
+
+  String get court => '${prenom[0]}. $nom';
+  String get complet => '$prenom $nom';
+  int v(Attr x) => a[x.index];
+  InfoPerso get infoP => infoPerso[perso]!;
+  bool get disponible => blessure == null;
+  double get noteMoyenne => matchs == 0 ? 0 : sommeNotes / matchs;
+
+  // Note générale à son poste, de 1 à 20.
+  double noteA(Poste p) {
+    final w = poidsPoste(p);
+    var s = 0.0, t = 0.0;
+    w.forEach((k, x) {
+      s += v(k) * x;
+      t += x;
+    });
+    final n = s / t;
+    // Un joueur de champ dans les buts (ou l'inverse) ne vaut pas grand-chose.
+    return (p == Poste.gb) == (poste == Poste.gb) ? n : n * 0.45;
+  }
+
+  double get note => noteA(poste);
+  int get noteEntiere => note.round();
+
+  // État du jour : forme (fatigue) et moral jouent sur le rendement.
+  double get condition => (0.72 + 0.28 * forme / 100) * (0.94 + 0.12 * moral / 100);
+
+  // ------------------------------------------------ valeurs utilisées par le moteur de match
+  double get tirLoin => v(Attr.precision) * 0.45 + v(Attr.puissance) * 0.35 + v(Attr.detente) * 0.2;
+  double get tirAile => v(Attr.precision) * 0.6 + v(Attr.detente) * 0.25 + v(Attr.sangFroid) * 0.15;
+  double get tirPivot => v(Attr.precision) * 0.5 + v(Attr.force) * 0.3 + v(Attr.sangFroid) * 0.2;
+  double get tirContre => v(Attr.precision) * 0.5 + v(Attr.vitesse) * 0.3 + v(Attr.sangFroid) * 0.2;
+  double get tir7m => v(Attr.septMetres) * 0.6 + v(Attr.sangFroid) * 0.4;
+  double get jeuPasse => v(Attr.passe) * 0.6 + v(Attr.vision) * 0.4;
+  double get defense =>
+      v(Attr.def1c1) * 0.35 + v(Attr.placement) * 0.2 + v(Attr.force) * 0.15 +
+      v(Attr.interception) * 0.15 + v(Attr.combativite) * 0.15;
+  double get gardien =>
+      v(Attr.reflexes) * 0.45 + v(Attr.placementGb) * 0.35 + v(Attr.unContreUnGb) * 0.2;
+  double get gardienFace =>
+      v(Attr.reflexes) * 0.35 + v(Attr.placementGb) * 0.2 + v(Attr.unContreUnGb) * 0.45;
+
+  // Valeur marchande approximative (en euros), selon la note, l'âge et le niveau.
+  int valeur(int niveauDivision) {
+    final n = note;
+    final ageF = age < 22 ? 1.3 : age < 28 ? 1.0 : age < 31 ? 0.7 : 0.35;
+    final base = pow(n / 10, 4) * 4000;
+    final niv = [0, 40.0, 15.0, 5.0, 2.5, 1.5, 1.0, 0.6, 0.4, 0.3, 0.2][niveauDivision.clamp(1, 10)];
+    return (base * ageF * niv).round() ~/ 100 * 100;
+  }
+
+  void remiseAZeroSaison() {
+    matchs = 0;
+    buts = 0;
+    arrets = 0;
+    exclusions = 0;
+    sommeNotes = 0;
+  }
+
+  Map<String, dynamic> versJson() => {
+        'id': id, 'p': prenom, 'n': nom, 'po': poste.index, 'num': numero, 'age': age,
+        'a': a, 'pot': potentiel, 'app': apprentissage, 'rob': robustesse, 'pe': perso.index,
+        'f': forme, 'm': moral, 'b': blessure?.versJson(), 'sal': salaire, 'fc': finContrat,
+        'pf': [for (final x in progresFins) double.parse(x.toStringAsFixed(3))],
+        'st': [matchs, buts, arrets, exclusions, sommeNotes, carriereMatchs, carriereButs],
+        'vs': veutStaff,
+      };
+
+  static Joueur depuisJson(Map<String, dynamic> j) {
+    final x = Joueur(
+      id: j['id'], prenom: j['p'], nom: j['n'], poste: Poste.values[j['po']], numero: j['num'],
+      age: j['age'], a: List<int>.from(j['a']), potentiel: j['pot'], apprentissage: j['app'],
+      robustesse: j['rob'], perso: Personnalite.values[j['pe']], salaire: j['sal'],
+      finContrat: j['fc'],
+      progresFins: [for (final v in j['pf']) (v as num).toDouble()],
+    )
+      ..forme = j['f']
+      ..moral = j['m']
+      ..veutStaff = j['vs'] ?? false;
+    if (j['b'] != null) x.blessure = Blessure(j['b'][0], j['b'][1]);
+    final st = j['st'] as List;
+    x.matchs = st[0];
+    x.buts = st[1];
+    x.arrets = st[2];
+    x.exclusions = st[3];
+    x.sommeNotes = (st[4] as num).toDouble();
+    x.carriereMatchs = st[5];
+    x.carriereButs = st[6];
+    return x;
+  }
+}
+
+// ------------------------------------------------------------------ création
+
+const prenoms = [
+  'Lucas', 'Hugo', 'Théo', 'Nathan', 'Louis', 'Enzo', 'Maxime', 'Thomas', 'Antoine', 'Julien',
+  'Romain', 'Kévin', 'Yanis', 'Mathis', 'Samuel', 'Bastien', 'Adrien', 'Quentin', 'Florian',
+  'Dylan', 'Rayan', 'Malik', 'Jules', 'Victor', 'Arthur', 'Baptiste', 'Clément', 'Valentin',
+  'Noah', 'Gabriel', 'Mehdi', 'Simon', 'Axel', 'Léo', 'Tom', 'Sacha', 'Nolan', 'Ethan', 'Erwan',
+  'Loïc', 'Damien', 'Cyril', 'Karim', 'Ibrahim', 'Oscar', 'Paul', 'Marius', 'Timothée', 'Alexis',
+  'Benjamin', 'Corentin', 'Dorian', 'Élie', 'Fabien', 'Guillaume', 'Hadrien', 'Ilan', 'Jérémy',
+  'Kylian', 'Lenny', 'Mathéo', 'Nicolas', 'Olivier', 'Pierre', 'Raphaël', 'Sébastien', 'Tristan',
+  'Ugo', 'Vincent', 'William', 'Xavier', 'Yohan', 'Zacharie', 'Aymeric', 'Bilal', 'Cédric',
+  'Diego', 'Evan', 'Félix', 'Gaël', 'Hamza', 'Isaac', 'Jordan', 'Killian', 'Lilian', 'Mattéo',
+  'Nassim', 'Owen', 'Robin', 'Steven', 'Teddy', 'Wassim', 'Youssef', 'Anthony', 'Brice',
+];
+
+const noms = [
+  'Martin', 'Bernard', 'Durand', 'Petit', 'Moreau', 'Laurent', 'Garnier', 'Faure', 'Rousseau',
+  'Blanc', 'Guérin', 'Muller', 'Henry', 'Roussel', 'Nicolas', 'Perrin', 'Morin', 'Mathieu',
+  'Clément', 'Gauthier', 'Dumont', 'Lopez', 'Fontaine', 'Chevalier', 'Robin', 'Masson',
+  'Sanchez', 'Gérard', 'Nguyen', 'Boyer', 'Denis', 'Lemaire', 'Duval', 'Joly', 'Gautier', 'Roger',
+  'Roche', 'Roy', 'Noël', 'Meyer', 'Lucas', 'Meunier', 'Jean', 'Perez', 'Marchand', 'Dufour',
+  'Blanchard', 'Barbier', 'Brun', 'Dumas', 'Brunet', 'Schmitt', 'Leroux', 'Colin', 'Fernandez',
+  'Pierre', 'Renard', 'Arnaud', 'Rolland', 'Caron', 'Aubert', 'Giraud', 'Leclerc', 'Vidal',
+  'Bourgeois', 'Renaud', 'Lemoine', 'Picard', 'Gaillard', 'Philippe', 'Lacroix', 'Fabre',
+  'Dupuis', 'Olivier', 'Rodriguez', 'Da Silva', 'Hubert', 'Louis', 'Charles', 'Guillot',
+  'Rivière', 'Le Gall', 'Guillaume', 'Adam', 'Rey', 'Moulin', 'Gonzalez', 'Berger', 'Lecomte',
+  'Ménard', 'Fleury', 'Deschamps', 'Carpentier', 'Julien', 'Benoît', 'Paris', 'Maillard',
+  'Marchal', 'Aubry', 'Vasseur', 'Le Roux', 'Renault', 'Jacquet', 'Collet', 'Prévost', 'Poirier',
+  'Charpentier', 'Royer', 'Huet', 'Baron', 'Dupont', 'Pons', 'Paul', 'Laine', 'Carré', 'Breton',
+  'Rémy', 'Schneider', 'Perrot', 'Barré', 'Marty', 'Cousin', 'Tessier', 'Bailly', 'Hamel',
+  'Lebrun', 'Bouvier', 'Klein', 'Lefort', 'Bertrand', 'Gilbert', 'Bonnet', 'Lambert', 'Leroy',
+  'Girard', 'André', 'Mercier', 'Dupuy', 'Bertin', 'Lejeune', 'Germain', 'Besson', 'Collin',
+  'Leblanc', 'Weber', 'Hoarau', 'Ferrand', 'Millet', 'Tanguy', 'Bouchet', 'Morel', 'Hervé',
+  'Pichon', 'Raynaud', 'Delmas', 'Cordier', 'Langlois', 'Texier', 'Vallet', 'Bousquet',
+  'Poulain', 'Guichard', 'Lefèvre', 'Masse', 'Chauvin', 'Bodin', 'Lebon', 'Pasquier', 'Gros',
+  'Grondin', 'Navarro', 'Ollivier', 'Rossi', 'Martinez', 'Chartier', 'Léger', 'Thibault',
+  'Boucher', 'Didier', 'Laporte', 'Joubert', 'Sauvage', 'Bègue', 'Devaux', 'Maury', 'Évrard',
+  'Tissot', 'Camus', 'Bigot', 'Payet', 'Bouvet', 'Lacoste', 'Bourdon', 'Grenier', 'Hardy',
+  'Diallo', 'Traoré', 'Mendy', 'Koné', 'Benali', 'Haddad', 'Costa', 'Ferreira', 'Kerjean',
+  'Le Bihan', 'Quéré', 'Etcheverry', 'Arrieta', 'Bianchi', 'Santini', 'Vogel', 'Kieffer',
+  'Wagner', 'Fischer', 'Hoffmann', 'Lambertin', 'Delattre', 'Vandamme', 'Lefebvre', 'Dubois',
+  'Fournier', 'Girardin', 'Boulanger', 'Marechal', 'Dumoulin', 'Pelletier', 'Chauvet', 'Guyot',
+  'Riou', 'Salaün', 'Morvan', 'Cadiou', 'Le Goff', 'Kervella', 'Pasquet', 'Bonnin', 'Ribeiro',
+  'Pereira', 'Monteiro', 'Ait Ali', 'Belkacem', 'Cissé', 'Sylla', 'Camara', 'Baldé', 'Ndiaye',
+];
+
+// Bonus de chaque poste sur les caractéristiques (le reste vaut 0).
+Map<Attr, int> bonusPoste(Poste p) => switch (p) {
+      Poste.gb => {
+          Attr.reflexes: 3, Attr.placementGb: 3, Attr.unContreUnGb: 3, Attr.relance: 2,
+          Attr.precision: -6, Attr.puissance: -6, Attr.feinte: -6, Attr.def1c1: -5,
+          Attr.contre: -5, Attr.interception: -4, Attr.septMetres: -6, Attr.passe: -3,
+        },
+      Poste.aig || Poste.aid => {
+          Attr.vitesse: 4, Attr.precision: 2, Attr.detente: 2, Attr.force: -2, Attr.puissance: -1,
+          Attr.contre: -2,
+        },
+      Poste.arg || Poste.ard => {
+          Attr.puissance: 4, Attr.detente: 2, Attr.force: 1, Attr.contre: 2, Attr.precision: 1,
+        },
+      Poste.dc => {Attr.passe: 4, Attr.vision: 4, Attr.feinte: 2, Attr.force: -1},
+      Poste.piv => {
+          Attr.force: 4, Attr.placement: 2, Attr.contre: 2, Attr.vitesse: -2, Attr.passe: -1,
+          Attr.puissance: -1,
+        },
+    };
+
+int _prochainId = 1;
+int get prochainIdJoueur => _prochainId;
+set prochainIdJoueur(int v) => _prochainId = v;
+
+// Crée un joueur dont la note tourne autour de « niveau » (1 à 20).
+Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
+    {int? age, Set<String>? nomsPris, int? numero}) {
+  final ag = age ?? (18 + r.nextInt(17));
+  final bonus = bonusPoste(p);
+  final gb = p == Poste.gb;
+  final a = <int>[];
+  for (final x in Attr.values) {
+    final estGb = attrsGardien.contains(x);
+    double base = niveau + (bonus[x] ?? 0) + (r.nextDouble() * 6 - 3);
+    if (estGb && !gb) base = 1 + r.nextInt(4).toDouble();
+    if (x == Attr.leadership && ag < 23) base -= 2;
+    if (x == Attr.endurance && ag > 31) base -= (ag - 31) * 0.5;
+    a.add(base.round().clamp(1, 20));
+  }
+  String n;
+  var essais = 0;
+  do {
+    n = noms[r.nextInt(noms.length)];
+  } while (nomsPris != null && !nomsPris.add(n) && ++essais < 30);
+  final j = Joueur(
+    id: _prochainId++,
+    prenom: prenoms[r.nextInt(prenoms.length)],
+    nom: n,
+    poste: p,
+    numero: numero ?? (gb ? 1 : 2 + r.nextInt(30)),
+    age: ag,
+    a: a,
+    potentiel: 0,
+    apprentissage: 4 + r.nextInt(15),
+    robustesse: 4 + r.nextInt(15),
+    perso: _tirerPerso(r),
+    salaire: 0,
+    finContrat: saison + 1 + r.nextInt(3),
+  );
+  // Potentiel : les jeunes ont de la marge, les anciens ont atteint leur plafond.
+  final marge = ag <= 19
+      ? 2 + r.nextDouble() * 6
+      : ag <= 22
+          ? 1 + r.nextDouble() * 4
+          : ag <= 25
+              ? r.nextDouble() * 2
+              : 0.0;
+  j.potentiel = (j.note + marge).round().clamp(j.noteEntiere, 20);
+  return j;
+}
+
+Personnalite _tirerPerso(Random r) {
+  const poids = {
+    Personnalite.discret: 26, Personnalite.bosseur: 12, Personnalite.professionnel: 12,
+    Personnalite.leader: 7, Personnalite.competiteur: 10, Personnalite.fidele: 10,
+    Personnalite.talentueux: 6, Personnalite.fragile: 7, Personnalite.teteBrulee: 6,
+    Personnalite.mercenaire: 4,
+  };
+  var x = r.nextInt(100);
+  for (final e in poids.entries) {
+    x -= e.value;
+    if (x < 0) return e.key;
+  }
+  return Personnalite.discret;
+}

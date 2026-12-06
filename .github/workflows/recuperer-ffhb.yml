@@ -1,0 +1,19 @@
+name: Récupérer les championnats FFHB
+on:
+  workflow_dispatch:
+    inputs:
+      saison:
+        description: "Saison (adresse du site)"
+        default: "saison-2026-2027-22"
+jobs:
+  recuperer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Récupération lente (une page par seconde)
+        run: python3 donnees/recuperer_ffhb.py "${{ inputs.saison }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffhb-seniors-masculins
+          path: ffhb_seniors_masculins.json
