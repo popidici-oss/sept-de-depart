@@ -1,0 +1,143 @@
+145 championnats seniors masculins ; 142 divisions ; 2652 équipes en poule ; 1464 clubs
+ 1 Division 1 Élite                                                                       1 poules, 16 équipes
+ 2 Division 2 Pro                                                                         1 poules, 16 équipes
+ 3 Nationale 1                                                                            4 poules, 50 équipes
+ 4 Nationale 2                                                                            6 poules, 72 équipes
+ 5 Nationale 3                                                                            8 poules, 96 équipes
+ 6 Prénationale                                  Auvergne-Rhone-Alpes                     2 poules, 24 équipes
+ 6 Prénationale                                  Bourgogne Franche-Comte                  1 poules, 12 équipes
+ 6 Prénationale                                  Corse                                    1 poules, 6 équipes
+ 6 Prénationale                                  De Bretagne                              2 poules, 16 équipes
+ 6 Prénationale                                  De Normandie                             1 poules, 12 équipes
+ 6 Prénationale                                  Des Pays de la Loire                     1 poules, 12 équipes
+ 6 Prénationale                                  Du Centre-Val de Loire                   1 poules, 12 équipes
+ 6 Prénationale                                  Grand EST de Handball                    1 poules, 12 équipes
+ 6 Prénationale                                  Hauts-De-France                          1 poules, 12 équipes
+ 6 Régionale 1                                   Ile-De-France                            2 poules, 16 équipes
+ 6 Prénationale                                  Nouvelle-Aquitaine                       2 poules, 24 équipes
+ 6 Prénationale                                  Region Sud                               2 poules, 24 équipes
+ 7 Excellence régionale                          Auvergne-Rhone-Alpes                     3 poules, 36 équipes
+ 7 Excellence régionale                          Bourgogne Franche-Comte                  2 poules, 24 équipes
+ 7 Excellence régionale                          De Bretagne                              2 poules, 24 équipes
+ 7 Excellence régionale                          De Normandie                             2 poules, 24 équipes
+ 7 Excellence régionale                          Des Pays de la Loire                     1 poules, 12 équipes
+ 7 Excellence régionale                          Du Centre-Val de Loire                   1 poules, 13 équipes
+ 7 Excellence régionale                          Grand EST de Handball                    3 poules, 36 équipes
+ 7 Excellence régionale                          Hauts-De-France                          2 poules, 24 équipes
+ 7 Régionale 2                                   Ile-De-France                            2 poules, 24 équipes
+ 7 Excellence régionale                          Nouvelle-Aquitaine                       3 poules, 36 équipes
+ 7 Excellence régionale                          Region Sud                               2 poules, 23 équipes
+ 8 Honneur régional                              Auvergne-Rhone-Alpes                     4 poules, 48 équipes
+ 8 Honneur régional                              Bourgogne Franche-Comte                  3 poules, 36 équipes
+ 8 Honneur régional                              De Bretagne                              2 poules, 24 équipes
+ 8 Honneur régional                              De Normandie                             4 poules, 48 équipes
+ 8 Honneur régional                              Des Pays de la Loire                     2 poules, 24 équipes
+ 8 Honneur régional                              Du Centre-Val de Loire                   2 poules, 24 équipes
+ 8 Honneur régional                              Grand EST de Handball                    5 poules, 58 équipes
+ 8 Honneur régional                              Hauts-De-France                          3 poules, 36 équipes
+ 8 Régionale 3                                   Ile-De-France                            8 poules, 48 équipes
+ 8 Honneur régional                              Nouvelle-Aquitaine                       4 poules, 44 équipes
+ 8 Honneur régional                              Region Sud                               2 poules, 23 équipes
+ 9 1re division territoriale                     Auvergne-Rhone-Alpes                     6 poules, 69 équipes
+ 9 1re division territoriale                     Bourgogne Franche-Comte                  6 poules, 55 équipes
+ 9 1re division territoriale                     De Bretagne                              5 poules, 58 équipes
+ 9 Départementale 1                              De Normandie / De l'Eure                 1 poules, 10 équipes
+ 9 Départementale 1                              De Normandie / De l'Orne                 1 poules, 6 équipes
+ 9 Départementale 1                              De Normandie / De la Manche              1 poules, 12 équipes
+ 9 Départementale 1                              De Normandie / De Seine Maritime         1 poules, 12 équipes
+ 9 Départementale 1                              De Normandie / Du Calvados               1 poules, 11 équipes
+ 9 Départementale 1                              Des Pays de la Loire / De la Sarthe      1 poules, 10 équipes
+ 9 Départementale 1                              Des Pays de la Loire / De Loire Atlantiq 3 poules, 18 équipes
+ 9 Départementale 1                              Des Pays de la Loire / De Mayenne        1 poules, 6 équipes
+ 9 Départementale 1                              Des Pays de la Loire / De Vendee         1 poules, 12 équipes
+ 9 Départementale 1                              Des Pays de la Loire / Du Maine et Loire 1 poules, 10 équipes
+ 9 Départementale 1                              Du Centre-Val de Loire / De l'Eure et Lo 1 poules, 7 équipes
+ 9 Départementale 1                              Du Centre-Val de Loire / Du Cher         2 poules, 14 équipes
+ 9 Départementale 1                              Du Centre-Val de Loire / Du Loir et Cher 1 poules, 7 équipes
+ 9 Départementale 1                              Du Centre-Val de Loire / Du Loiret       1 poules, 8 équipes
+ 9 Départementale 1                              Du Centre-Val de Loire / Indre et Loire  1 poules, 8 équipes
+ 9 Départementale 1                              Grand EST de Handball / De Haute Marne   1 poules, 9 équipes
+ 9 Départementale 1                              Grand EST de Handball / De la Meuse      2 poules, 12 équipes
+ 9 Départementale 1                              Grand EST de Handball / De Meurthe et Mo 2 poules, 17 équipes
+ 9 Départementale 1                              Grand EST de Handball / De Moselle       1 poules, 10 équipes
+ 9 Départementale 1                              Grand EST de Handball / Des Ardennes     1 poules, 8 équipes
+ 9 Départementale 1                              Grand EST de Handball / Des Vosges       1 poules, 7 équipes
+ 9 Départementale 1                              Grand EST de Handball / Du Bas-Rhin      1 poules, 12 équipes
+ 9 Départementale 1                              Grand EST de Handball / Du Haut-Rhin     2 poules, 37 équipes
+ 9 Départementale 1                              Grand EST de Handball / Marne            1 poules, 10 équipes
+ 9 Départementale 1                              Hauts-De-France / De l'Aisne             1 poules, 9 équipes
+ 9 Excellence départementale                     Hauts-De-France / De l'Oise              1 poules, 12 équipes
+ 9 Excellence départementale                     Hauts-De-France / De la Somme            1 poules, 12 équipes
+ 9 Départementale 1                              Hauts-De-France / Du Pas de Calais       1 poules, 12 équipes
+ 9 Départementale 1                              Ile-De-France / De l'Essonne             1 poules, 12 équipes
+ 9 Départementale 1                              Ile-De-France / De Seine-Et-Marne        1 poules, 12 équipes
+ 9 Départementale 1                              Ile-De-France / De Seine-Saint-Denis     1 poules, 12 équipes
+ 9 Départementale 1                              Ile-De-France / Des Hauts-De-Seine       3 poules, 17 équipes
+ 9 Départementale 1                              Ile-De-France / Des Yvelines             2 poules, 16 équipes
+ 9 Départementale 1                              Ile-De-France / Du Val-d'Oise            1 poules, 12 équipes
+ 9 Départementale 1                              Ile-De-France / Du Val-De-Marne          1 poules, 12 équipes
+ 9 Pré-régionale                                 Nouvelle-Aquitaine / De Gironde          1 poules, 12 équipes
+ 9 Pré-régionale                                 Nouvelle-Aquitaine / De Haute Vienne     1 poules, 10 équipes
+ 9 Départementale 1                              Nouvelle-Aquitaine / De la Charente      1 poules, 8 équipes
+ 9 Excellence départementale                     Nouvelle-Aquitaine / De la Charente-Mari 2 poules, 21 équipes
+ 9 Pré-régionale                                 Nouvelle-Aquitaine / Des Deux-Sevres     1 poules, 12 équipes
+ 9 Départementale 1                              Nouvelle-Aquitaine / Des Landes          1 poules, 8 équipes
+ 9 Pré-régionale                                 Nouvelle-Aquitaine / Des Pyrenees Atlant 1 poules, 11 équipes
+ 9 Pré-régionale                                 Nouvelle-Aquitaine / Dordogne / Perigord 2 poules, 14 équipes
+ 9 Départementale 1                              Region Sud / Des Alpes Maritimes         3 poules, 15 équipes
+ 9 Départementale 1                              Region Sud / Des Bouches du Rhone        3 poules, 21 équipes
+ 9 Départementale 1                              Region Sud / Du Var                      2 poules, 16 équipes
+ 9 Départementale 1                              Region Sud / Du Vaucluse                 1 poules, 8 équipes
+10 2e division territoriale                      Auvergne-Rhone-Alpes                     11 poules, 82 équipes
+10 Départementale 2                              De Normandie / De l'Eure                 1 poules, 9 équipes
+10 Départementale 2                              De Normandie / De la Manche              5 poules, 37 équipes
+10 Départementale 2                              De Normandie / De Seine Maritime         1 poules, 12 équipes
+10 Départementale 2                              De Normandie / Du Calvados               1 poules, 12 équipes
+10 Départementale 2                              Des Pays de la Loire / De la Sarthe      1 poules, 10 équipes
+10 Départementale 2                              Des Pays de la Loire / De Loire Atlantiq 3 poules, 18 équipes
+10 Départementale 2                              Des Pays de la Loire / De Mayenne        1 poules, 6 équipes
+10 Départementale 2                              Des Pays de la Loire / De Vendee         1 poules, 12 équipes
+10 Départementale 2                              Des Pays de la Loire / Du Maine et Loire 1 poules, 10 équipes
+10 Départementale 2                              Du Centre-Val de Loire / De l'Eure et Lo 2 poules, 11 équipes
+10 Départementale 2                              Du Centre-Val de Loire / Indre et Loire  1 poules, 9 équipes
+10 Départementale 2                              Grand EST de Handball / De Moselle       1 poules, 12 équipes
+10 Départementale 2                              Grand EST de Handball / Du Bas-Rhin      2 poules, 23 équipes
+10 Départementale 2                              Grand EST de Handball / Du Haut-Rhin     1 poules, 12 équipes
+10 Honneur départemental                         Hauts-De-France / De l'Oise              1 poules, 11 équipes
+10 Honneur départemental                         Hauts-De-France / De la Somme            2 poules, 12 équipes
+10 Départementale 2                              Hauts-De-France / Du Pas de Calais       1 poules, 8 équipes
+10 Départementale 2                              Ile-De-France / De l'Essonne             1 poules, 10 équipes
+10 Départementale 2                              Ile-De-France / De Seine-Et-Marne        1 poules, 12 équipes
+10 Départementale 2                              Ile-De-France / De Seine-Saint-Denis     1 poules, 11 équipes
+10 Départementale 2                              Ile-De-France / Des Hauts-De-Seine       2 poules, 14 équipes
+10 Départementale 2                              Ile-De-France / Des Yvelines             1 poules, 12 équipes
+10 Départementale 2                              Ile-De-France / Du Val-d'Oise            1 poules, 10 équipes
+10 Départementale 2                              Ile-De-France / Du Val-De-Marne          1 poules, 11 équipes
+10 Excellence départementale                     Nouvelle-Aquitaine / De Gironde          1 poules, 12 équipes
+10 Départementale 1                              Nouvelle-Aquitaine / De Haute Vienne     3 poules, 12 équipes
+10 Départementale 2                              Nouvelle-Aquitaine / De la Charente      1 poules, 11 équipes
+10 Excellence départementale                     Nouvelle-Aquitaine / Des Deux-Sevres     1 poules, 11 équipes
+10 Brassage départemental                        Nouvelle-Aquitaine / Des Pyrenees Atlant 3 poules, 14 équipes
+10 Départementale 2                              Region Sud / Des Bouches du Rhone        3 poules, 15 équipes
+11 Départementale 3                              De Normandie / De l'Eure                 1 poules, 7 équipes
+11 Départementale 3                              De Normandie / De Seine Maritime         2 poules, 15 équipes
+11 Départementale 3                              De Normandie / Du Calvados               3 poules, 12 équipes
+11 Départementale 3                              Des Pays de la Loire / De Loire Atlantiq 6 poules, 31 équipes
+11 Départementale 3                              Des Pays de la Loire / De Mayenne        1 poules, 6 équipes
+11 Départementale 3                              Des Pays de la Loire / De Vendee         2 poules, 13 équipes
+11 Départementale 3                              Des Pays de la Loire / Du Maine et Loire 2 poules, 9 équipes
+11 Départementale 3                              Grand EST de Handball / De Moselle       1 poules, 11 équipes
+11 Départementale 3                              Grand EST de Handball / Du Bas-Rhin      2 poules, 22 équipes
+11 Départementale 3                              Grand EST de Handball / Du Haut-Rhin     2 poules, 15 équipes
+11 Départementale 3                              Ile-De-France / De l'Essonne             1 poules, 10 équipes
+11 Départementale 3                              Ile-De-France / De Seine-Et-Marne        1 poules, 12 équipes
+11 Départementale 3                              Ile-De-France / Des Hauts-De-Seine       1 poules, 10 équipes
+11 Départementale 3                              Ile-De-France / Des Yvelines             5 poules, 24 équipes
+11 Départementale 3                              Ile-De-France / Du Val-De-Marne          2 poules, 15 équipes
+11 Honneur-Excellence départementale             Nouvelle-Aquitaine / De Gironde          1 poules, 12 équipes
+12 Départementale 4                              De Normandie / De Seine Maritime         1 poules, 9 équipes
+12 Départementale 4                              Grand EST de Handball / Du Bas-Rhin      3 poules, 31 équipes
+12 Départementale 4                              Ile-De-France / De l'Essonne             2 poules, 13 équipes
+12 Départementale 4                              Ile-De-France / De Seine-Et-Marne        2 poules, 18 équipes
+12 Honneur départemental                         Nouvelle-Aquitaine / De Gironde          1 poules, 12 équipes
+13 Promotion départementale                      Nouvelle-Aquitaine / De Gironde          3 poules, 14 équipes

@@ -1,0 +1,942 @@
+{
+ "regional": [
+  {
+   "ext_structureId": "4",
+   "libelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "libelleCourt": "51-AUVERGNE-RHONE-ALPES",
+   "ligueLibelle": "",
+   "latitude": "45.221",
+   "longitude": "5.81688",
+   "code": "5100000"
+  },
+  {
+   "ext_structureId": "5",
+   "libelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "libelleCourt": "52-BOURGOGNE FRANCHE-COMTE",
+   "ligueLibelle": "",
+   "latitude": "47.24528",
+   "longitude": "6.02583",
+   "code": "5200000"
+  },
+  {
+   "ext_structureId": "6",
+   "libelle": "LIGUE DE BRETAGNE",
+   "libelleCourt": "53-BRETAGNE",
+   "ligueLibelle": "",
+   "latitude": "48.10778",
+   "longitude": "-1.68028",
+   "code": "5300000"
+  },
+  {
+   "ext_structureId": "7",
+   "libelle": "LIGUE DU CENTRE-VAL DE LOIRE",
+   "libelleCourt": "54-CENTRE-VAL DE LOIRE",
+   "ligueLibelle": "",
+   "latitude": "47.95",
+   "longitude": "1.88333",
+   "code": "5400000"
+  },
+  {
+   "ext_structureId": "9",
+   "libelle": "LIGUE CORSE",
+   "libelleCourt": "55-CORSE",
+   "ligueLibelle": "",
+   "latitude": "41.94602",
+   "longitude": "8.75899",
+   "code": "5500000"
+  },
+  {
+   "ext_structureId": "2",
+   "libelle": "LIGUE GRAND EST DE HANDBALL",
+   "libelleCourt": "56-GRAND EST",
+   "ligueLibelle": "",
+   "latitude": "48.4152",
+   "longitude": "6.1252",
+   "code": "5600000"
+  },
+  {
+   "ext_structureId": "12",
+   "libelle": "LIGUE HAUTS-DE-FRANCE",
+   "libelleCourt": "57-HAUTS-DE-FRANCE",
+   "ligueLibelle": "",
+   "latitude": "50.62833",
+   "longitude": "3.14333",
+   "code": "5700000"
+  },
+  {
+   "ext_structureId": "20",
+   "libelle": "LIGUE ILE-DE-FRANCE",
+   "libelleCourt": "58-ILE-DE-FRANCE",
+   "ligueLibelle": "",
+   "latitude": "48.76749",
+   "longitude": "2.46435",
+   "code": "5800000"
+  },
+  {
+   "ext_structureId": "18",
+   "libelle": "LIGUE DE NORMANDIE",
+   "libelleCourt": "59-NORMANDIE",
+   "ligueLibelle": "",
+   "latitude": "49.34409",
+   "longitude": "1.09373",
+   "code": "5900000"
+  },
+  {
+   "ext_structureId": "3",
+   "libelle": "LIGUE NOUVELLE-AQUITAINE",
+   "libelleCourt": "60-NOUVELLE-AQUITAINE",
+   "ligueLibelle": "",
+   "latitude": "44.85232",
+   "longitude": "-0.66528",
+   "code": "6000000"
+  },
+  {
+   "ext_structureId": "14",
+   "libelle": "LIGUE OCCITANIE DE HANDBALL",
+   "libelleCourt": "61-OCCITANIE",
+   "ligueLibelle": "",
+   "latitude": "43.53056",
+   "longitude": "1.47944",
+   "code": "6100000"
+  },
+  {
+   "ext_structureId": "19",
+   "libelle": "LIGUE DES PAYS DE LA LOIRE",
+   "libelleCourt": "62-PAYS DE LA LOIRE",
+   "ligueLibelle": "",
+   "latitude": "47.68699",
+   "longitude": "-0.87235",
+   "code": "6200000"
+  },
+  {
+   "ext_structureId": "10",
+   "libelle": "LIGUE REGION SUD",
+   "libelleCourt": "63-REGION SUD",
+   "ligueLibelle": "",
+   "latitude": "43.4816",
+   "longitude": "5.38906",
+   "code": "6300000"
+  },
+  {
+   "ext_structureId": "26",
+   "libelle": "LIGUE GUADELOUPEENNE",
+   "libelleCourt": "64-GUADELOUPE",
+   "ligueLibelle": "",
+   "latitude": "16.2822",
+   "longitude": "-61.49571",
+   "code": "6400000"
+  },
+  {
+   "ext_structureId": "27",
+   "libelle": "LIGUE REGIONALE DE HANDBALL DE GUYANE",
+   "libelleCourt": "65-GUYANE",
+   "ligueLibelle": "",
+   "latitude": "4.938",
+   "longitude": "-52.32394",
+   "code": "6500000"
+  },
+  {
+   "ext_structureId": "28",
+   "libelle": "LIGUE DE LA MARTINIQUE",
+   "libelleCourt": "66-MARTINIQUE",
+   "ligueLibelle": "",
+   "latitude": "14.60000",
+   "longitude": "-61.08333",
+   "code": "6600000"
+  },
+  {
+   "ext_structureId": "29",
+   "libelle": "LIGUE DE NOUVELLE CALEDONIE",
+   "libelleCourt": "67-NOUVELLE CALEDONIE",
+   "ligueLibelle": "",
+   "latitude": "-22.28400",
+   "longitude": "166.34200",
+   "code": "6700000"
+  },
+  {
+   "ext_structureId": "31",
+   "libelle": "LIGUE DE LA REUNION",
+   "libelleCourt": "69-REUNION",
+   "ligueLibelle": "",
+   "latitude": "-20.88905",
+   "longitude": "55.47144",
+   "code": "6900000"
+  },
+  {
+   "ext_structureId": "32",
+   "libelle": "LIGUE DE MAYOTTE",
+   "libelleCourt": "70-MAYOTTE",
+   "ligueLibelle": "",
+   "latitude": "-12.75000",
+   "longitude": "45.16670",
+   "code": "7000000"
+  }
+ ],
+ "departemental": [
+  {
+   "ext_structureId": "34",
+   "libelle": "COMITE DE L'AIN",
+   "libelleCourt": "01-AIN",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "45.439",
+   "longitude": "5.1324",
+   "code": "5101000"
+  },
+  {
+   "ext_structureId": "35",
+   "libelle": "COMITE DE L'AISNE",
+   "libelleCourt": "02-AISNE",
+   "ligueLibelle": "LIGUE HAUTS-DE-FRANCE",
+   "latitude": "49.3735",
+   "longitude": "3.36708",
+   "code": "5702000"
+  },
+  {
+   "ext_structureId": "36",
+   "libelle": "COMITE DE L'ALLIER",
+   "libelleCourt": "03-ALLIER",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "46.56750",
+   "longitude": "3.33472",
+   "code": "5103000"
+  },
+  {
+   "ext_structureId": "37",
+   "libelle": "COMITE DES ALPES DE HAUTE PROVENCE",
+   "libelleCourt": "04-ALPES DE HAUTE PROVENCE",
+   "ligueLibelle": "LIGUE REGION SUD",
+   "latitude": "44.09500",
+   "longitude": "6.23500",
+   "code": "6304000"
+  },
+  {
+   "ext_structureId": "160",
+   "libelle": "COMITE DES HAUTES ALPES",
+   "libelleCourt": "05-HAUTES ALPES",
+   "ligueLibelle": "LIGUE REGION SUD",
+   "latitude": "44.55592",
+   "longitude": "6.07784",
+   "code": "6305000"
+  },
+  {
+   "ext_structureId": "155",
+   "libelle": "COMITE DES ALPES MARITIMES",
+   "libelleCourt": "06-ALPES MARITIMES",
+   "ligueLibelle": "LIGUE REGION SUD",
+   "latitude": "43.53949",
+   "longitude": "6.94149",
+   "code": "6306000"
+  },
+  {
+   "ext_structureId": "38",
+   "libelle": "COMITE DES ARDENNES",
+   "libelleCourt": "08-ARDENNES",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "49.68144",
+   "longitude": "4.98623",
+   "code": "5608000"
+  },
+  {
+   "ext_structureId": "40",
+   "libelle": "COMITE DE L'AUBE DE HANDBALL",
+   "libelleCourt": "10-AUBE",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "48.27108",
+   "longitude": "4.07475",
+   "code": "5610000"
+  },
+  {
+   "ext_structureId": "41",
+   "libelle": "COMITE DE L'AUDE",
+   "libelleCourt": "11-AUDE",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "43.21667",
+   "longitude": "2.34833",
+   "code": "6111000"
+  },
+  {
+   "ext_structureId": "42",
+   "libelle": "COMITE DE L'AVEYRON",
+   "libelleCourt": "12-AVEYRON",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "48.86272",
+   "longitude": "2.28759",
+   "code": "6112000"
+  },
+  {
+   "ext_structureId": "43",
+   "libelle": "COMITE DES BOUCHES DU RHONE",
+   "libelleCourt": "13-BOUCHES DU RHONE",
+   "ligueLibelle": "LIGUE REGION SUD",
+   "latitude": "43.37539",
+   "longitude": "5.30502",
+   "code": "6313000"
+  },
+  {
+   "ext_structureId": "44",
+   "libelle": "COMITE DU CALVADOS",
+   "libelleCourt": "14-CALVADOS",
+   "ligueLibelle": "LIGUE DE NORMANDIE",
+   "latitude": "49.20583",
+   "longitude": "-0.31917",
+   "code": "5914000"
+  },
+  {
+   "ext_structureId": "45",
+   "libelle": "COMITE DU CANTAL",
+   "libelleCourt": "15-CANTAL",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "44.90638",
+   "longitude": "2.44925",
+   "code": "5115000"
+  },
+  {
+   "ext_structureId": "46",
+   "libelle": "COMITE DE LA CHARENTE",
+   "libelleCourt": "16-CHARENTE",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "45.67921",
+   "longitude": "0.16613",
+   "code": "6016000"
+  },
+  {
+   "ext_structureId": "47",
+   "libelle": "COMITE DE LA CHARENTE-MARITIME",
+   "libelleCourt": "17-CHARENTE-MARITIME",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "45.74102",
+   "longitude": "-0.60756",
+   "code": "6017000"
+  },
+  {
+   "ext_structureId": "48",
+   "libelle": "COMITE DU CHER",
+   "libelleCourt": "18-CHER",
+   "ligueLibelle": "LIGUE DU CENTRE-VAL DE LOIRE",
+   "latitude": "47.08028",
+   "longitude": "2.39694",
+   "code": "5418000"
+  },
+  {
+   "ext_structureId": "50",
+   "libelle": "COMITE DE COTE D'OR",
+   "libelleCourt": "21-COTE D'OR",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "47.28500",
+   "longitude": "5.06306",
+   "code": "5221000"
+  },
+  {
+   "ext_structureId": "53",
+   "libelle": "COMITE DORDOGNE / PERIGORD",
+   "libelleCourt": "24-DORDOGNE / PERIGORD",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "45.18963",
+   "longitude": "0.71292",
+   "code": "6024000"
+  },
+  {
+   "ext_structureId": "54",
+   "libelle": "COMITE DU DOUBS",
+   "libelleCourt": "25-DOUBS",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "47.26457",
+   "longitude": "6.03809",
+   "code": "5225000"
+  },
+  {
+   "ext_structureId": "154",
+   "libelle": "COMITE DROME - ARDECHE DE HANDBALL",
+   "libelleCourt": "26-DROME - ARDECHE",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "44.92016",
+   "longitude": "4.92154",
+   "code": "5126000"
+  },
+  {
+   "ext_structureId": "55",
+   "libelle": "COMITE DE L'EURE",
+   "libelleCourt": "27-EURE",
+   "ligueLibelle": "LIGUE DE NORMANDIE",
+   "latitude": "49.19228",
+   "longitude": "0.72741",
+   "code": "5927000"
+  },
+  {
+   "ext_structureId": "56",
+   "libelle": "COMITE DE L'EURE ET LOIR",
+   "libelleCourt": "28-EURE ET LOIR",
+   "ligueLibelle": "LIGUE DU CENTRE-VAL DE LOIRE",
+   "latitude": "48.70667",
+   "longitude": "1.33833",
+   "code": "5428000"
+  },
+  {
+   "ext_structureId": "58",
+   "libelle": "COMITE DU GARD",
+   "libelleCourt": "30-GARD",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "43.83861",
+   "longitude": "4.36083",
+   "code": "6130000"
+  },
+  {
+   "ext_structureId": "59",
+   "libelle": "COMITE DE HAUTE GARONNE",
+   "libelleCourt": "31-HAUTE GARONNE",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "48.86272",
+   "longitude": "2.28759",
+   "code": "6131000"
+  },
+  {
+   "ext_structureId": "60",
+   "libelle": "COMITE DU GERS",
+   "libelleCourt": "32-GERS",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "43.64500",
+   "longitude": "0.58806",
+   "code": "6132000"
+  },
+  {
+   "ext_structureId": "61",
+   "libelle": "COMITE DE GIRONDE",
+   "libelleCourt": "33-GIRONDE",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "44.84929",
+   "longitude": "-0.65497",
+   "code": "6033000"
+  },
+  {
+   "ext_structureId": "62",
+   "libelle": "COMITE DE L'HERAULT",
+   "libelleCourt": "34-HERAULT",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "43.62494",
+   "longitude": "3.82313",
+   "code": "6134000"
+  },
+  {
+   "ext_structureId": "64",
+   "libelle": "COMITE DE L'INDRE",
+   "libelleCourt": "36-INDRE",
+   "ligueLibelle": "LIGUE DU CENTRE-VAL DE LOIRE",
+   "latitude": "46.79311",
+   "longitude": "1.68466",
+   "code": "5436000"
+  },
+  {
+   "ext_structureId": "65",
+   "libelle": "COMITE INDRE ET LOIRE",
+   "libelleCourt": "37-INDRE ET LOIRE",
+   "ligueLibelle": "LIGUE DU CENTRE-VAL DE LOIRE",
+   "latitude": "47.38333",
+   "longitude": "0.68333",
+   "code": "5437000"
+  },
+  {
+   "ext_structureId": "66",
+   "libelle": "COMITE ISERE HANDBALL",
+   "libelleCourt": "38-ISERE HANDBALL",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "45.14889",
+   "longitude": "5.75167",
+   "code": "5138000"
+  },
+  {
+   "ext_structureId": "67",
+   "libelle": "COMITE DU JURA",
+   "libelleCourt": "39-JURA",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "46.65306",
+   "longitude": "5.77667",
+   "code": "5239000"
+  },
+  {
+   "ext_structureId": "70",
+   "libelle": "COMITE DES LANDES",
+   "libelleCourt": "40-LANDES",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "43.89111",
+   "longitude": "-0.50111",
+   "code": "6040000"
+  },
+  {
+   "ext_structureId": "71",
+   "libelle": "COMITE DU LOIR ET CHER",
+   "libelleCourt": "41-LOIR ET CHER",
+   "ligueLibelle": "LIGUE DU CENTRE-VAL DE LOIRE",
+   "latitude": "47.58861",
+   "longitude": "1.32750",
+   "code": "5441000"
+  },
+  {
+   "ext_structureId": "72",
+   "libelle": "COMITE DE LA LOIRE",
+   "libelleCourt": "42-LOIRE",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "45.42215",
+   "longitude": "4.39412",
+   "code": "5142000"
+  },
+  {
+   "ext_structureId": "73",
+   "libelle": "COMITE DEPARTEMENTAL DE HANDBALL DE LA HAUTE LOIRE",
+   "libelleCourt": "43-HAUTE LOIRE",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "45.03976",
+   "longitude": "3.88593",
+   "code": "5143000"
+  },
+  {
+   "ext_structureId": "74",
+   "libelle": "COMITE DE LOIRE ATLANTIQUE",
+   "libelleCourt": "44-LOIRE ATLANTIQUE",
+   "ligueLibelle": "LIGUE DES PAYS DE LA LOIRE",
+   "latitude": "47.26167",
+   "longitude": "-1.67167",
+   "code": "6244000"
+  },
+  {
+   "ext_structureId": "75",
+   "libelle": "COMITE DU LOIRET",
+   "libelleCourt": "45-LOIRET",
+   "ligueLibelle": "LIGUE DU CENTRE-VAL DE LOIRE",
+   "latitude": "47.95056",
+   "longitude": "1.87861",
+   "code": "5445000"
+  },
+  {
+   "ext_structureId": "76",
+   "libelle": "COMITE DU LOT",
+   "libelleCourt": "46-LOT",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "44.78437",
+   "longitude": "1.73201",
+   "code": "6146000"
+  },
+  {
+   "ext_structureId": "77",
+   "libelle": "COMITE DU LOT ET GARONNE",
+   "libelleCourt": "47-LOT ET GARONNE",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "44.20778",
+   "longitude": "0.62111",
+   "code": "6047000"
+  },
+  {
+   "ext_structureId": "79",
+   "libelle": "COMITE DU MAINE ET LOIRE",
+   "libelleCourt": "49-MAINE ET LOIRE",
+   "ligueLibelle": "LIGUE DES PAYS DE LA LOIRE",
+   "latitude": "47.44132",
+   "longitude": "-0.52617",
+   "code": "6249000"
+  },
+  {
+   "ext_structureId": "80",
+   "libelle": "COMITE DE LA MANCHE",
+   "libelleCourt": "50-MANCHE",
+   "ligueLibelle": "LIGUE DE NORMANDIE",
+   "latitude": "49.10566",
+   "longitude": "-1.09034",
+   "code": "5950000"
+  },
+  {
+   "ext_structureId": "81",
+   "libelle": "COMITE MARNE",
+   "libelleCourt": "51-MARNE",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "49.25806",
+   "longitude": "4.03139",
+   "code": "5651000"
+  },
+  {
+   "ext_structureId": "82",
+   "libelle": "COMITE DE HAUTE MARNE",
+   "libelleCourt": "52-HAUTE MARNE",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "48.58168",
+   "longitude": "4.91439",
+   "code": "5652000"
+  },
+  {
+   "ext_structureId": "83",
+   "libelle": "COMITE DE MAYENNE",
+   "libelleCourt": "53-MAYENNE",
+   "ligueLibelle": "LIGUE DES PAYS DE LA LOIRE",
+   "latitude": "48.08317",
+   "longitude": "-0.75763",
+   "code": "6253000"
+  },
+  {
+   "ext_structureId": "84",
+   "libelle": "COMITE DE MEURTHE ET MOSELLE",
+   "libelleCourt": "54-MEURTHE ET MOSELLE",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "48.68639",
+   "longitude": "6.21111",
+   "code": "5654000"
+  },
+  {
+   "ext_structureId": "85",
+   "libelle": "COMITE DE LA MEUSE",
+   "libelleCourt": "55-MEUSE",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "48.77111",
+   "longitude": "5.17278",
+   "code": "5655000"
+  },
+  {
+   "ext_structureId": "87",
+   "libelle": "COMITE DE MOSELLE",
+   "libelleCourt": "57-MOSELLE",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "49.22235",
+   "longitude": "6.21179",
+   "code": "5657000"
+  },
+  {
+   "ext_structureId": "88",
+   "libelle": "COMITE DE LA NIEVRE",
+   "libelleCourt": "58-NIEVRE",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "46.99445",
+   "longitude": "3.15556",
+   "code": "5258000"
+  },
+  {
+   "ext_structureId": "89",
+   "libelle": "COMITE NORD DE HANDBALL",
+   "libelleCourt": "59-NORD",
+   "ligueLibelle": "LIGUE HAUTS-DE-FRANCE",
+   "latitude": "50.64867",
+   "longitude": "3.12926",
+   "code": "5759000"
+  },
+  {
+   "ext_structureId": "90",
+   "libelle": "COMITE DE L'OISE",
+   "libelleCourt": "60-OISE",
+   "ligueLibelle": "LIGUE HAUTS-DE-FRANCE",
+   "latitude": "48.86272",
+   "longitude": "2.28759",
+   "code": "5760000"
+  },
+  {
+   "ext_structureId": "91",
+   "libelle": "COMITE DE L'ORNE",
+   "libelleCourt": "61-ORNE",
+   "ligueLibelle": "LIGUE DE NORMANDIE",
+   "latitude": "48.74361",
+   "longitude": "-0.02028",
+   "code": "5961000"
+  },
+  {
+   "ext_structureId": "92",
+   "libelle": "COMITE DU PAS DE CALAIS",
+   "libelleCourt": "62-PAS DE CALAIS",
+   "ligueLibelle": "LIGUE HAUTS-DE-FRANCE",
+   "latitude": "50.41000",
+   "longitude": "2.75694",
+   "code": "5762000"
+  },
+  {
+   "ext_structureId": "93",
+   "libelle": "COMITE DU PUY DE DOME",
+   "libelleCourt": "63-PUY DE DOME",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "45.78491",
+   "longitude": "3.11594",
+   "code": "5163000"
+  },
+  {
+   "ext_structureId": "94",
+   "libelle": "COMITE DES PYRENEES ATLANTIQUES",
+   "libelleCourt": "64-PYRENEES ATLANTIQUES",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "43.31831",
+   "longitude": "-0.37116",
+   "code": "6064000"
+  },
+  {
+   "ext_structureId": "95",
+   "libelle": "COMITE DES HAUTES PYRENEES",
+   "libelleCourt": "65-HAUTES PYRENEES",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "43.23843",
+   "longitude": "0.08221",
+   "code": "6165000"
+  },
+  {
+   "ext_structureId": "96",
+   "libelle": "COMITE DES PYRENEES ORIENTALES",
+   "libelleCourt": "66-PYRENEES ORIENTALES",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "42.69806",
+   "longitude": "2.89333",
+   "code": "6166000"
+  },
+  {
+   "ext_structureId": "97",
+   "libelle": "COMITE DU BAS-RHIN",
+   "libelleCourt": "67-BAS-RHIN",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "48.58444",
+   "longitude": "7.75583",
+   "code": "5667000"
+  },
+  {
+   "ext_structureId": "98",
+   "libelle": "COMITE DU HAUT-RHIN",
+   "libelleCourt": "68-HAUT-RHIN",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "47.74805",
+   "longitude": "7.33278",
+   "code": "5668000"
+  },
+  {
+   "ext_structureId": "99",
+   "libelle": "COMITE DU RHONE - METROPOLE DE LYON HANDBALL",
+   "libelleCourt": "69-RHONE - METROPOLE DE LYON HANDBALL",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "45.7352",
+   "longitude": "4.93151",
+   "code": "5169000"
+  },
+  {
+   "ext_structureId": "100",
+   "libelle": "COMITE DE HAUTE SAONE",
+   "libelleCourt": "70-HAUTE SAONE",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "47.62083",
+   "longitude": "6.15806",
+   "code": "5270000"
+  },
+  {
+   "ext_structureId": "101",
+   "libelle": "COMITE DE HANDBALL DE SAONE-ET- LOIRE",
+   "libelleCourt": "71-HANDBALL DE SAONE-ET- LOIRE",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "46.79722",
+   "longitude": "4.42528",
+   "code": "5271000"
+  },
+  {
+   "ext_structureId": "102",
+   "libelle": "COMITE DE LA SARTHE",
+   "libelleCourt": "72-SARTHE",
+   "ligueLibelle": "LIGUE DES PAYS DE LA LOIRE",
+   "latitude": "48.01903",
+   "longitude": "0.20198",
+   "code": "6272000"
+  },
+  {
+   "ext_structureId": "103",
+   "libelle": "COMITE DE SAVOIE",
+   "libelleCourt": "73-SAVOIE",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "45.57139",
+   "longitude": "5.91861",
+   "code": "5173000"
+  },
+  {
+   "ext_structureId": "104",
+   "libelle": "COMITE DE HAUTE SAVOIE",
+   "libelleCourt": "74-HAUTE SAVOIE",
+   "ligueLibelle": "LIGUE AUVERGNE-RHONE-ALPES",
+   "latitude": "46.06218",
+   "longitude": "6.31641",
+   "code": "5174000"
+  },
+  {
+   "ext_structureId": "105",
+   "libelle": "COMITE DE PARIS",
+   "libelleCourt": "75-PARIS",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.8481",
+   "longitude": "2.28456",
+   "code": "5875000"
+  },
+  {
+   "ext_structureId": "106",
+   "libelle": "COMITE DE SEINE MARITIME",
+   "libelleCourt": "76-SEINE MARITIME",
+   "ligueLibelle": "LIGUE DE NORMANDIE",
+   "latitude": "49.41024",
+   "longitude": "1.04379",
+   "code": "5976000"
+  },
+  {
+   "ext_structureId": "107",
+   "libelle": "COMITE DE SEINE-ET-MARNE",
+   "libelleCourt": "77-SEINE-ET-MARNE",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.84108",
+   "longitude": "2.99937",
+   "code": "5877000"
+  },
+  {
+   "ext_structureId": "108",
+   "libelle": "COMITE DES YVELINES",
+   "libelleCourt": "78-YVELINES",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.84278",
+   "longitude": "2.08111",
+   "code": "5878000"
+  },
+  {
+   "ext_structureId": "109",
+   "libelle": "COMITE DES DEUX-SEVRES",
+   "libelleCourt": "79-DEUX-SEVRES",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "46.33249",
+   "longitude": "-0.45309",
+   "code": "6079000"
+  },
+  {
+   "ext_structureId": "110",
+   "libelle": "COMITE DE LA SOMME",
+   "libelleCourt": "80-SOMME",
+   "ligueLibelle": "LIGUE HAUTS-DE-FRANCE",
+   "latitude": "49.89721",
+   "longitude": "2.33537",
+   "code": "5780000"
+  },
+  {
+   "ext_structureId": "111",
+   "libelle": "COMITE DU TARN",
+   "libelleCourt": "81-TARN",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "43.92833",
+   "longitude": "2.14278",
+   "code": "6181000"
+  },
+  {
+   "ext_structureId": "112",
+   "libelle": "COMITE DU TARN ET GARONNE",
+   "libelleCourt": "82-TARN ET GARONNE",
+   "ligueLibelle": "LIGUE OCCITANIE DE HANDBALL",
+   "latitude": "44.0132",
+   "longitude": "1.34468",
+   "code": "6182000"
+  },
+  {
+   "ext_structureId": "113",
+   "libelle": "COMITE DU VAR",
+   "libelleCourt": "83-VAR",
+   "ligueLibelle": "LIGUE REGION SUD",
+   "latitude": "43.13917",
+   "longitude": "5.98361",
+   "code": "6383000"
+  },
+  {
+   "ext_structureId": "114",
+   "libelle": "COMITE DU VAUCLUSE",
+   "libelleCourt": "84-VAUCLUSE",
+   "ligueLibelle": "LIGUE REGION SUD",
+   "latitude": "43.94611",
+   "longitude": "4.81028",
+   "code": "6384000"
+  },
+  {
+   "ext_structureId": "115",
+   "libelle": "COMITE DE VENDEE",
+   "libelleCourt": "85-VENDEE",
+   "ligueLibelle": "LIGUE DES PAYS DE LA LOIRE",
+   "latitude": "46.66504",
+   "longitude": "-1.42968",
+   "code": "6285000"
+  },
+  {
+   "ext_structureId": "116",
+   "libelle": "COMITE DE LA VIENNE",
+   "libelleCourt": "86-VIENNE",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "46.65523",
+   "longitude": "0.37804",
+   "code": "6086000"
+  },
+  {
+   "ext_structureId": "117",
+   "libelle": "COMITE DE HAUTE VIENNE",
+   "libelleCourt": "87-HAUTE VIENNE",
+   "ligueLibelle": "LIGUE NOUVELLE-AQUITAINE",
+   "latitude": "45.80667",
+   "longitude": "1.22333",
+   "code": "6087000"
+  },
+  {
+   "ext_structureId": "118",
+   "libelle": "COMITE DES VOSGES",
+   "libelleCourt": "88-VOSGES",
+   "ligueLibelle": "LIGUE GRAND EST DE HANDBALL",
+   "latitude": "48.40722",
+   "longitude": "6.84444",
+   "code": "5688000"
+  },
+  {
+   "ext_structureId": "119",
+   "libelle": "COMITE DE L'YONNE",
+   "libelleCourt": "89-YONNE",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "47.79869",
+   "longitude": "3.558",
+   "code": "5289000"
+  },
+  {
+   "ext_structureId": "120",
+   "libelle": "COMITE DU NORD FRANCHE-COMTE",
+   "libelleCourt": "90-NORD FRANCHE-COMTE",
+   "ligueLibelle": "LIGUE BOURGOGNE FRANCHE-COMTE",
+   "latitude": "47.64222",
+   "longitude": "6.85583",
+   "code": "5290000"
+  },
+  {
+   "ext_structureId": "121",
+   "libelle": "COMITE DE L'ESSONNE",
+   "libelleCourt": "91-ESSONNE",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.61056",
+   "longitude": "2.30889",
+   "code": "5891000"
+  },
+  {
+   "ext_structureId": "122",
+   "libelle": "COMITE DES HAUTS-DE-SEINE",
+   "libelleCourt": "92-HAUTS-DE-SEINE",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.81694",
+   "longitude": "2.29444",
+   "code": "5892000"
+  },
+  {
+   "ext_structureId": "123",
+   "libelle": "COMITE DE SEINE-SAINT-DENIS",
+   "libelleCourt": "93-SEINE-SAINT-DENIS",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.8844",
+   "longitude": "2.48858",
+   "code": "5893000"
+  },
+  {
+   "ext_structureId": "124",
+   "libelle": "COMITE DU VAL-DE-MARNE",
+   "libelleCourt": "94-VAL-DE-MARNE",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.76665",
+   "longitude": "2.44438",
+   "code": "5894000"
+  },
+  {
+   "ext_structureId": "125",
+   "libelle": "COMITE DU VAL-D'OISE",
+   "libelleCourt": "95-VAL-D'OISE",
+   "ligueLibelle": "LIGUE ILE-DE-FRANCE",
+   "latitude": "48.98917",
+   "longitude": "2.27889",
+   "code": "5895000"
+  }
+ ]
+}
