@@ -1,4 +1,4 @@
-name: Fabriquer le jeu (Linux et Windows)
+name: Fabriquer le jeu (Linux)
 on:
   workflow_dispatch:
 jobs:
@@ -16,16 +16,3 @@ jobs:
         with:
           name: sept-de-depart-linux
           path: sept-de-depart-linux.tar.gz
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-      - run: flutter build windows --release
-      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath sept-de-depart-windows.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sept-de-depart-windows
-          path: sept-de-depart-windows.zip
