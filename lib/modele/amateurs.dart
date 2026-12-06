@@ -50,6 +50,15 @@ void petitesAnnonces(Monde m, Random r) {
   }
   final p = estPro(niv) ? 0.0 : niv <= 5 ? 0.15 : niv <= 8 ? 0.28 : 0.4;
   if (r.nextDouble() >= p || m.annonces.length >= 6) return;
+  // Tout en bas : des sportifs d'autres disciplines qui se mettent au handball.
+  final pReconv = niv >= 9 ? 0.4 : niv >= 6 ? 0.15 : 0.0;
+  if (r.nextDouble() < pReconv) {
+    final a = reconversion(m, r, niv);
+    m.annonces.add(a);
+    m.message('Petite annonce : ${a.j.complet}',
+        '${a.raison} ${nomPoste[a.j.poste]} envisagé, ${a.j.age} ans, ${a.j.taille} cm. Onglet Recrutement.');
+    return;
+  }
   // Le plus souvent un joueur de notre niveau, parfois une vraie recrue venue de plus haut.
   final pepite = r.nextDouble() < 0.15;
   final nivJoueur = pepite ? max(3, niv - 2 - r.nextInt(2)) : niv + r.nextInt(3) - 1;
@@ -61,6 +70,49 @@ void petitesAnnonces(Monde m, Random r) {
   m.annonces.add(a);
   m.message('Petite annonce : ${j.complet}',
       '${nomPoste[j.poste]}, ${j.age} ans. ${a.raison} Il cherche un club (onglet Recrutement).');
+}
+
+// ------------------------------------------------------------------ sportifs en reconversion
+
+// Sportifs d'autres disciplines qui veulent essayer le handball : physique marqué par leur
+// sport d'origine, technique de handball à construire, mais ils apprennent vite.
+const _reconversions = [
+  ('basket', 'Ancien basketteur', [Poste.arg, Poste.ard, Poste.dc], [Attr.detente, Attr.passe, Attr.vision, Attr.feinte], 6),
+  ('foot-gb', 'Ancien gardien de football', [Poste.gb], [Attr.reflexes, Attr.placementGb, Attr.unContreUnGb, Attr.detente], 0),
+  ('foot', 'Ancien footballeur', [Poste.aig, Poste.aid], [Attr.vitesse, Attr.endurance, Attr.vision], -2),
+  ('rugby', 'Ancien rugbyman', [Poste.piv], [Attr.force, Attr.combativite, Attr.def1c1, Attr.contre], 0),
+  ('volley', 'Ancien volleyeur', [Poste.arg, Poste.ard], [Attr.detente, Attr.contre, Attr.puissance], 8),
+  ('sprint', 'Ancien sprinteur', [Poste.aig, Poste.aid], [Attr.vitesse, Attr.detente], -3),
+  ('lancer', 'Ancien lanceur (athlétisme)', [Poste.arg, Poste.ard], [Attr.puissance, Attr.force], 3),
+  ('natation', 'Ancien nageur', [Poste.arg, Poste.ard, Poste.aig], [Attr.endurance, Attr.puissance, Attr.force], 2),
+  ('judo', 'Ancien judoka', [Poste.piv], [Attr.force, Attr.def1c1, Attr.combativite, Attr.sangFroid], -3),
+];
+
+const _techniqueHand = [Attr.precision, Attr.passe, Attr.feinte, Attr.septMetres, Attr.placement, Attr.interception];
+
+PetiteAnnonce reconversion(Monde m, Random r, int niv) {
+  final (_, parcours, postes, forces, tailleBonus) = _reconversions[r.nextInt(_reconversions.length)];
+  final p = postes[r.nextInt(postes.length)];
+  final j = creerJoueur(r, p, noteDuNiveau(niv) - 0.5, m.saison, age: 19 + r.nextInt(12), niveauDivision: 13);
+  for (final a in forces) {
+    j.a[a.index] = (j.a[a.index] + 4 + r.nextInt(3)).clamp(1, 20);
+  }
+  for (final a in _techniqueHand) {
+    if (p == Poste.gb && a != Attr.passe) continue;
+    j.a[a.index] = (j.a[a.index] - 3 - r.nextInt(3)).clamp(1, 20);
+  }
+  j.taille += tailleBonus;
+  j.apprentissage = max(j.apprentissage, 12 + r.nextInt(7));
+  j.potentiel = (j.note + 3 + r.nextDouble() * 5).round().clamp(j.noteEntiere, 20);
+  j.salaire = 0;
+  j.parcours = parcours;
+  final sport = parcours.replaceFirst('Ancien ', '').replaceFirst('ancien ', '');
+  final raison = [
+    '$parcours, il a arrêté et veut découvrir le handball.',
+    '$parcours : une blessure l\'a éloigné de son sport, il cherche un nouveau défi.',
+    'Après des années comme ${sport.toLowerCase()}, il a envie d\'un sport collectif en salle.',
+  ][r.nextInt(3)];
+  return PetiteAnnonce(j, raison, 3 + r.nextInt(4));
 }
 
 bool estAnnonce(Monde m, Joueur j) => m.annonces.any((a) => identical(a.j, j));

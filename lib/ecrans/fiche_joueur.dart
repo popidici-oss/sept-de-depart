@@ -54,6 +54,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
             _info('Note', valeur(j.noteEntiere, f)),
             _info('Potentiel estimé', estimPot),
             _info('Personnalité', connaitPerso ? j.infoP.nom : '?'),
+            if (j.parcours != null) _info('Parcours', j.parcours!),
           ]),
           if (connaitPerso) ...[
             const SizedBox(height: 6),
