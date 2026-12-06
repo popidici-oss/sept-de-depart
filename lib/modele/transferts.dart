@@ -1,0 +1,221 @@
+// Transferts et contrats.
+//
+// Règle de base : un joueur qui n'est pas salarié à plein temps (tout le monde sous la
+// Division 2 Pro) ne déménage loin que si le club lui trouve un EMPLOI hors handball,
+// grâce à un de ses partenaires. Sans emploi, il ne rejoint qu'un club proche de chez lui.
+import 'dart:math';
+import 'joueur.dart';
+import 'club.dart';
+import 'monde.dart';
+
+const distanceSansEmploi = 50.0; // km
+
+double distanceKm(double la1, double lo1, double la2, double lo2) {
+  const rt = 6371.0;
+  double rad(double d) => d * pi / 180;
+  final dla = rad(la2 - la1), dlo = rad(lo2 - lo1);
+  final a = pow(sin(dla / 2), 2) + cos(rad(la1)) * cos(rad(la2)) * pow(sin(dlo / 2), 2);
+  return 2 * rt * asin(sqrt(a));
+}
+
+// Où habite un joueur : chez son club, ou (s'il est libre) là où il a été créé.
+(double, double) domicile(Monde m, Joueur j) {
+  final c = clubDe(m, j) ?? m.clubs[j.id % m.clubs.length]; // libre : un club « d'origine »
+  return (c.lat, c.lon);
+}
+
+Club? clubDe(Monde m, Joueur j) {
+  for (final c in m.clubs) {
+    if (c.effectif?.contains(j) ?? false) return c;
+  }
+  for (final e in _apercus.entries) {
+    if (e.value.contains(j)) return m.clubs[e.key];
+  }
+  return null;
+}
+
+int emploisLibres(Monde m) {
+  final c = m.monClub;
+  final pris = (c.effectif ?? []).where((j) => j.emploi).length;
+  return c.emploisDisponibles - pris;
+}
+
+class Proposition {
+  final int salaire; // par mois
+  final int annees;
+  final bool emploi;
+  final int indemnite; // somme versée à son club
+  Proposition(this.salaire, this.annees, this.emploi, this.indemnite);
+}
+
+class Reponse {
+  final bool accepte;
+  final String raison;
+  final int? salaireDemande;
+  Reponse(this.accepte, this.raison, [this.salaireDemande]);
+}
+
+// Salaire que le joueur demande pour venir dans mon club.
+int salaireDemande(Monde m, Joueur j) {
+  final niv = m.niveauClub(m.moi);
+  final base = salaireJoueur(j, niv, Random(j.id));
+  final perso = switch (j.perso) {
+    Personnalite.mercenaire => 1.4,
+    Personnalite.fidele => 0.85,
+    Personnalite.talentueux => 1.15,
+    _ => 1.0,
+  };
+  return (base * perso).round() ~/ 10 * 10;
+}
+
+// Indemnité réclamée par le club du joueur (0 pour un joueur libre ou un amateur).
+int indemniteDemandee(Monde m, Joueur j) {
+  final c = clubDe(m, j);
+  if (c == null) return 0;
+  final niv = m.niveauClub(c.idx);
+  if (niv >= 5) return 150; // frais de mutation d'un amateur
+  return j.valeur(niv);
+}
+
+Reponse evaluer(Monde m, Joueur j, Proposition p) {
+  final monNiv = m.niveauClub(m.moi);
+  final club = clubDe(m, j);
+  final sonNiv = club == null ? 13 : m.niveauClub(club.idx);
+  final (la, lo) = domicile(m, j);
+  final dist = distanceKm(la, lo, m.monClub.lat, m.monClub.lon);
+  final plein = pleinTemps(monNiv);
+  // 1. Distance : un amateur ne traverse pas la France sans travail.
+  if (!plein && dist > distanceSansEmploi && !p.emploi) {
+    return Reponse(false,
+        'Il habite à ${dist.round()} km. Sans emploi sur place, il ne peut pas déménager.');
+  }
+  if (!plein && p.emploi && emploisLibres(m) <= 0) {
+    return Reponse(false, 'Vos partenaires n\'ont plus d\'emploi disponible à proposer.');
+  }
+  // 2. Niveau : on ne descend pas de plusieurs divisions (sauf pour un vrai projet de vie).
+  if (club != null && monNiv > sonNiv + 1 && !(p.emploi && dist > distanceSansEmploi)) {
+    return Reponse(false, 'Il joue plus haut et ne veut pas descendre de niveau.');
+  }
+  // 3. Son club le laisse-t-il partir ?
+  final indem = indemniteDemandee(m, j);
+  if (p.indemnite < indem) {
+    return Reponse(false, 'Son club réclame au moins $indem € pour le laisser partir.');
+  }
+  // 4. Le salaire.
+  final demande = salaireDemande(m, j);
+  if (p.salaire < demande * 0.9) {
+    return Reponse(false, 'Il demande au moins $demande € par mois.', demande);
+  }
+  // 5. Le temps de jeu, pour les ambitieux.
+  final eff = m.effectifDe(m.moi);
+  final meilleurs = eff.where((x) => x.poste == j.poste).map((x) => x.note).fold(0.0, max);
+  final ambitieux = j.perso == Personnalite.mercenaire ||
+      j.perso == Personnalite.talentueux ||
+      j.perso == Personnalite.competiteur;
+  if (ambitieux && j.note < meilleurs - 1.5 && j.age > 21) {
+    return Reponse(false, 'Il veut être titulaire, et il ne le serait pas chez vous.');
+  }
+  return Reponse(true, 'Il accepte votre proposition !');
+}
+
+// Conclut le transfert (après une réponse positive).
+void signer(Monde m, Joueur j, Proposition p) {
+  final ancien = clubDe(m, j);
+  ancien?.effectif?.remove(j);
+  m.libres.remove(j);
+  if (ancien != null) {
+    ancien.solde += p.indemnite;
+    ancien.titulaires.remove(j.id);
+  }
+  final c = m.monClub;
+  c.solde -= p.indemnite;
+  j.salaire = p.salaire;
+  j.finContrat = m.saison + p.annees;
+  j.emploi = p.emploi && !pleinTemps(m.niveauClub(m.moi));
+  j.moral = 75;
+  final pris = m.effectifDe(m.moi).map((x) => x.numero).toSet();
+  var n = j.numero;
+  while (pris.contains(n)) {
+    n = 2 + (n + 1) % 40;
+  }
+  j.numero = n;
+  c.effectif!.add(j);
+  m.message('Arrivée : ${j.complet}',
+      '${j.complet} (${nomPoste[j.poste]}, ${j.age} ans) rejoint le club'
+      '${j.emploi ? ' ; un de vos partenaires lui offre un emploi' : ''}.');
+}
+
+void liberer(Monde m, Joueur j) {
+  final c = m.monClub;
+  c.effectif!.remove(j);
+  c.titulaires.remove(j.id);
+  j.emploi = false;
+  m.libres.add(j);
+}
+
+// Prolongation : le joueur accepte si le salaire convient (les fidèles sont arrangeants).
+Reponse prolonger(Monde m, Joueur j, int salaire, int annees) {
+  final demande = (salaireDemande(m, j) * (j.perso == Personnalite.fidele ? 0.8 : 1)).round();
+  if (salaire < demande * 0.9) return Reponse(false, 'Il demande au moins $demande € par mois.', demande);
+  if (j.moral < 25) return Reponse(false, 'Il n\'est pas heureux au club et refuse de prolonger.');
+  j.salaire = salaire;
+  j.finContrat = m.saison + annees;
+  return Reponse(true, '${j.complet} prolonge jusqu\'en ${j.finContrat + 1}.');
+}
+
+// Recherche de joueurs : les libres, et les effectifs des clubs d'une zone
+// (fabriqués à la volée, sans être sauvegardés tant qu'on ne les touche pas).
+List<(Joueur, Club?)> rechercher(Monde m,
+    {Poste? poste, int? ligue, int? niveauMax, int? ageMax, double? noteMin, bool libresSeulement = false}) {
+  final res = <(Joueur, Club?)>[];
+  bool garde(Joueur j) =>
+      (poste == null || j.poste == poste) &&
+      (ageMax == null || j.age <= ageMax) &&
+      (noteMin == null || j.note >= noteMin);
+  for (final j in m.libres) {
+    if (garde(j)) res.add((j, null));
+  }
+  if (!libresSeulement) {
+    for (final c in m.clubs) {
+      if (c.idx == m.moi) continue;
+      if (ligue != null && c.ligue != ligue) continue;
+      final niv = m.niveauClub(c.idx);
+      if (niveauMax != null && niv < niveauMax) continue;
+      final eff = c.effectif ?? _apercu(m, c);
+      for (final j in eff) {
+        if (garde(j)) res.add((j, c));
+      }
+    }
+  }
+  return res;
+}
+
+final _apercus = <int, List<Joueur>>{};
+
+// Effectif « aperçu » d'un club jamais touché : le même à chaque fois (même graine).
+List<Joueur> _apercu(Monde m, Club c) => _apercus.putIfAbsent(c.idx, () {
+      final niv = m.niveauClub(c.idx);
+      final e1 = m.equipes.indexWhere((e) => e.club == c.idx && e.numero == 1);
+      final base = e1 >= 0 ? m.equipes[e1].force : noteDuNiveau(niv);
+      return genererEffectif(Random(c.graine), base, niv, m.saison, c);
+    });
+
+// Quand on veut recruter un joueur d'un club « aperçu », le club devient réel.
+void toucher(Monde m, Club c) {
+  if (c.effectif == null) {
+    c.effectif = _apercus.remove(c.idx) ?? m.effectifDe(c.idx);
+  }
+}
+
+void viderApercus() => _apercus.clear();
+
+// Ce que les recruteurs savent : sans recruteur, les notes des autres sont approximatives.
+int flou(Monde m, Joueur j) {
+  if (m.monClub.effectif?.contains(j) ?? false) return 0;
+  return niveauFlou(m);
+}
+
+int niveauFlou(Monde m) {
+  final rec = m.monClub.effet(Role.recruteur) + m.monClub.palier(Inst.recrutement) * 0.08;
+  return rec >= 0.8 ? 0 : rec >= 0.5 ? 1 : rec >= 0.25 ? 2 : 3;
+}

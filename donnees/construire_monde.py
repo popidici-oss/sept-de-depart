@@ -87,6 +87,9 @@ def beau(nom):
     """« HBC ST NICOLAS D'ALIERMONT » -> « HBC St Nicolas d'Aliermont »."""
     mots = []
     for i, m in enumerate(nom.split()):
+        if m in ("EST", "SUD", "NORD", "OUEST", "VAL", "MER", "PAYS"):
+            mots.append(m.capitalize())
+            continue
         if m in SIGLES_LONGS or (len(m) <= 3 and m not in MINUSCULES and m not in ("ST", "STE")
                                 and not re.search(r"[AEIOUY]", m[1:] if len(m) > 2 else "")):
             mots.append(m)
@@ -302,6 +305,26 @@ for d in sortie_div:
                 cl["lat"] = round(sum(x for x, _ in pos) / len(pos), 3)
                 cl["lon"] = round(sum(y for _, y in pos) / len(pos), 3)
 
+# Poules trop petites (premières phases « de brassage ») : on regroupe la division en poules
+# d'une douzaine d'équipes, de l'ouest vers l'est.
+for d in sortie_div:
+    total = sum(len(p["equipes"]) for p in d["poules"])
+    if total / len(d["poules"]) >= 8:
+        continue
+    toutes = [e for p in d["poules"] for e in p["equipes"]]
+    toutes.sort(key=lambda e: clubs[equipes[e]["club"]]["lon"] or 0)
+    k = max(1, round(total / 12))
+    taille = -(-total // k)
+    d["poules"] = [{"nom": "Poule unique" if k == 1 else f"Poule {chr(65 + i)}",
+                    "equipes": toutes[i * taille:(i + 1) * taille]} for i in range(k)]
+
+def zone_propre(nom):
+    n = sans_accents(nom)
+    n = re.sub(r"^(LIGUE|COMITE)( REGIONALE| DEPARTEMENTAL| DEPARTEMENTALE)?( DE HANDBALL| DE HAND)?\s+", "", n)
+    n = re.sub(r"^(DE LA |DE L'|DES |DU |DE |D')", "", n)
+    n = re.sub(r"\s+(DE HANDBALL|DE HAND BALL|HANDBALL)$", "", n)
+    return beau(n.strip())
+
 # ---------------------------------------------------------------- écriture compacte
 
 ids_clubs = sorted(clubs)
@@ -312,9 +335,9 @@ liste_ligues = sorted(ligues)
 liste_comites = sorted(comites)
 monde = {
     "saison": D["saison"],
-    "ligues": [[beau(sans_accents(l).replace("LIGUE ", "")), float(ligues[l]["latitude"] or 0),
+    "ligues": [[zone_propre(l), float(ligues[l]["latitude"] or 0),
                 float(ligues[l]["longitude"] or 0)] for l in liste_ligues],
-    "comites": [[beau(sans_accents(c).replace("COMITE ", "")),
+    "comites": [[zone_propre(c),
                  liste_ligues.index(comites[c]["ligueLibelle"]) if comites[c].get("ligueLibelle") in ligues else -1,
                  float(comites[c]["latitude"] or 0), float(comites[c]["longitude"] or 0)]
                 for c in liste_comites],

@@ -1,0 +1,918 @@
+// Le bureau de l'entraîneur : tous les onglets de gestion du club.
+import 'dart:math';
+import 'package:flutter/material.dart';
+import '../etat.dart';
+import '../moteur.dart' show Match;
+import '../modele/joueur.dart';
+import '../modele/club.dart';
+import '../modele/monde.dart';
+import '../modele/vie.dart';
+import '../modele/transferts.dart';
+import 'commun.dart';
+import 'fiche_joueur.dart';
+import 'ecran_match.dart';
+
+class Bureau extends StatefulWidget {
+  const Bureau({super.key});
+  @override
+  State<Bureau> createState() => _BureauState();
+}
+
+const _onglets = [
+  (Icons.home, 'Accueil'),
+  (Icons.groups, 'Effectif'),
+  (Icons.sports, 'Tactique'),
+  (Icons.fitness_center, 'Entraîn.'),
+  (Icons.badge, 'Staff'),
+  (Icons.account_balance, 'Club'),
+  (Icons.person_search, 'Recrutem.'),
+  (Icons.leaderboard, 'Compét.'),
+  (Icons.calendar_month, 'Calendrier'),
+];
+
+class _BureauState extends State<Bureau> {
+  int onglet = 0;
+  bool occupe = false;
+  Monde get m => Jeu.monde!;
+  Club get c => m.monClub;
+
+  void maj() => setState(() {});
+
+  Future<void> sauver() => Jeu.sauver();
+
+  @override
+  Widget build(BuildContext context) {
+    final etroit = MediaQuery.of(context).size.width < 700;
+    final corps = Padding(
+      padding: EdgeInsets.all(etroit ? 8 : 14),
+      child: switch (onglet) {
+        0 => _accueil(),
+        1 => _effectif(),
+        2 => _tactique(),
+        3 => _entrainement(),
+        4 => _staff(),
+        5 => _club(),
+        6 => Recrutement(maj: maj),
+        7 => _competitions(),
+        _ => _calendrier(),
+      },
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          pastille(couleurClub(c), rayon: 8),
+          const SizedBox(width: 10),
+          Flexible(child: Text(c.nom, overflow: TextOverflow.ellipsis)),
+          if (!etroit) ...[
+            const SizedBox(width: 14),
+            Text('${m.divisionDe(m.monEquipe).nom} · saison ${m.saison}-${m.saison + 1} · '
+                '${m.semaine == 0 ? 'avant-saison' : 'journée ${m.semaine}'}',
+                style: const TextStyle(fontSize: 14, color: Colors.white70)),
+          ],
+        ]),
+      ),
+      bottomNavigationBar: etroit
+          ? NavigationBar(
+              selectedIndex: onglet,
+              onDestinationSelected: (i) => setState(() => onglet = i),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+              destinations: [for (final o in _onglets) NavigationDestination(icon: Icon(o.$1), label: o.$2)],
+            )
+          : null,
+      body: etroit
+          ? corps
+          : Row(children: [
+              NavigationRail(
+                selectedIndex: onglet,
+                onDestinationSelected: (i) => setState(() => onglet = i),
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  for (final o in _onglets)
+                    NavigationRailDestination(icon: Icon(o.$1), label: Text(o.$2)),
+                ],
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: corps),
+            ]),
+    );
+  }
+
+  // ================================================================ accueil
+
+  Widget _accueil() {
+    if (m.limoge) {
+      return Center(
+        child: carte([
+          titre(context, 'Fin de l\'aventure'),
+          const Text('Le président vous a remercié. Lancez une nouvelle partie depuis l\'écran d\'accueil.'),
+        ]),
+      );
+    }
+    final rc = m.monMatchDeLaSemaine();
+    final prochaine = m.semaine + 1;
+    final p = m.pouleDe(m.monEquipe);
+    Rencontre? aVenir;
+    if (prochaine <= p.journees.length) {
+      aVenir = p.journees[prochaine - 1].where((x) => x.concerne(m.monEquipe)).firstOrNull;
+    }
+    final nonLus = m.messages.where((x) => !x.lu).length;
+    final gauche = ListView(children: [
+      carte([
+        titre(context, m.saisonFinie ? 'Saison terminée' : (aVenir == null ? 'Semaine sans match' : 'Prochain match')),
+        if (aVenir != null) _affiche(aVenir, prochaine),
+        if (m.saisonFinie) const Text('Tous les matchs sont joués. Place au bilan !'),
+        const SizedBox(height: 12),
+        if (occupe) const LinearProgressIndicator(),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          if (m.saisonFinie)
+            FilledButton.icon(
+              onPressed: occupe ? null : _finDeSaison,
+              icon: const Icon(Icons.emoji_events),
+              label: const Text('Terminer la saison'),
+            )
+          else if (aVenir != null) ...[
+            FilledButton.icon(
+              onPressed: occupe ? null : () => _jouer(true),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Jouer le match'),
+            ),
+            OutlinedButton.icon(
+              onPressed: occupe ? null : () => _jouer(false),
+              icon: const Icon(Icons.fast_forward),
+              label: const Text('Résultat direct'),
+            ),
+          ] else
+            FilledButton.icon(
+              onPressed: occupe ? null : () => _jouer(false),
+              icon: const Icon(Icons.skip_next),
+              label: Text(m.semaine == 0 ? 'Commencer la saison' : 'Semaine suivante'),
+            ),
+        ]),
+        if (rc != null) const SizedBox.shrink(),
+      ]),
+      carte([
+        titre(context, 'Le président'),
+        Text('Objectif : ${m.objectif}'),
+        const SizedBox(height: 6),
+        Row(children: [
+          const Text('Confiance : '),
+          Expanded(
+            child: LinearProgressIndicator(
+              value: m.confiance / 100,
+              minHeight: 8,
+              color: m.confiance >= 50 ? Colors.greenAccent : m.confiance >= 25 ? Colors.amber : Colors.redAccent,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text('${m.confiance} %'),
+        ]),
+        const SizedBox(height: 6),
+        Text('Trésorerie : ${euros(c.solde)}'),
+      ]),
+      _miniClassement(),
+    ]);
+    final droite = carte([
+      titre(context, 'Messages${nonLus > 0 ? ' ($nonLus non lus)' : ''}'),
+      for (final msg in m.messages.take(60))
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(msg.titre,
+              style: TextStyle(fontWeight: msg.lu ? FontWeight.normal : FontWeight.bold)),
+          subtitle: Text('Saison ${msg.saison}, ${msg.semaine == 0 ? 'avant-saison' : 'journée ${msg.semaine}'}',
+              style: const TextStyle(fontSize: 11)),
+          onExpansionChanged: (_) => setState(() => msg.lu = true),
+          children: [Align(alignment: Alignment.centerLeft, child: Text(msg.texte)), const SizedBox(height: 8)],
+        ),
+    ]);
+    return LayoutBuilder(builder: (_, bc) {
+      if (bc.maxWidth < 900) {
+        return ListView(children: [SizedBox(height: 520, child: gauche), droite]);
+      }
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: gauche),
+        const SizedBox(width: 12),
+        Expanded(child: SingleChildScrollView(child: droite)),
+      ]);
+    });
+  }
+
+  Widget _affiche(Rencontre r, int journee) {
+    Widget eq(int e) {
+      final cl = m.clubs[m.equipes[e].club];
+      final p = m.pouleDe(e);
+      final rang = m.classement(p).indexWhere((l) => l.equipe == e) + 1;
+      return Column(children: [
+        pastille(couleurClub(cl), rayon: 12),
+        const SizedBox(height: 6),
+        Text(m.nomEquipe(e),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: e == m.monEquipe ? Colors.amber : null)),
+        if (m.semaine > 0) Text('${rang == 1 ? '1er' : '${rang}e'} du classement', style: const TextStyle(fontSize: 12)),
+      ]);
+    }
+
+    return Column(children: [
+      Text('Journée $journee — ${r.dom == m.monEquipe ? 'à domicile' : 'à l\'extérieur'}',
+          style: const TextStyle(color: Colors.white70)),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: eq(r.dom)),
+        const Text('contre'),
+        Expanded(child: eq(r.ext)),
+      ]),
+    ]);
+  }
+
+  Widget _miniClassement() {
+    final p = m.pouleDe(m.monEquipe);
+    final cl = m.classement(p);
+    return carte([
+      titre(context, '${m.divisionDe(m.monEquipe).nom} — ${p.nom}'),
+      for (var i = 0; i < cl.length; i++)
+        Container(
+          color: cl[i].equipe == m.monEquipe ? Colors.amber.withValues(alpha: 0.15) : null,
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            SizedBox(width: 26, child: Text('${i + 1}')),
+            Expanded(child: Text(m.nomEquipe(cl[i].equipe), overflow: TextOverflow.ellipsis)),
+            SizedBox(width: 30, child: Text('${cl[i].j}', textAlign: TextAlign.right)),
+            SizedBox(width: 44, child: Text('${cl[i].diff > 0 ? '+' : ''}${cl[i].diff}', textAlign: TextAlign.right)),
+            SizedBox(width: 36, child: Text('${cl[i].pts}', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold))),
+          ]),
+        ),
+    ]);
+  }
+
+  Future<void> _jouer(bool anime) async {
+    setState(() => occupe = true);
+    final rc = () {
+      final p = m.pouleDe(m.monEquipe);
+      final j = m.semaine + 1;
+      if (j > p.journees.length) return null;
+      return p.journees[j - 1].where((x) => x.concerne(m.monEquipe)).firstOrNull;
+    }();
+    Match? joue;
+    if (rc != null && anime) {
+      final a = campDeEquipe(m, rc.dom), b = campDeEquipe(m, rc.ext);
+      final match = Match(a, b, Jeu.r);
+      final moi = rc.dom == m.monEquipe ? 0 : 1;
+      joue = await Navigator.push<Match>(
+          context, MaterialPageRoute(builder: (_) => EcranMatch(match, moi, c.tactique)));
+      if (joue == null) {
+        setState(() => occupe = false);
+        return;
+      }
+    }
+    await Future.delayed(const Duration(milliseconds: 30));
+    semaineSuivante(m, Jeu.r, monMatch: joue);
+    await sauver();
+    if (!mounted) return;
+    setState(() => occupe = false);
+    if (rc != null) {
+      final p = m.pouleDe(m.monEquipe);
+      final res = p.journees[m.semaine - 1];
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Journée ${m.semaine} — ${p.nom}'),
+          content: SizedBox(
+            width: 520,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [for (final x in res) _ligneResultat(x)]),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        ),
+      );
+    }
+  }
+
+  Widget _ligneResultat(Rencontre x) {
+    final moi = x.concerne(m.monEquipe);
+    final st = TextStyle(fontWeight: moi ? FontWeight.bold : null, color: moi ? Colors.amber : null);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Expanded(child: Text(m.nomEquipe(x.dom), textAlign: TextAlign.right, style: st)),
+        SizedBox(
+            width: 70,
+            child: Text(x.jouee ? '${x.bd} - ${x.be}' : '-', textAlign: TextAlign.center, style: st)),
+        Expanded(child: Text(m.nomEquipe(x.ext), style: st)),
+      ]),
+    );
+  }
+
+  Future<void> _finDeSaison() async {
+    setState(() => occupe = true);
+    await Future.delayed(const Duration(milliseconds: 30));
+    final b = finDeSaison(m, Jeu.r);
+    viderApercus();
+    await sauver();
+    if (!mounted) return;
+    setState(() => occupe = false);
+    await information(context, 'Bilan de la saison', b.lignes.join('\n'));
+  }
+
+  // ================================================================ effectif
+
+  Widget _effectif() {
+    final eff = [...m.effectifDe(m.moi)]
+      ..sort((a, b) => a.poste.index != b.poste.index ? a.poste.index.compareTo(b.poste.index) : b.note.compareTo(a.note));
+    final camp = campDe(m, m.moi);
+    final tit = camp.terrain.values.toSet();
+    final surFeuille = camp.feuille.toSet();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('${pluriel(eff.length, 'joueur')} · masse salariale ${euros(masseSalariale(c))} par mois',
+            style: const TextStyle(color: Colors.white70)),
+        OutlinedButton.icon(
+          onPressed: () => setState(() {
+            c.titulaires.clear();
+            sauver();
+          }),
+          icon: const Icon(Icons.auto_fix_high, size: 18),
+          label: const Text('Composition automatique'),
+        ),
+        const Text('✔ titulaire · ○ sur la feuille · touche un joueur pour sa fiche',
+            style: TextStyle(fontSize: 12, color: Colors.white54)),
+      ]),
+      const SizedBox(height: 6),
+      Expanded(
+        child: ListView(children: [
+          for (final j in eff)
+            ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: SizedBox(
+                width: 60,
+                child: Row(children: [
+                  Icon(tit.contains(j) ? Icons.check_circle : surFeuille.contains(j) ? Icons.radio_button_unchecked : Icons.remove,
+                      size: 16, color: tit.contains(j) ? Colors.greenAccent : Colors.white38),
+                  const SizedBox(width: 4),
+                  CircleAvatar(radius: 13, child: Text('${j.numero}', style: const TextStyle(fontSize: 11))),
+                ]),
+              ),
+              title: Row(children: [
+                Flexible(child: Text(j.complet, overflow: TextOverflow.ellipsis)),
+                if (j.blessure != null) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.healing, size: 16, color: Colors.redAccent)),
+                if (c.capitaine == j.id) const Padding(padding: EdgeInsets.only(left: 6), child: Text('(C)', style: TextStyle(color: Colors.amber))),
+              ]),
+              subtitle: Text('${abrPoste[j.poste]} · ${j.age} ans · ${j.matchs} m · ${j.buts} buts'
+                  '${j.matchs > 0 ? ' · note ${j.noteMoyenne.toStringAsFixed(1)}' : ''}'
+                  '${j.blessure != null ? ' · ${statutBlessure(j)}' : ''}'),
+              trailing: SizedBox(
+                width: 210,
+                child: Row(children: [
+                  SizedBox(width: 34, child: Text(j.note.toStringAsFixed(0), style: TextStyle(fontWeight: FontWeight.bold, color: couleurValeur(j.noteEntiere)))),
+                  iconeMoral(j.moral),
+                  const SizedBox(width: 6),
+                  Expanded(child: BarreForme(j.forme)),
+                ]),
+              ),
+              onTap: () => _fiche(j),
+            ),
+        ]),
+      ),
+    ]);
+  }
+
+  Future<void> _fiche(Joueur j) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => FicheJoueur(j)));
+    await sauver();
+    if (mounted) setState(() {});
+  }
+
+  // ================================================================ tactique
+
+  Widget _tactique() {
+    final eff = m.effectifDe(m.moi);
+    final t = c.tactique;
+    final camp = campDe(m, m.moi);
+    Widget choix<T>(String label, T valeur, Map<T, String> noms, ValueChanged<T> f, [String? aide]) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+            DropdownButton<T>(
+              value: valeur,
+              isExpanded: true,
+              items: [for (final e in noms.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              onChanged: (v) => setState(() {
+                f(v as T);
+                sauver();
+              }),
+            ),
+            if (aide != null) Text(aide, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+          ]),
+        );
+    return ListView(children: [
+      carte([
+        titre(context, 'Consignes de jeu'),
+        choix('Défense', t.defense, nomSysteme, (v) => t.defense = v, aideSysteme[t.defense]),
+        choix('Attaque', t.style, nomStyle, (v) => t.style = v),
+        choix('Rythme', t.rythme, nomRythme, (v) => t.rythme = v),
+      ]),
+      carte([
+        titre(context, 'Le sept de départ'),
+        const Text('Laisse « Automatique » pour que le staff aligne les joueurs les plus en forme.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+        for (final p in ordrePostes)
+          Row(children: [
+            SizedBox(width: 120, child: Text(nomPoste[p]!)),
+            Expanded(
+              child: DropdownButton<int?>(
+                isExpanded: true,
+                value: c.titulaires.where((id) => eff.any((j) => j.id == id && j.poste == p)).firstOrNull,
+                items: [
+                  DropdownMenuItem(value: null, child: Text('Automatique (${camp.terrain[p]?.complet ?? '—'})')),
+                  for (final j in eff.where((j) => j.poste == p && j.disponible))
+                    DropdownMenuItem(value: j.id, child: Text('${j.complet} (${j.note.toStringAsFixed(0)}, forme ${j.forme} %)')),
+                ],
+                onChanged: (id) => setState(() {
+                  c.titulaires.removeWhere((x) => eff.any((j) => j.id == x && j.poste == p));
+                  if (id != null) c.titulaires.add(id);
+                  sauver();
+                }),
+              ),
+            ),
+          ]),
+      ]),
+      carte([
+        titre(context, 'Rôles'),
+        Row(children: [
+          const SizedBox(width: 120, child: Text('Capitaine')),
+          Expanded(
+            child: DropdownButton<int?>(
+              isExpanded: true,
+              value: eff.any((j) => j.id == c.capitaine) ? c.capitaine : null,
+              items: [
+                const DropdownMenuItem(value: null, child: Text('—')),
+                for (final j in eff) DropdownMenuItem(value: j.id, child: Text('${j.complet} (leadership ${j.v(Attr.leadership)})')),
+              ],
+              onChanged: (v) => setState(() {
+                c.capitaine = v;
+                sauver();
+              }),
+            ),
+          ),
+        ]),
+        Row(children: [
+          const SizedBox(width: 120, child: Text('Tireur de 7 m')),
+          Expanded(
+            child: DropdownButton<int?>(
+              isExpanded: true,
+              value: eff.any((j) => j.id == c.tireur7m) ? c.tireur7m : null,
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Automatique (le meilleur)')),
+                for (final j in eff.where((j) => j.poste != Poste.gb))
+                  DropdownMenuItem(value: j.id, child: Text('${j.complet} (7 m ${j.v(Attr.septMetres)}, sang-froid ${j.v(Attr.sangFroid)})')),
+              ],
+              onChanged: (v) => setState(() {
+                c.tireur7m = v;
+                sauver();
+              }),
+            ),
+          ),
+        ]),
+      ]),
+    ]);
+  }
+
+  // ================================================================ entraînement
+
+  Widget _entrainement() {
+    final eff = m.effectifDe(m.moi);
+    return ListView(children: [
+      carte([
+        titre(context, 'Programme de la semaine'),
+        const Text('Thème', style: TextStyle(fontWeight: FontWeight.bold)),
+        DropdownButton<Seance>(
+          value: c.theme,
+          isExpanded: true,
+          items: [for (final t in Seance.values) DropdownMenuItem(value: t, child: Text(nomTheme[t]!))],
+          onChanged: (v) => setState(() {
+            c.theme = v!;
+            sauver();
+          }),
+        ),
+        Text(
+            c.theme == Seance.equilibre
+                ? 'Tout progresse un peu.'
+                : c.theme == Seance.recuperation
+                    ? 'Peu de progrès, mais les joueurs récupèrent beaucoup mieux.'
+                    : 'Travaillé en priorité : ${attrsTheme[c.theme]!.map((a) => nomAttr[a]!.toLowerCase()).join(', ')}.',
+            style: const TextStyle(fontSize: 12, color: Colors.white60)),
+        const SizedBox(height: 10),
+        const Text('Intensité', style: TextStyle(fontWeight: FontWeight.bold)),
+        SegmentedButton<Intensite>(
+          segments: [for (final i in Intensite.values) ButtonSegment(value: i, label: Text(nomIntensite[i]!))],
+          selected: {c.intensite},
+          onSelectionChanged: (s) => setState(() {
+            c.intensite = s.first;
+            sauver();
+          }),
+        ),
+        const SizedBox(height: 4),
+        const Text('Plus c\'est intense, plus on progresse… mais plus on se fatigue et on se blesse.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+        const SizedBox(height: 10),
+        Text('Ton staff : ${c.staff.isEmpty ? 'personne, tu fais tout toi-même' : c.staff.map((s) => '${nomRole[s.role]} (${s.competence}/20)').join(', ')}.',
+            style: const TextStyle(fontSize: 12)),
+      ]),
+      carte([
+        titre(context, 'Travail individuel'),
+        const Text('Chaque joueur peut travailler une qualité en plus. Les jeunes et les bosseurs progressent '
+            'le plus vite ; après 30 ans, on entretient surtout.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+        for (final j in eff)
+          Row(children: [
+            SizedBox(width: 44, child: Text(abrPoste[j.poste]!)),
+            Expanded(child: Text('${j.complet} (${j.age} ans)', overflow: TextOverflow.ellipsis)),
+            SizedBox(
+              width: 220,
+              child: DropdownButton<Attr?>(
+                isExpanded: true,
+                value: c.travailIndiv[j.id],
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('—')),
+                  for (final a in Attr.values)
+                    if (attrsGardien.contains(a) == (j.poste == Poste.gb) || !attrsGardien.contains(a) && j.poste == Poste.gb && groupeDe(a) == Groupe.mental)
+                      DropdownMenuItem(value: a, child: Text('${nomAttr[a]} (${j.v(a)})')),
+                ],
+                onChanged: (v) => setState(() {
+                  if (v == null) {
+                    c.travailIndiv.remove(j.id);
+                  } else {
+                    c.travailIndiv[j.id] = v;
+                  }
+                  sauver();
+                }),
+              ),
+            ),
+          ]),
+      ]),
+    ]);
+  }
+
+  // ================================================================ staff
+
+  Widget _staff() {
+    final niv = m.niveauClub(m.moi);
+    final roles = rolesPossibles(niv);
+    final candidats = m.staffLibre.where((s) => roles.contains(s.role)).toList()
+      ..sort((a, b) => b.competence.compareTo(a.competence));
+    return ListView(children: [
+      carte([
+        titre(context, 'Ton staff'),
+        if (roles.isEmpty)
+          const Text('À ce niveau, le club n\'a pas les moyens d\'avoir un staff : tu es seul aux commandes. '
+              'Monte de division pour attirer sponsors et subventions !'),
+        if (roles.isNotEmpty)
+          Text('Postes possibles à ce niveau : ${roles.map((r) => nomRole[r]).join(', ')}.',
+              style: const TextStyle(fontSize: 12, color: Colors.white60)),
+        for (final s in c.staff)
+          ListTile(
+            dense: true,
+            title: Text('${s.complet} — ${nomRole[s.role]}${s.ancienJoueur ? ' (ancien joueur)' : ''}'),
+            subtitle: Text('Compétence ${s.competence}/20 · ${s.age} ans · '
+                '${s.salaire == 0 ? 'bénévole' : '${euros(s.salaire)} par mois'} · ${aideRole[s.role]}'),
+            trailing: TextButton(
+              onPressed: () async {
+                if (await confirmer(context, 'Se séparer de ${s.complet} ?', 'Il quittera le club.', 'Oui')) {
+                  setState(() {
+                    c.staff.remove(s);
+                    m.staffLibre.add(s);
+                  });
+                  sauver();
+                }
+              },
+              child: const Text('Se séparer'),
+            ),
+          ),
+      ]),
+      if (roles.isNotEmpty)
+        carte([
+          titre(context, 'Candidats disponibles'),
+          for (final s in candidats.take(30))
+            ListTile(
+              dense: true,
+              title: Text('${s.complet} — ${nomRole[s.role]}${s.ancienJoueur ? ' (ancien joueur)' : ''}'),
+              subtitle: Text('Compétence ${s.competence}/20 · ${s.age} ans · '
+                  'demande ${salaireStaff(s.competence, niv) == 0 ? 'rien (bénévole)' : '${euros(salaireStaff(s.competence, niv))} par mois'}'),
+              trailing: FilledButton(
+                onPressed: () => _embaucher(s, niv),
+                child: const Text('Embaucher'),
+              ),
+            ),
+        ]),
+    ]);
+  }
+
+  void _embaucher(Membre s, int niv) async {
+    final deja = c.staff.where((x) => x.role == s.role).toList();
+    final maxParRole = s.role == Role.recruteur ? 1 + c.palier(Inst.recrutement) ~/ 2 : 1;
+    if (deja.length >= maxParRole) {
+      await information(context, 'Poste déjà pourvu',
+          'Tu as déjà ${pluriel(deja.length, nomRole[s.role]!.toLowerCase())}. Sépare-toi d\'abord de l\'actuel.');
+      return;
+    }
+    s.salaire = salaireStaff(s.competence, niv);
+    s.finContrat = m.saison + 2;
+    setState(() {
+      m.staffLibre.remove(s);
+      c.staff.add(s);
+    });
+    m.message('Nouveau membre du staff', '${s.complet} devient ${nomRole[s.role]!.toLowerCase()}.');
+    sauver();
+  }
+
+  // ================================================================ club
+
+  Widget _club() {
+    final niv = m.niveauClub(m.moi);
+    final recettesSponsors = c.sponsors.fold(0, (s, x) => s + x.montant);
+    return ListView(children: [
+      carte([
+        titre(context, 'Finances'),
+        Text('Trésorerie : ${euros(c.solde)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text('Salaires (joueurs et staff) : ${euros(masseSalariale(c))} par mois'),
+        Text('Frais de fonctionnement (déplacements, arbitrage, licences) : ${euros(fraisFonctionnement(niv))} par semaine'),
+        Text('Partenaires : ${euros(recettesSponsors)} par saison (versés en deux fois)'),
+        Text('Subventions attendues : environ ${euros(budgetTypique(niv) * 0.3)} en début de saison'),
+        Text('Spectateurs à domicile : environ ${spectateurs(m)} (salle de ${capaciteSalle[c.palier(Inst.salle)]} places), '
+            'à ${prixPlace(niv)} € la place'),
+        Text('Réputation du club : ${c.reputation}/100'),
+      ]),
+      carte([
+        titre(context, 'Partenaires'),
+        Text('Emplois proposés par les partenaires : ${c.emploisDisponibles} (${emploisLibres(m)} encore libres). '
+            'Indispensable pour faire venir un joueur amateur qui habite loin.',
+            style: const TextStyle(fontSize: 12, color: Colors.white60)),
+        for (final s in c.sponsors)
+          ListTile(
+            dense: true,
+            title: Text(s.nom),
+            subtitle: Text('${euros(s.montant)} par saison · jusqu\'en ${s.finSaison + 1}'
+                '${s.emplois > 0 ? ' · ${pluriel(s.emplois, 'emploi')} à proposer' : ''}'),
+          ),
+      ]),
+      carte([
+        titre(context, 'Installations'),
+        if (c.chantier != null)
+          Text('Travaux en cours : ${nomInst[Inst.values[c.chantier!.$1]]} (palier ${c.chantier!.$2}), '
+              'encore ${pluriel(c.chantier!.$3, 'semaine')}.',
+              style: const TextStyle(color: Colors.amber)),
+        for (final i in Inst.values) _installation(i, niv),
+      ]),
+      if (c.palmares.isNotEmpty)
+        carte([titre(context, 'Palmarès'), for (final p in c.palmares) Text(p)]),
+    ]);
+  }
+
+  Widget _installation(Inst i, int niv) {
+    final p = c.palier(i);
+    final suivant = p + 1;
+    final possible = suivant <= 5 && niv <= niveauRequis(i, suivant);
+    final cout = coutInst(i, suivant);
+    return ListTile(
+      dense: true,
+      title: Text('${nomInst[i]} — palier $p/5'),
+      subtitle: Text('${aideInst[i]}'
+          '${suivant > 5 ? '' : possible ? ' Palier suivant : ${euros(cout)}, ${pluriel(4 + suivant * 2, 'semaine')} de travaux.' : ' Palier suivant possible à partir d\'un niveau plus élevé.'}'),
+      trailing: suivant <= 5
+          ? FilledButton(
+              onPressed: possible && c.chantier == null && c.solde >= cout
+                  ? () async {
+                      if (await confirmer(context, 'Lancer les travaux ?',
+                          '${nomInst[i]} au palier $suivant pour ${euros(cout)}.', 'Construire')) {
+                        setState(() {
+                          c.solde -= cout;
+                          c.chantier = (i.index, suivant, 4 + suivant * 2);
+                        });
+                        sauver();
+                      }
+                    }
+                  : null,
+              child: const Text('Construire'),
+            )
+          : null,
+    );
+  }
+
+  // ================================================================ compétitions
+
+  int? _divVue, _pouleVue;
+
+  Widget _competitions() {
+    final (dMoi, pMoi) = m.place[m.monEquipe]!;
+    final d = _divVue ?? dMoi;
+    final pIdx = (_pouleVue ?? (d == dMoi ? pMoi : 0)).clamp(0, m.divisions[d].poules.length - 1);
+    final div = m.divisions[d];
+    final p = div.poules[pIdx];
+    final cl = m.classement(p);
+    final ordre = List.generate(m.divisions.length, (i) => i)
+      ..sort((a, b) {
+        final x = m.divisions[a], y = m.divisions[b];
+        return x.niveau != y.niveau ? x.niveau.compareTo(y.niveau) : m.nomZone(x).compareTo(m.nomZone(y));
+      });
+    // Meilleurs buteurs (des effectifs connus de la poule).
+    final buteurs = <(Joueur, Club)>[];
+    for (final e in p.equipes) {
+      final club = m.clubs[m.equipes[e].club];
+      if (m.equipes[e].numero != 1) continue;
+      for (final j in club.effectif ?? <Joueur>[]) {
+        if (j.buts > 0) buteurs.add((j, club));
+      }
+    }
+    buteurs.sort((a, b) => b.$1.buts.compareTo(a.$1.buts));
+    const gras = TextStyle(fontWeight: FontWeight.bold);
+    return ListView(children: [
+      Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        DropdownButton<int>(
+          value: d,
+          items: [
+            for (final i in ordre)
+              DropdownMenuItem(value: i, child: Text('${m.divisions[i].niveau}. ${m.divisions[i].nom} — ${m.nomZone(m.divisions[i])}')),
+          ],
+          onChanged: (v) => setState(() {
+            _divVue = v;
+            _pouleVue = 0;
+          }),
+        ),
+        if (div.poules.length > 1)
+          DropdownButton<int>(
+            value: pIdx,
+            items: [for (var i = 0; i < div.poules.length; i++) DropdownMenuItem(value: i, child: Text(div.poules[i].nom))],
+            onChanged: (v) => setState(() => _pouleVue = v),
+          ),
+        TextButton(
+          onPressed: () => setState(() {
+            _divVue = null;
+            _pouleVue = null;
+          }),
+          child: const Text('Ma poule'),
+        ),
+      ]),
+      carte([
+        Row(children: const [
+          SizedBox(width: 28),
+          Expanded(child: Text('Équipe', style: gras)),
+          SizedBox(width: 30, child: Text('J', style: gras, textAlign: TextAlign.right)),
+          SizedBox(width: 30, child: Text('G', style: gras, textAlign: TextAlign.right)),
+          SizedBox(width: 30, child: Text('N', style: gras, textAlign: TextAlign.right)),
+          SizedBox(width: 30, child: Text('P', style: gras, textAlign: TextAlign.right)),
+          SizedBox(width: 50, child: Text('Diff.', style: gras, textAlign: TextAlign.right)),
+          SizedBox(width: 40, child: Text('Pts', style: gras, textAlign: TextAlign.right)),
+        ]),
+        const Divider(),
+        for (var i = 0; i < cl.length; i++)
+          Container(
+            color: cl[i].equipe == m.monEquipe ? Colors.amber.withValues(alpha: 0.15) : null,
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              SizedBox(width: 28, child: Text('${i + 1}')),
+              Expanded(child: Text(m.nomEquipe(cl[i].equipe), overflow: TextOverflow.ellipsis)),
+              SizedBox(width: 30, child: Text('${cl[i].j}', textAlign: TextAlign.right)),
+              SizedBox(width: 30, child: Text('${cl[i].g}', textAlign: TextAlign.right)),
+              SizedBox(width: 30, child: Text('${cl[i].n}', textAlign: TextAlign.right)),
+              SizedBox(width: 30, child: Text('${cl[i].p}', textAlign: TextAlign.right)),
+              SizedBox(width: 50, child: Text('${cl[i].diff > 0 ? '+' : ''}${cl[i].diff}', textAlign: TextAlign.right)),
+              SizedBox(width: 40, child: Text('${cl[i].pts}', textAlign: TextAlign.right, style: gras)),
+            ]),
+          ),
+        const SizedBox(height: 6),
+        Text(estPro(div.niveau) ? 'Victoire 2 points, nul 1, défaite 0.' : 'Barème FFHB : victoire 3 points, nul 2, défaite 1.',
+            style: const TextStyle(fontSize: 12, color: Colors.white54)),
+      ]),
+      if (buteurs.isNotEmpty)
+        carte([
+          titre(context, 'Meilleurs buteurs'),
+          for (final (j, cl) in buteurs.take(10))
+            Text('${j.complet} (${cl.nom}) : ${j.buts} buts en ${j.matchs} matchs'),
+        ]),
+    ]);
+  }
+
+  // ================================================================ calendrier
+
+  Widget _calendrier() {
+    final p = m.pouleDe(m.monEquipe);
+    return ListView(children: [
+      for (var j = 0; j < p.journees.length; j++)
+        for (final r in p.journees[j].where((x) => x.concerne(m.monEquipe)))
+          ListTile(
+            dense: true,
+            leading: CircleAvatar(radius: 14, child: Text('${j + 1}', style: const TextStyle(fontSize: 11))),
+            title: Text('${m.nomEquipe(r.dom)}  ${r.jouee ? '${r.bd} - ${r.be}' : 'contre'}  ${m.nomEquipe(r.ext)}'),
+            subtitle: Text(r.dom == m.monEquipe ? 'À domicile' : 'À l\'extérieur'),
+            trailing: r.jouee ? _resultat(r) : null,
+          ),
+    ]);
+  }
+
+  Widget _resultat(Rencontre r) {
+    final pour = r.dom == m.monEquipe ? r.bd! : r.be!;
+    final contre = r.dom == m.monEquipe ? r.be! : r.bd!;
+    final (t, col) = pour > contre ? ('V', Colors.green) : pour == contre ? ('N', Colors.grey) : ('D', Colors.red);
+    return Container(
+      width: 26,
+      height: 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(4)),
+      child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold)),
+    );
+  }
+}
+
+// ================================================================== recrutement
+
+class Recrutement extends StatefulWidget {
+  final VoidCallback maj;
+  const Recrutement({super.key, required this.maj});
+  @override
+  State<Recrutement> createState() => _RecrutementState();
+}
+
+class _RecrutementState extends State<Recrutement> {
+  Poste? poste;
+  int zone = 0; // 0 libres, 1 ma ligue, 2 mon comité, 3 toute la France
+  int ageMax = 40;
+  List<(Joueur, Club?)>? resultats;
+  Monde get m => Jeu.monde!;
+
+  void _chercher() {
+    final c = m.monClub;
+    var res = rechercher(m,
+        poste: poste,
+        ligue: zone == 1 || zone == 2 ? c.ligue : null,
+        ageMax: ageMax,
+        libresSeulement: zone == 0,
+        niveauMax: zone == 3 ? max(1, m.niveauClub(m.moi) - 3) : null);
+    if (zone == 2) res = res.where((x) => x.$2 == null || x.$2!.comite == c.comite).toList();
+    res.sort((a, b) => b.$1.note.compareTo(a.$1.note));
+    setState(() => resultats = res.take(200).toList());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = m.monClub;
+    final niv = m.niveauClub(m.moi);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+          pleinTemps(niv)
+              ? 'Tes joueurs sont salariés : ils peuvent venir de toute la France.'
+              : 'Tes joueurs sont amateurs : au-delà de ${distanceSansEmploi.round()} km, il faudra leur trouver un emploi '
+                  '(${emploisLibres(m)} emploi(s) disponible(s) chez tes partenaires).',
+          style: const TextStyle(fontSize: 12, color: Colors.white70)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        DropdownButton<Poste?>(
+          value: poste,
+          hint: const Text('Tous les postes'),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Tous les postes')),
+            for (final p in ordrePostes) DropdownMenuItem(value: p, child: Text(nomPoste[p]!)),
+          ],
+          onChanged: (v) => setState(() => poste = v),
+        ),
+        DropdownButton<int>(
+          value: zone,
+          items: const [
+            DropdownMenuItem(value: 0, child: Text('Joueurs libres')),
+            DropdownMenuItem(value: 1, child: Text('Clubs de ma ligue')),
+            DropdownMenuItem(value: 2, child: Text('Clubs de mon comité')),
+            DropdownMenuItem(value: 3, child: Text('Toute la France (niveau proche)')),
+          ],
+          onChanged: (v) => setState(() => zone = v!),
+        ),
+        DropdownButton<int>(
+          value: ageMax,
+          items: [for (final a in [21, 25, 30, 40]) DropdownMenuItem(value: a, child: Text('$a ans max'))],
+          onChanged: (v) => setState(() => ageMax = v!),
+        ),
+        FilledButton.icon(onPressed: _chercher, icon: const Icon(Icons.search), label: const Text('Chercher')),
+        Text('Précision de tes observateurs : ${['parfaite', 'bonne', 'moyenne', 'faible'][niveauFlou(m)]}',
+            style: const TextStyle(fontSize: 12, color: Colors.white54)),
+      ]),
+      const SizedBox(height: 6),
+      if (resultats != null) Text('${resultats!.length} joueurs (les 200 meilleurs affichés)'),
+      Expanded(
+        child: ListView(children: [
+          for (final (j, club) in resultats ?? <(Joueur, Club?)>[])
+            ListTile(
+              dense: true,
+              title: Text('${j.complet} — ${nomPoste[j.poste]}, ${j.age} ans'),
+              subtitle: Text('${club?.nom ?? 'Sans club'}${club != null ? ' (niveau ${m.niveauClub(club.idx)})' : ''} · '
+                  '${distanceKm(domicile(m, j).$1, domicile(m, j).$2, c.lat, c.lon).round()} km'),
+              trailing: Text(valeur(j.noteEntiere, flou(m, j)), style: const TextStyle(fontWeight: FontWeight.bold)),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => FicheJoueur(j)));
+                await Jeu.sauver();
+                widget.maj();
+                if (mounted) setState(() {});
+              },
+            ),
+        ]),
+      ),
+    ]);
+  }
+}

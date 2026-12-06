@@ -1,0 +1,116 @@
+// Sauvegarde compressée de la partie. Les données fixes (noms, positions des clubs) viennent
+// de assets/monde.json ; on ne sauvegarde que ce qui change.
+import 'dart:convert';
+import 'dart:io';
+import 'joueur.dart';
+import 'club.dart';
+import 'monde.dart';
+
+Map<String, dynamic> versJson(Monde m) => {
+      'v': 1,
+      'moi': m.moi,
+      'graine': m.graine,
+      'saison': m.saison,
+      'semaine': m.semaine,
+      'confiance': m.confiance,
+      'objectif': m.objectif,
+      'limoge': m.limoge,
+      'pid': prochainIdJoueur,
+      'clubs': [for (final c in m.clubs) c.versJson()],
+      'forces': [for (final e in m.equipes) double.parse(e.force.toStringAsFixed(2))],
+      'divisions': [
+        for (final d in m.divisions)
+          [
+            for (final p in d.poules)
+              {
+                'e': p.equipes,
+                'j': [for (final j in p.journees) [for (final r in j) r.versJson()]],
+              }
+          ]
+      ],
+      'libres': [for (final j in m.libres) j.versJson()],
+      'staff': [for (final s in m.staffLibre) s.versJson()],
+      'msg': [for (final x in m.messages) x.versJson()],
+    };
+
+Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
+  // Une sauvegarde faite avec une autre version de la pyramide ne peut pas être relue.
+  if ((s['clubs'] as List).length != (fixe['clubs'] as List).length ||
+      (s['forces'] as List).length != (fixe['equipes'] as List).length) {
+    throw const FormatException('pyramide différente');
+  }
+  final nomsLigues = [for (final l in fixe['ligues']) l[0] as String];
+  final nomsComites = [for (final c in fixe['comites']) c[0] as String];
+  final clubs = <Club>[];
+  for (var i = 0; i < (fixe['clubs'] as List).length; i++) {
+    final c = fixe['clubs'][i];
+    final club = Club(i, c[0], c[1], c[2], c[3], (c[4] as num).toDouble(),
+        (c[5] as num).toDouble(), 0, 0);
+    clubs.add(club);
+  }
+  // La graine de chaque club est retrouvée comme à la création.
+  final equipes = <EquipeJeu>[
+    for (var i = 0; i < (fixe['equipes'] as List).length; i++)
+      EquipeJeu(fixe['equipes'][i][0], fixe['equipes'][i][1], (s['forces'][i] as num).toDouble()),
+  ];
+  final divisions = <Division>[];
+  for (var d = 0; d < (fixe['divisions'] as List).length; d++) {
+    final x = fixe['divisions'][d];
+    final poules = <Poule>[];
+    final sp = s['divisions'][d] as List;
+    for (var p = 0; p < sp.length; p++) {
+      final nom = p < (x['poules'] as List).length ? x['poules'][p]['nom'] as String : 'Poule ${p + 1}';
+      final pl = Poule(nom, List<int>.from(sp[p]['e']));
+      pl.journees = [
+        for (final j in sp[p]['j']) [for (final r in j) Rencontre(r[0], r[1], r[2], r[3])]
+      ];
+      poules.add(pl);
+    }
+    divisions.add(Division(x['niveau'], x['nom'], x['ligue'], x['comite'], poules));
+  }
+  final m = Monde(nomsLigues, nomsComites, _avecGraines(clubs, s), equipes, divisions, s['moi'],
+      s['graine'], s['saison']);
+  m.semaine = s['semaine'];
+  m.confiance = s['confiance'];
+  m.objectif = s['objectif'] ?? '';
+  m.limoge = s['limoge'] ?? false;
+  prochainIdJoueur = s['pid'];
+  for (var i = 0; i < m.clubs.length; i++) {
+    m.clubs[i].chargerJson(s['clubs'][i]);
+  }
+  m.libres.addAll([for (final j in s['libres']) Joueur.depuisJson(j)]);
+  m.staffLibre.addAll([for (final x in s['staff']) Membre.depuisJson(x)]);
+  m.messages.addAll([for (final x in s['msg']) Message(x[0], x[1], x[2], x[3], x[4])]);
+  return m;
+}
+
+List<Club> _avecGraines(List<Club> clubs, Map<String, dynamic> s) {
+  final graines = s['graines'] as List?;
+  if (graines == null) return clubs;
+  return [
+    for (var i = 0; i < clubs.length; i++)
+      Club(i, clubs[i].nom, clubs[i].ville, clubs[i].ligue, clubs[i].comite, clubs[i].lat,
+          clubs[i].lon, graines[i], 0)
+  ];
+}
+
+Map<String, dynamic> versJsonComplet(Monde m) =>
+    versJson(m)..['graines'] = [for (final c in m.clubs) c.graine];
+
+Future<void> enregistrer(Monde m, File f) async {
+  await f.parent.create(recursive: true);
+  final tmp = File('${f.path}.tmp');
+  final octets = GZipCodec(level: 6).encode(utf8.encode(jsonEncode(versJsonComplet(m))));
+  await tmp.writeAsBytes(octets, flush: true);
+  await tmp.rename(f.path);
+}
+
+Future<Monde?> charger(Map<String, dynamic> fixe, File f) async {
+  try {
+    if (!await f.exists()) return null;
+    final s = jsonDecode(utf8.decode(GZipCodec().decode(await f.readAsBytes())));
+    return depuisJson(fixe, s);
+  } catch (e) {
+    return null;
+  }
+}

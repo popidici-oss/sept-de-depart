@@ -208,6 +208,7 @@ class Joueur {
   double sommeNotes = 0;
   int carriereMatchs = 0, carriereButs = 0;
   bool veutStaff = false; // retraité intéressé par un poste dans un staff
+  bool emploi = false; // le club lui a trouvé un emploi (via un partenaire)
 
   Joueur({
     required this.id,
@@ -290,7 +291,7 @@ class Joueur {
         'f': forme, 'm': moral, 'b': blessure?.versJson(), 'sal': salaire, 'fc': finContrat,
         'pf': [for (final x in progresFins) double.parse(x.toStringAsFixed(3))],
         'st': [matchs, buts, arrets, exclusions, sommeNotes, carriereMatchs, carriereButs],
-        'vs': veutStaff,
+        'vs': veutStaff, 'em': emploi,
       };
 
   static Joueur depuisJson(Map<String, dynamic> j) {
@@ -303,7 +304,8 @@ class Joueur {
     )
       ..forme = j['f']
       ..moral = j['m']
-      ..veutStaff = j['vs'] ?? false;
+      ..veutStaff = j['vs'] ?? false
+      ..emploi = j['em'] ?? false;
     if (j['b'] != null) x.blessure = Blessure(j['b'][0], j['b'][1]);
     final st = j['st'] as List;
     x.matchs = st[0];
@@ -366,7 +368,7 @@ const noms = [
 // Bonus de chaque poste sur les caractéristiques (le reste vaut 0).
 Map<Attr, int> bonusPoste(Poste p) => switch (p) {
       Poste.gb => {
-          Attr.reflexes: 3, Attr.placementGb: 3, Attr.unContreUnGb: 3, Attr.relance: 2,
+          Attr.reflexes: 2, Attr.placementGb: 2, Attr.unContreUnGb: 2, Attr.relance: 1,
           Attr.precision: -6, Attr.puissance: -6, Attr.feinte: -6, Attr.def1c1: -5,
           Attr.contre: -5, Attr.interception: -4, Attr.septMetres: -6, Attr.passe: -3,
         },

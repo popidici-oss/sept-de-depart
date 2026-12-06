@@ -1,0 +1,415 @@
+// L'écran du match : tableau d'affichage, terrain animé, déroulement, mi-temps et temps morts.
+import 'dart:io';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import '../moteur.dart';
+import '../animation.dart';
+import 'commun.dart';
+
+class EcranMatch extends StatefulWidget {
+  final Match m;
+  final int moi; // 0 si mon équipe reçoit, 1 sinon
+  final Tactique tactiqueClub;
+  const EcranMatch(this.m, this.moi, this.tactiqueClub, {super.key});
+  @override
+  State<EcranMatch> createState() => _EcranMatchState();
+}
+
+// Deux maillots trop proches : l'équipe qui se déplace joue en blanc (ou en sombre).
+(Color, Color) couleursMatch(int a, int b) {
+  int c(int x, int d) => (x >> d) & 0xFF;
+  final d = sqrt(pow(c(a, 16) - c(b, 16), 2) + pow(c(a, 8) - c(b, 8), 2) + pow(c(a, 0) - c(b, 0), 2));
+  if (d > 150) return (Color(a), Color(b));
+  final clair = c(a, 16) + c(a, 8) + c(a, 0) > 500;
+  return (Color(a), Color(clair ? 0xFF263238 : 0xFFF5F5F5));
+}
+
+Color lisible(Color c) => c.computeLuminance() < 0.06 ? Color.lerp(c, Colors.white, 0.55)! : c;
+
+class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateMixin {
+  late final Match m = widget.m;
+  late final Lecteur l = Lecteur(m);
+  late final Ticker _ticker;
+  late final (Color, Color) couleurs = couleursMatch(m.a.couleur, m.b.couleur);
+  Duration _avant = Duration.zero;
+  double vitesse = 2;
+  bool pause = false;
+  bool tempsMort = false;
+
+  Camp get moi => m.eq(widget.moi);
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tic)..start();
+    if (Platform.environment['SEPT_ESSAI'] == 'fin') l.toutJouer();
+  }
+
+  void _tic(Duration t) {
+    final dt = (t - _avant).inMicroseconds / 1e6;
+    _avant = t;
+    if (pause || tempsMort || l.fini || l.attente) return;
+    setState(() => l.avancer(min(dt, 0.1) * vitesse));
+    // L'adversaire prend parfois un temps mort quand il encaisse une série.
+    _tempsMortAdverse();
+  }
+
+  int _serie = 0;
+  int _dernierePoss = -1;
+  void _tempsMortAdverse() {
+    final p = l.possession;
+    if (p == null || m.possessions.length == _dernierePoss) return;
+    _dernierePoss = m.possessions.length;
+    final adv = 1 - widget.moi;
+    if (p.but) _serie = p.att == widget.moi ? _serie + 1 : 0;
+    if (_serie >= 4 && m.eq(adv).tempsMorts > 0) {
+      m.eq(adv).tempsMorts--;
+      _serie = 0;
+      l.journal.insert(0, Annonce('Temps mort pour ${m.eq(adv).nom}', -1, important: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  String get _horloge {
+    final s = l.horloge.floor();
+    return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (ca, cb) = couleurs;
+    final etroit = MediaQuery.of(context).size.width < 800;
+    final panneau = l.fini
+        ? _resume()
+        : (l.attente || tempsMort)
+            ? _consignes()
+            : _journal(ca, cb);
+    final terrain = Container(
+      color: const Color(0xFF1B3A1F),
+      padding: const EdgeInsets.all(6),
+      child: CustomPaint(painter: Terrain(l, ca, cb), size: Size.infinite),
+    );
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(children: [
+            _tableau(ca, cb),
+            Expanded(
+              child: etroit
+                  ? Column(children: [Expanded(flex: 3, child: terrain), Expanded(flex: 2, child: panneau)])
+                  : Row(children: [Expanded(child: terrain), SizedBox(width: 360, child: panneau)]),
+            ),
+            _commandes(),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _tableau(Color ca, Color cb) => Container(
+        color: Colors.black,
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+        child: Row(children: [
+          Expanded(
+              child: Text(m.a.nom,
+                  textAlign: TextAlign.right,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 18, color: lisible(ca), fontWeight: FontWeight.bold))),
+          const SizedBox(width: 14),
+          Text('${l.scoreA} - ${l.scoreB}',
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, fontFeatures: [FontFeature.tabularFigures()])),
+          const SizedBox(width: 14),
+          Expanded(
+              child: Text(m.b.nom,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 18, color: lisible(cb), fontWeight: FontWeight.bold))),
+          Column(children: [
+            Text(_horloge, style: const TextStyle(fontSize: 22, color: Colors.amber, fontFeatures: [FontFeature.tabularFigures()])),
+            Text(l.fini ? 'Terminé' : (l.miTemps == 1 ? '1re mi-temps' : '2e mi-temps'), style: const TextStyle(fontSize: 11)),
+          ]),
+        ]),
+      );
+
+  Widget _commandes() => Container(
+        color: Colors.black54,
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (l.fini)
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(context, m),
+              icon: const Icon(Icons.arrow_forward),
+              label: const Text('Continuer'),
+            )
+          else if (l.attente || tempsMort)
+            FilledButton.icon(
+              onPressed: () => setState(() {
+                if (l.attente) m.reprendre();
+                l.attente = false;
+                tempsMort = false;
+              }),
+              icon: const Icon(Icons.play_arrow),
+              label: Text(l.attente ? 'Reprendre le match' : 'Fin du temps mort'),
+            )
+          else ...[
+            IconButton.filled(
+              onPressed: () => setState(() => pause = !pause),
+              icon: Icon(pause ? Icons.play_arrow : Icons.pause),
+            ),
+            SegmentedButton<double>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 1, label: Text('×1')),
+                ButtonSegment(value: 2, label: Text('×2')),
+                ButtonSegment(value: 4, label: Text('×4')),
+                ButtonSegment(value: 10, label: Text('×10')),
+              ],
+              selected: {vitesse},
+              onSelectionChanged: (s) => setState(() => vitesse = s.first),
+            ),
+            OutlinedButton.icon(
+              onPressed: moi.tempsMorts > 0
+                  ? () => setState(() {
+                        moi.tempsMorts--;
+                        tempsMort = true;
+                        l.journal.insert(0, Annonce('Temps mort pour ${moi.nom}', -1, important: true));
+                      })
+                  : null,
+              icon: const Icon(Icons.timer),
+              label: Text('Temps mort (${moi.tempsMorts})'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => setState(l.toutJouer),
+              icon: const Icon(Icons.skip_next),
+              label: const Text('Résultat final'),
+            ),
+          ],
+        ]),
+      );
+
+  Widget _journal(Color ca, Color cb) => Container(
+        color: const Color(0xFF15181C),
+        child: ListView.builder(
+          padding: const EdgeInsets.all(8),
+          itemCount: l.journal.length,
+          itemBuilder: (_, i) {
+            final an = l.journal[i];
+            final c = an.equipe == 0 ? ca : an.equipe == 1 ? cb : Colors.amber;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 5), child: CircleAvatar(radius: 4, backgroundColor: c)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(an.texte,
+                      style: TextStyle(
+                          fontWeight: an.important ? FontWeight.bold : null,
+                          color: an.important ? null : Colors.white70,
+                          fontSize: 13)),
+                ),
+              ]),
+            );
+          },
+        ),
+      );
+
+  Widget _consignes() {
+    final t = moi.tactique;
+    final st = m.stats;
+    final joueurs = moi.feuille.where((j) => st[j]!.minutes > 0).toList()
+      ..sort((a, b) => st[b]!.buts.compareTo(st[a]!.buts));
+    Widget choix<T>(String label, T v, Map<T, String> noms, ValueChanged<T> f) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+            DropdownButton<T>(
+              value: v,
+              isExpanded: true,
+              items: [for (final e in noms.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              onChanged: (x) => setState(() => f(x as T)),
+            ),
+          ],
+        );
+    return Container(
+      color: const Color(0xFF15181C),
+      padding: const EdgeInsets.all(12),
+      child: ListView(children: [
+        Text(l.attente ? 'Mi-temps' : 'Temps mort', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        Text('${m.a.nom} ${l.scoreA} - ${l.scoreB} ${m.b.nom}'),
+        const SizedBox(height: 10),
+        choix('Défense', t.defense, nomSysteme, (x) => t.defense = x),
+        choix('Attaque', t.style, nomStyle, (x) => t.style = x),
+        choix('Rythme', t.rythme, nomRythme, (x) => t.rythme = x),
+        const SizedBox(height: 8),
+        Text('Défense adverse : ${nomSysteme[m.eq(1 - widget.moi).tactique.defense]}',
+            style: const TextStyle(fontSize: 12, color: Colors.white60)),
+        const SizedBox(height: 10),
+        const Text('Tes joueurs :', style: TextStyle(fontWeight: FontWeight.bold)),
+        for (final j in joueurs)
+          Text('  ${j.court} (${abrPoste[j.poste]}) : ${pluriel(st[j]!.buts, 'but')} / ${pluriel(st[j]!.tirs, 'tir')}'
+              '${j.poste == Poste.gb ? ', ${pluriel(st[j]!.arrets, 'arrêt')}' : ''}'
+              ' · fatigue ${(moi.fatigue[j] ?? 0).round()} %',
+              style: const TextStyle(fontSize: 12)),
+      ]),
+    );
+  }
+
+  Widget _resume() {
+    final homme = m.hommeDuMatch();
+    Widget equipe(Camp e, int score) {
+      final s = m.stats;
+      final l = e.feuille.where((j) => s[j]!.minutes > 0).toList()
+        ..sort((x, y) => s[y]!.note(y).compareTo(s[x]!.note(x)));
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(e.nom, style: const TextStyle(fontWeight: FontWeight.bold))),
+          Text('$score', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        ]),
+        for (final j in l)
+          Text('  ${j.court} (${abrPoste[j.poste]}) : '
+              '${j.poste == Poste.gb ? '${pluriel(s[j]!.arrets, 'arrêt')} sur ${s[j]!.tirsCadresSubis} tirs cadrés' : '${s[j]!.buts}/${s[j]!.tirs}'}'
+              ' · note ${s[j]!.note(j).toStringAsFixed(1)}',
+              style: const TextStyle(fontSize: 12)),
+        const SizedBox(height: 10),
+      ]);
+    }
+
+    return Container(
+      color: const Color(0xFF15181C),
+      padding: const EdgeInsets.all(12),
+      child: ListView(children: [
+        const Text('Résumé du match', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        Text('Mi-temps : ${m.miA} - ${m.miB}'),
+        if (m.blesses.isNotEmpty) Text('Blessés : ${m.blesses.map((j) => j.court).join(', ')}', style: const TextStyle(color: Colors.redAccent)),
+        const SizedBox(height: 10),
+        equipe(m.a, m.scoreA),
+        equipe(m.b, m.scoreB),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.star, color: Colors.amber),
+            title: Text('Homme du match : ${homme.complet}'),
+            subtitle: Text('Note ${m.stats[homme]!.note(homme).toStringAsFixed(1)}'),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class Terrain extends CustomPainter {
+  final Lecteur l;
+  final Color ca, cb;
+  Terrain(this.l, this.ca, this.cb);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Zone dessinée : le terrain (40 × 20 m) plus une marge pour le banc.
+    const xMin = -2.0, xMax = 42.0, yMin = -3.0, yMax = 21.5;
+    final k = min(size.width / (xMax - xMin), size.height / (yMax - yMin));
+    final ox = (size.width - (xMax - xMin) * k) / 2 - xMin * k;
+    final oy = (size.height - (yMax - yMin) * k) / 2 - yMin * k;
+    Offset o(P p) => Offset(ox + p.x * k, oy + p.y * k);
+    Offset oo(double x, double y) => o(P(x, y));
+
+    final sol = Paint()..color = const Color(0xFF3B7A57);
+    final zone = Paint()..color = const Color(0xFF2F6B8F);
+    final trait = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = max(1.5, k * 0.08);
+    final traitFin = Paint()
+      ..color = Colors.white54
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = max(1, k * 0.05);
+
+    canvas.drawRect(Rect.fromPoints(oo(0, 0), oo(40, 20)), sol);
+
+    Path zoneBut(double gx, double r) {
+      final s = gx == 0 ? 1.0 : -1.0;
+      final path = Path()..moveTo(o(P(gx, 8.5 - r)).dx, o(P(gx, 8.5 - r)).dy);
+      path.arcTo(Rect.fromCircle(center: oo(gx, 8.5), radius: r * k), -pi / 2, s * pi / 2, false);
+      path.lineTo(oo(gx + s * r, 11.5).dx, oo(gx + s * r, 11.5).dy);
+      path.arcTo(Rect.fromCircle(center: oo(gx, 11.5), radius: r * k),
+          s == 1 ? 0 : pi, s * pi / 2, false);
+      return path;
+    }
+
+    for (final gx in [0.0, 40.0]) {
+      final p6 = zoneBut(gx, 6);
+      canvas.drawPath(Path.from(p6)..close(), zone);
+      canvas.drawPath(p6, trait);
+      canvas.save();
+      canvas.clipRect(Rect.fromPoints(oo(0, 0), oo(40, 20)));
+      canvas.drawPath(zoneBut(gx, 9), traitFin);
+      canvas.restore();
+      final s = gx == 0 ? 1.0 : -1.0;
+      canvas.drawLine(oo(gx + s * 7, 9.5), oo(gx + s * 7, 10.5), trait);
+      // Le but (3 m de large).
+      final but = Paint()..color = Colors.white24;
+      canvas.drawRect(Rect.fromPoints(oo(gx, 8.5), oo(gx - s * 1, 11.5)), but);
+      canvas.drawRect(Rect.fromPoints(oo(gx, 8.5), oo(gx - s * 1, 11.5)), trait);
+    }
+    canvas.drawRect(Rect.fromPoints(oo(0, 0), oo(40, 20)), trait);
+    canvas.drawLine(oo(20, 0), oo(20, 20), trait);
+    canvas.drawCircle(oo(20, 10), k * 0.25, Paint()..color = Colors.white);
+
+    // Banc et zone d'exclusion.
+    final banc = Paint()..color = Colors.black26;
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromPoints(oo(13.5, -2.5), oo(26.5, -0.9)), Radius.circular(k * 0.3)),
+        banc);
+
+    // Joueurs.
+    final rayon = k * 0.8;
+    for (final (e, couleur) in [(l.m.a, ca), (l.m.b, cb)]) {
+      final texte = couleur.computeLuminance() > 0.45 ? Colors.black : Colors.white;
+      for (final j in e.feuille) {
+        final c = o(l.pos[j]!);
+        final gb = j.poste == Poste.gb;
+        if (!l.surTerrain.contains(j)) {
+          // Sur le banc : petit rond pâle.
+          canvas.drawCircle(c, rayon * 0.55, Paint()..color = couleur.withValues(alpha: 0.45));
+          continue;
+        }
+        canvas.drawCircle(c + Offset(k * 0.08, k * 0.12), rayon, Paint()..color = Colors.black38);
+        canvas.drawCircle(c, rayon, Paint()..color = gb ? Color.lerp(couleur, Colors.black, 0.45)! : couleur);
+        canvas.drawCircle(
+            c,
+            rayon,
+            Paint()
+              ..color = l.porteur == j
+                  ? Colors.yellowAccent
+                  : (texte == Colors.black ? Colors.black54 : Colors.white)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = l.porteur == j ? k * 0.18 : k * 0.07);
+        final tp = TextPainter(
+          text: TextSpan(
+              text: '${j.numero}',
+              style: TextStyle(color: gb ? Colors.white : texte, fontSize: rayon * 0.95, fontWeight: FontWeight.bold)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+      }
+    }
+
+    // Ballon.
+    final b = o(l.balle);
+    canvas.drawCircle(b, k * 0.36, Paint()..color = const Color(0xFFFFEB3B));
+    canvas.drawCircle(
+        b,
+        k * 0.36,
+        Paint()
+          ..color = Colors.black
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(1, k * 0.06));
+  }
+
+  @override
+  bool shouldRepaint(covariant Terrain old) => true;
+}

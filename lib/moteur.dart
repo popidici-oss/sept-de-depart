@@ -1,263 +1,111 @@
-// Moteur du match : les joueurs, les équipes et la simulation d'un match de handball.
-// Tout le match est calculé d'avance, action par action ; l'animation le rejoue ensuite.
+// Moteur du match. Les actions sont calculées une par une, au fur et à mesure :
+// on peut donc changer de tactique à la mi-temps ou pendant un temps mort.
 import 'dart:math';
+import 'modele/joueur.dart';
+import 'modele/club.dart';
 
-enum Poste { gb, aig, arg, dc, ard, aid, piv }
+export 'modele/joueur.dart';
+export 'modele/club.dart'
+    show Systeme, nomSysteme, aideSysteme, Style, nomStyle, Rythme, nomRythme, Tactique;
 
-const abrPoste = {
-  Poste.gb: 'GB',
-  Poste.aig: 'AiG',
-  Poste.arg: 'ArG',
-  Poste.dc: 'DC',
-  Poste.ard: 'ArD',
-  Poste.aid: 'AiD',
-  Poste.piv: 'Piv',
-};
-
-const nomPoste = {
-  Poste.gb: 'Gardien',
-  Poste.aig: 'Ailier gauche',
-  Poste.arg: 'Arrière gauche',
-  Poste.dc: 'Demi-centre',
-  Poste.ard: 'Arrière droit',
-  Poste.aid: 'Ailier droit',
-  Poste.piv: 'Pivot',
-};
-
-enum Systeme { d60, d51, d321 }
-
-const nomSysteme = {
-  Systeme.d60: '6-0 (tous sur la ligne)',
-  Systeme.d51: '5-1 (un défenseur avancé)',
-  Systeme.d321: '3-2-1 (défense étagée)',
-};
-
-const aideSysteme = {
-  Systeme.d60: 'Solide contre le pivot, mais laisse tirer de loin.',
-  Systeme.d51: 'Équilibrée ; gêne un peu la circulation du ballon.',
-  Systeme.d321: 'Agressive : vole des ballons et empêche les tirs de loin, '
-      'mais ouvre des espaces au pivot et aux ailiers.',
-};
-
-class Joueur {
-  final String prenom, nom;
-  final Poste poste;
-  final int numero, tir, passe, vitesse, defense, gardien, age;
-  int forme; // 0 à 100 : baisse quand le joueur enchaîne les matchs
-  int matchsSaison = 0, butsSaison = 0, arretsSaison = 0;
-  Joueur(this.prenom, this.nom, this.poste, this.numero, this.tir, this.passe,
-      this.vitesse, this.defense, this.gardien, this.age, [this.forme = 100]);
-  String get court => '${prenom[0]}. $nom';
-  // Note générale, de 1 à 20.
-  int get note => poste == Poste.gb
-      ? gardien
-      : ((tir * 2 + passe + vitesse + defense) / 5).round();
-  // Effet de la forme : un joueur épuisé perd jusqu'à 30 % de ses moyens.
-  double get f => 0.7 + 0.3 * forme / 100;
-  double get tirE => tir * f;
-  double get passeE => passe * f;
-  double get vitE => vitesse * f;
-  double get defE => defense * f;
-  double get gardienE => gardien * f;
-
-  Map<String, dynamic> versJson() => {
-        'p': prenom, 'n': nom, 'poste': poste.index, 'num': numero, 'tir': tir,
-        'passe': passe, 'vit': vitesse, 'def': defense, 'gb': gardien, 'age': age,
-        'forme': forme, 'ms': matchsSaison, 'bs': butsSaison, 'as': arretsSaison,
-      };
-  static Joueur depuisJson(Map<String, dynamic> j) => Joueur(
-      j['p'], j['n'], Poste.values[j['poste']], j['num'], j['tir'], j['passe'],
-      j['vit'], j['def'], j['gb'], j['age'], j['forme'])
-    ..matchsSaison = j['ms']
-    ..butsSaison = j['bs']
-    ..arretsSaison = j['as'];
-}
-
-class Equipe {
+// Une équipe le jour du match.
+class Camp {
   final String nom;
-  final int couleur, niveau;
-  final List<Joueur> effectif; // 14 joueurs : deux par poste
-  List<Joueur> titulaires; // 7 joueurs, dans l'ordre des postes
-  Systeme systeme;
-  Equipe(this.nom, this.couleur, this.niveau, this.effectif, this.systeme)
-      : titulaires = [] {
-    compositionAuto();
-  }
-  // Pendant un match, seuls les titulaires jouent.
-  List<Joueur> get joueurs => titulaires;
-  Joueur get gardien => titulaires.firstWhere((j) => j.poste == Poste.gb);
-  List<Joueur> get champ => titulaires.where((j) => j.poste != Poste.gb).toList();
-  Joueur auPoste(Poste p) => titulaires.firstWhere((j) => j.poste == p);
-  double moy(double Function(Joueur) f) =>
-      champ.map(f).reduce((a, b) => a + b) / champ.length;
-  List<Joueur> duPoste(Poste p) => effectif.where((j) => j.poste == p).toList();
-
-  // Le meilleur joueur de chaque poste, en tenant compte de sa forme.
-  void compositionAuto() {
-    titulaires = [
-      for (final p in ordrePostes)
-        duPoste(p).reduce((u, v) => u.note * u.f >= v.note * v.f ? u : v)
-    ];
-  }
-
-  void choisirTitulaire(Joueur j) {
-    titulaires = [for (final t in titulaires) t.poste == j.poste ? j : t];
-  }
-
-  Map<String, dynamic> versJson() => {
-        'nom': nom, 'couleur': couleur, 'niveau': niveau, 'systeme': systeme.index,
-        'effectif': [for (final j in effectif) j.versJson()],
-        'tit': [for (final t in titulaires) effectif.indexOf(t)],
-      };
-  static Equipe depuisJson(Map<String, dynamic> j) {
-    final e = Equipe(j['nom'], j['couleur'], j['niveau'],
-        [for (final x in j['effectif']) Joueur.depuisJson(x)], Systeme.values[j['systeme']]);
-    e.titulaires = [for (final i in j['tit']) e.effectif[i]];
-    return e;
-  }
-}
-
-// ---------------------------------------------------------------- création des équipes
-
-const _prenoms = [
-  'Lucas', 'Hugo', 'Théo', 'Nathan', 'Louis', 'Enzo', 'Maxime', 'Thomas',
-  'Antoine', 'Julien', 'Romain', 'Kévin', 'Yanis', 'Mathis', 'Samuel', 'Bastien',
-  'Adrien', 'Quentin', 'Florian', 'Dylan', 'Rayan', 'Malik', 'Jules', 'Victor',
-  'Arthur', 'Baptiste', 'Clément', 'Valentin', 'Noah', 'Gabriel', 'Mehdi', 'Simon',
-  'Axel', 'Léo', 'Tom', 'Sacha', 'Nolan', 'Ethan', 'Erwan', 'Loïc', 'Damien', 'Cyril',
-  'Karim', 'Ibrahim', 'Oscar', 'Paul', 'Marius', 'Timothée',
-];
-
-const _noms = [
-  'Martin', 'Bernard', 'Durand', 'Petit', 'Moreau', 'Laurent', 'Garnier', 'Faure',
-  'Rousseau', 'Blanc', 'Guérin', 'Muller', 'Henry', 'Roussel', 'Nicolas', 'Perrin',
-  'Morin', 'Mathieu', 'Clément', 'Gauthier', 'Dumont', 'Lopez', 'Fontaine', 'Chevalier',
-  'Robin', 'Masson', 'Sanchez', 'Gérard', 'Nguyen', 'Boyer', 'Denis', 'Lemaire',
-  'Duval', 'Joly', 'Gautier', 'Roger', 'Roche', 'Roy', 'Noël', 'Meyer', 'Lucas',
-  'Meunier', 'Jean', 'Perez', 'Marchand', 'Dufour', 'Blanchard', 'Barbier', 'Brun',
-  'Dumas', 'Brunet', 'Schmitt', 'Leroux', 'Colin', 'Fernandez', 'Pierre', 'Renard',
-  'Arnaud', 'Rolland', 'Caron', 'Aubert', 'Giraud', 'Leclerc', 'Vidal', 'Bourgeois',
-  'Renaud', 'Lemoine', 'Picard', 'Gaillard', 'Philippe', 'Leclercq', 'Lacroix', 'Fabre',
-  'Dupuis', 'Olivier', 'Rodriguez', 'Da Silva', 'Hubert', 'Louis', 'Charles', 'Guillot',
-  'Rivière', 'Le Gall', 'Guillaume', 'Adam', 'Rey', 'Moulin', 'Gonzalez', 'Berger',
-  'Lecomte', 'Ménard', 'Fleury', 'Deschamps', 'Carpentier', 'Julien', 'Benoît', 'Paris',
-  'Maillard', 'Marchal', 'Aubry', 'Vasseur', 'Le Roux', 'Renault', 'Jacquet', 'Collet',
-  'Prévost', 'Poirier', 'Charpentier', 'Royer', 'Huet', 'Baron', 'Dupont', 'Pons',
-  'Paul', 'Laine', 'Carré', 'Breton', 'Rémy', 'Schneider', 'Perrot', 'Barré', 'Marty',
-  'Cousin', 'Tessier', 'Bailly', 'Hamel', 'Lebrun', 'Bouvier', 'Klein', 'Lefort',
-  'Marechal', 'Bertrand', 'Gilbert', 'Bonnet', 'Lambert', 'Leroy', 'Girard', 'André',
-  'Mercier', 'Dupuy', 'Chevallier', 'Bertin', 'Lejeune', 'Germain', 'Besson', 'Collin',
-  'Leblanc', 'Weber', 'Bailleul', 'Hoarau', 'Ferrand', 'Millet', 'Tanguy', 'Bouchet',
-  'Morel', 'Hervé', 'Pichon', 'Raynaud', 'Delmas', 'Cordier', 'Langlois',
-  'Texier', 'Vallet', 'Bousquet', 'Poulain', 'Guichard', 'Lefèvre', 'Masse', 'Chauvin',
-  'Bodin', 'Lebon', 'Pasquier', 'Gros', 'Grondin', 'Hoareau', 'Navarro', 'Ollivier',
-  'Rossi', 'Martinez', 'Barthélémy', 'Chartier', 'Léger', 'Thibault', 'Boucher', 'Didier',
-  'Laporte', 'Joubert', 'Sauvage', 'Bègue', 'Devaux', 'Maury', 'Évrard', 'Tissot',
-  'Camus', 'Bigot', 'Payet', 'Bouvet', 'Lacoste', 'Bourdon', 'Grenier', 'Hardy',
-  'Diallo', 'Traoré', 'Mendy', 'Kone', 'Benali', 'Haddad', 'Costa', 'Ferreira',
-];
-
-// Bonus par poste : tir, passe, vitesse, défense, gardien.
-const _bonus = {
-  Poste.gb: [-7, -4, -5, -6, 0],
-  Poste.aig: [1, -1, 4, -1, -12],
-  Poste.aid: [1, -1, 4, -1, -12],
-  Poste.arg: [3, 1, 0, 1, -12],
-  Poste.ard: [3, 1, 0, 1, -12],
-  Poste.dc: [1, 4, 1, 0, -12],
-  Poste.piv: [1, -1, -2, 3, -12],
-};
-
-const ordrePostes = [
-  Poste.gb, Poste.aig, Poste.arg, Poste.dc, Poste.ard, Poste.aid, Poste.piv
-];
-
-// Une équipe de 14 joueurs : pour chaque poste, un titulaire et un remplaçant un peu moins bon.
-Equipe genererEquipe(Random r, String nom, int couleur, Systeme systeme,
-    {int niveau = 12, Set<String>? nomsPris}) {
-  final pris = nomsPris ?? <String>{};
-  final numeros = <int>{};
-  int numero(bool gb) {
-    while (true) {
-      final n = gb ? const [1, 12, 16, 22, 30][r.nextInt(5)] : 2 + r.nextInt(33);
-      if (numeros.add(n)) return n;
+  final int couleur;
+  final List<Joueur> feuille; // joueurs inscrits sur la feuille de match
+  Tactique tactique;
+  Joueur? tireur7m;
+  final Map<Poste, Joueur> terrain = {}; // les 7 joueurs sur le terrain
+  final Map<Joueur, double> fatigue = {};
+  int tempsMorts = 3;
+  Camp(this.nom, this.couleur, this.feuille, this.tactique,
+      {List<Joueur>? titulaires, this.tireur7m}) {
+    for (final j in feuille) {
+      fatigue[j] = 0;
+    }
+    for (final p in ordrePostes) {
+      final choisi = titulaires?.where((j) => j.poste == p && feuille.contains(j)).firstOrNull;
+      final j = choisi ?? meilleur(p, const {});
+      if (j != null) terrain[p] = j;
     }
   }
 
-  final joueurs = <Joueur>[];
-  for (final p in ordrePostes) {
-    for (final remplacant in [false, true]) {
-      final niv = niveau - (remplacant ? 2 : 0);
-      int val(int bonus) => (niv + bonus + r.nextInt(7) - 3).clamp(1, 20);
-      String n;
-      do {
-        n = _noms[r.nextInt(_noms.length)];
-      } while (!pris.add(n));
-      final b = _bonus[p]!;
-      joueurs.add(Joueur(_prenoms[r.nextInt(_prenoms.length)], n, p, numero(p == Poste.gb),
-          val(b[0]), val(b[1]), val(b[2]), val(b[3]), val(b[4]), 18 + r.nextInt(17)));
+  // Le meilleur joueur disponible pour un poste (même hors poste s'il le faut).
+  Joueur? meilleur(Poste p, Set<Joueur> exclus) {
+    Joueur? m;
+    var best = -1.0;
+    for (final j in feuille) {
+      if (exclus.contains(j) || terrain.values.contains(j)) continue;
+      final v = j.noteA(p) * j.condition * (1 - (fatigue[j] ?? 0) / 160);
+      if (v > best) {
+        best = v;
+        m = j;
+      }
     }
+    return m;
   }
-  return Equipe(nom, couleur, niveau, joueurs, systeme);
-}
 
-// ---------------------------------------------------------------- le match
+  Joueur get gardien => terrain[Poste.gb] ?? feuille.first;
+  List<Joueur> get champ =>
+      [for (final p in ordrePostes.skip(1)) if (terrain[p] != null) terrain[p]!];
+}
 
 enum TypeAttaque { placee, contreAttaque, septMetres }
 
 enum Issue { but, arret, aCote, contree, perte }
 
 class Possession {
-  final int att; // 0 : équipe A attaque, 1 : équipe B
+  final int att; // 0 : équipe A attaque ; 1 : équipe B
   final TypeAttaque type;
   final Issue issue;
-  final List<Joueur> passes; // porteurs successifs du ballon
-  final Joueur? tireur; // tireur, ou joueur qui perd le ballon
-  final Joueur? defenseur; // intercepteur ou contreur
-  final Joueur? exclu; // défenseur exclu 2 minutes pendant l'action
-  final Set<Joueur> absents; // joueurs exclus au début de l'action
+  final List<Joueur> passes;
+  final Joueur? tireur, defenseur, exclu, blesse;
+  final Set<Joueur> absents;
+  final List<Joueur> terrainA, terrainB;
   final int miTemps;
-  final double debut, fin; // secondes de jeu
-  final int scoreA, scoreB; // score après l'action
+  final double debut, fin;
+  final int scoreA, scoreB;
   final String texte;
-  final String? texteExclusion;
+  final String? texteExclusion, texteBlessure, texteChangement;
   final bool finMiTemps, finMatch;
   Possession({
-    required this.att,
-    required this.type,
-    required this.issue,
-    required this.passes,
-    required this.tireur,
-    required this.defenseur,
-    required this.exclu,
-    required this.absents,
-    required this.miTemps,
-    required this.debut,
-    required this.fin,
-    required this.scoreA,
-    required this.scoreB,
-    required this.texte,
-    required this.texteExclusion,
-    required this.finMiTemps,
-    required this.finMatch,
+    required this.att, required this.type, required this.issue, required this.passes,
+    required this.tireur, required this.defenseur, required this.exclu, required this.blesse,
+    required this.absents, required this.terrainA, required this.terrainB, required this.miTemps,
+    required this.debut, required this.fin, required this.scoreA, required this.scoreB,
+    required this.texte, this.texteExclusion, this.texteBlessure, this.texteChangement,
+    required this.finMiTemps, required this.finMatch,
   });
   bool get but => issue == Issue.but;
 }
 
 class Stat {
-  int buts = 0, tirs = 0, arrets = 0, tirsCadresSubis = 0, exclusions = 0;
-  int septM = 0, septMBut = 0;
+  int buts = 0, tirs = 0, arrets = 0, tirsCadresSubis = 0, exclusions = 0, pertes = 0;
+  int septM = 0, septMBut = 0, interceptions = 0, contres = 0;
+  double minutes = 0;
+  double note(Joueur j) {
+    if (minutes < 3) return 0;
+    var n = 6.0;
+    if (j.poste == Poste.gb) {
+      final pc = tirsCadresSubis == 0 ? 0.33 : arrets / tirsCadresSubis;
+      n += (pc - 0.30) * 14 + arrets * 0.05;
+    } else {
+      n += buts * 0.35 - (tirs - buts) * 0.3 - pertes * 0.25 - exclusions * 0.3 +
+          interceptions * 0.3 + contres * 0.3;
+    }
+    return n.clamp(3.0, 10.0);
+  }
 }
 
 String minute(double t) => "${min(60, (t / 60).floor() + 1)}'";
 
-// Réglages de chaque défense : modification de la réussite selon la zone de tir.
 const _modTir = {
   Systeme.d60: {'loin': 0.05, 'pivot': -0.08, 'aile': 0.0},
   Systeme.d51: {'loin': 0.0, 'pivot': 0.0, 'aile': 0.02},
   Systeme.d321: {'loin': -0.07, 'pivot': 0.08, 'aile': 0.05},
+  Systeme.d42: {'loin': -0.09, 'pivot': 0.10, 'aile': 0.03},
 };
-const _modPerte = {Systeme.d60: -0.01, Systeme.d51: 0.02, Systeme.d321: 0.05};
+const _modPerte = {Systeme.d60: -0.01, Systeme.d51: 0.02, Systeme.d321: 0.05, Systeme.d42: 0.06};
 const _base = {'loin': 0.44, 'pivot': 0.63, 'aile': 0.53, 'ca': 0.76, 'sept': 0.72};
 
 String zoneDe(Poste p) => switch (p) {
@@ -267,90 +115,138 @@ String zoneDe(Poste p) => switch (p) {
     };
 
 class Match {
-  final Equipe a, b;
+  final Camp a, b;
   final Random r;
+  final bool domicileA;
   final possessions = <Possession>[];
   final stats = <Joueur, Stat>{};
+  final blesses = <Joueur>[];
   int scoreA = 0, scoreB = 0, miA = 0, miB = 0;
-  final _exclusions = <Joueur, double>{}; // joueur -> fin de l'exclusion
+  final _exclusions = <Joueur, double>{};
+  double _t = 0;
+  int _att = 0, _mt = 1;
+  bool _contre = false;
+  bool pauseMiTemps = false;
+  late final Map<Joueur, double> _humeur;
 
-  late final int couleurA = a.couleur, couleurB = _couleurExterieur();
-
-  int _couleurExterieur() {
-    int c(int x, int dec) => (x >> dec) & 0xFF;
-    final d = sqrt(pow(c(a.couleur, 16) - c(b.couleur, 16), 2) +
-        pow(c(a.couleur, 8) - c(b.couleur, 8), 2) +
-        pow(c(a.couleur, 0) - c(b.couleur, 0), 2));
-    if (d > 150) return b.couleur;
-    // Maillots trop proches : l'équipe qui se déplace joue en blanc (ou en noir).
-    final clair = c(a.couleur, 16) + c(a.couleur, 8) + c(a.couleur, 0) > 500;
-    return clair ? 0xFF263238 : 0xFFF5F5F5;
+  Match(this.a, this.b, this.r, {this.domicileA = true}) {
+    for (final j in [...a.feuille, ...b.feuille]) {
+      stats[j] = Stat();
+    }
+    _humeur = {
+      for (final j in [...a.feuille, ...b.feuille])
+        j: 1 + (r.nextDouble() - 0.5) * 0.08 * j.infoP.regularite
+    };
   }
 
-  Match(this.a, this.b, this.r) {
-    for (final j in [...a.joueurs, ...b.joueurs]) {
-      stats[j] = Stat();
+  Camp eq(int i) => i == 0 ? a : b;
+  bool get termine => possessions.isNotEmpty && possessions.last.finMatch;
+  bool get premiereJouee => _mt == 2 || termine;
+
+  void simuler() {
+    while (!termine) {
+      pauseMiTemps = false;
+      suivante();
     }
   }
 
-  Equipe eq(int i) => i == 0 ? a : b;
+  void reprendre() => pauseMiTemps = false;
 
-  double _t = 0;
-  int _att = 0;
-  bool _contre = false;
-
-  bool get termine => possessions.isNotEmpty && possessions.last.finMatch;
-  bool get premiereJouee => possessions.any((p) => p.finMiTemps);
-
-  void simuler() {
-    if (!premiereJouee) simulerMiTemps(1);
-    if (!termine) simulerMiTemps(2);
+  double _k(Joueur j, int camp) {
+    final fat = (eq(camp).fatigue[j] ?? 0) / 100;
+    var k = j.condition * (1 - fat * 0.25) * (_humeur[j] ?? 1);
+    if (_t > 2700 && (scoreA - scoreB).abs() <= 2) k *= 1 + j.infoP.pression;
+    return k;
   }
 
-  // Calcule une mi-temps entière (on peut changer de défense entre les deux).
-  void simulerMiTemps(int mt) {
-    if (mt == 2) {
+  // Calcule l'action suivante (null à la mi-temps ou à la fin).
+  Possession? suivante() {
+    if (termine || pauseMiTemps) return null;
+    final limite = _mt == 1 ? 1800.0 : 3600.0;
+    _exclusions.removeWhere((j, f) => f <= _t);
+    final p = _action(_att, _t, _mt, _contre, limite);
+    possessions.add(p.$1);
+    _contre = p.$2;
+    _t = p.$1.fin;
+    _att = 1 - _att;
+    if (p.$1.finMiTemps) {
+      miA = scoreA;
+      miB = scoreB;
+      _mt = 2;
       _t = 1800;
       _att = 1;
       _contre = false;
+      pauseMiTemps = true;
     }
-    final limite = mt == 1 ? 1800.0 : 3600.0;
-    while (true) {
-      _exclusions.removeWhere((j, f) => f <= _t);
-      final res = _action(_att, _t, mt, _contre, limite);
-      possessions.add(res.$1);
-      _contre = res.$2;
-      _t = res.$1.fin;
-      _att = 1 - _att;
-      if (res.$1.finMatch) break;
-      if (res.$1.finMiTemps) {
-        miA = scoreA;
-        miB = scoreB;
-        break;
+    return p.$1;
+  }
+
+  // Fatigue et remplacements automatiques.
+  String? _rotations(Camp c, double duree, Set<Joueur> absents) {
+    final changements = <String>[];
+    final rythme = c.tactique.rythme == Rythme.rapide
+        ? 1.25
+        : c.tactique.rythme == Rythme.lent
+            ? 0.85
+            : 1.0;
+    for (final j in c.feuille) {
+      final f = c.fatigue[j] ?? 0;
+      if (c.terrain.values.contains(j)) {
+        final e = j.poste == Poste.gb ? 0.35 : 1.6 - j.v(Attr.endurance) / 20;
+        c.fatigue[j] = min(100, f + duree / 60 * 2.2 * e * rythme);
+        stats[j]!.minutes += duree / 60;
+      } else {
+        c.fatigue[j] = max(0, f - duree / 60 * 4);
       }
     }
+    for (final p in ordrePostes) {
+      final j = c.terrain[p];
+      if (j == null || absents.contains(j)) continue;
+      final f = c.fatigue[j] ?? 0;
+      if (f < 55) continue;
+      final rempl = c.meilleur(p, {...blesses, ...absents});
+      if (rempl == null) continue;
+      final gain = rempl.noteA(p) * (1 - (c.fatigue[rempl] ?? 0) / 160) - j.noteA(p) * (1 - f / 160);
+      if (gain > -1.5) {
+        c.terrain[p] = rempl;
+        changements.add('${rempl.court} remplace ${j.court}');
+      }
+    }
+    return changements.isEmpty ? null : changements.join(' ; ');
   }
 
   (Possession, bool) _action(int ia, double t, int mt, bool contre, double limite) {
     final A = eq(ia), D = eq(1 - ia);
+    final rythme = A.tactique.rythme;
+    final duree = contre
+        ? 6 + r.nextDouble() * 5
+        : (rythme == Rythme.lent ? 28 : rythme == Rythme.rapide ? 18 : 22) + r.nextDouble() * 26;
+    final fin = min(t + duree, limite);
     final absents = _exclusions.keys.toSet();
+    final chg = [_rotations(A, fin - t, absents), _rotations(D, fin - t, absents)]
+        .whereType<String>()
+        .join(' ; ');
+    var type = contre ? TypeAttaque.contreAttaque : TypeAttaque.placee;
     final attaquants = A.champ.where((j) => !absents.contains(j)).toList();
     final defenseurs = D.champ.where((j) => !absents.contains(j)).toList();
     final gb = D.gardien;
-    var type = contre ? TypeAttaque.contreAttaque : TypeAttaque.placee;
-    final duree = contre ? 6 + r.nextDouble() * 5 : 22 + r.nextDouble() * 26;
-    final fin = min(t + duree, limite);
     final passes = <Joueur>[];
-    Joueur? tireur, defenseur, exclu;
-    String? texteExcl;
+    Joueur? tireur, defenseur, exclu, blesse;
+    String? texteExcl, texteBless;
     Issue issue;
     String zone;
+    double kA(Joueur j) => _k(j, ia);
+    double kD(Joueur j) => _k(j, 1 - ia);
+    double moyA(double Function(Joueur) f) =>
+        attaquants.fold(0.0, (s, j) => s + f(j) * kA(j)) / max(1, attaquants.length);
+    double moyD(double Function(Joueur) f) =>
+        defenseurs.fold(0.0, (s, j) => s + f(j) * kD(j)) / max(1, defenseurs.length);
 
     Joueur auHasard(List<Joueur> l, double Function(Joueur) poids) {
-      final total = l.fold<double>(0, (s, j) => s + poids(j));
+      final total = l.fold<double>(0, (s, j) => s + max(0.01, poids(j)));
       var x = r.nextDouble() * total;
       for (final j in l) {
-        x -= poids(j);
+        x -= max(0.01, poids(j));
         if (x <= 0) return j;
       }
       return l.last;
@@ -359,36 +255,40 @@ class Match {
     if (type == TypeAttaque.contreAttaque) {
       tireur = auHasard(attaquants, (j) {
         final aile = j.poste == Poste.aig || j.poste == Poste.aid;
-        return pow(j.vitE, 2) * (aile ? 3 : 1).toDouble();
+        return pow(j.v(Attr.vitesse) * kA(j), 2) * (aile ? 3 : 1).toDouble();
       });
       passes.add(tireur);
       zone = 'ca';
       if (r.nextDouble() < 0.08) {
         issue = Issue.perte;
-        defenseur = auHasard(defenseurs, (j) => j.vitE);
+        defenseur = auHasard(defenseurs, (j) => j.v(Attr.vitesse).toDouble());
+        stats[tireur]!.pertes++;
       } else {
-        issue = Issue.but; // décidé plus bas
+        issue = Issue.but;
       }
     } else {
       final arrieres = attaquants
           .where((j) => j.poste == Poste.arg || j.poste == Poste.dc || j.poste == Poste.ard)
           .toList();
       final circuit = arrieres.isNotEmpty ? arrieres : attaquants;
-      Joueur porteur = circuit.firstWhere((j) => j.poste == Poste.dc,
-          orElse: () => circuit.first);
+      Joueur porteur =
+          circuit.firstWhere((j) => j.poste == Poste.dc, orElse: () => circuit.first);
       passes.add(porteur);
       final nb = 2 + r.nextInt(4);
       for (var i = 0; i < nb; i++) {
-        final choix = (r.nextDouble() < 0.15 ? attaquants : circuit)
-            .where((j) => j != porteur)
-            .toList();
+        final choix =
+            (r.nextDouble() < 0.15 ? attaquants : circuit).where((j) => j != porteur).toList();
         if (choix.isEmpty) break;
         porteur = choix[r.nextInt(choix.length)];
         passes.add(porteur);
       }
-      // Faute grossière : exclusion de 2 minutes.
-      if (r.nextDouble() < 0.06 && defenseurs.length > 4) {
-        exclu = auHasard(defenseurs, (j) => 25.0 - j.defE);
+      final agressif = D.tactique.defense == Systeme.d42 || D.tactique.defense == Systeme.d321;
+      if (r.nextDouble() < (agressif ? 0.068 : 0.058) && defenseurs.length > 4) {
+        exclu = auHasard(
+            defenseurs,
+            (j) =>
+                (24.0 - j.v(Attr.discipline)) * (1 + j.infoP.discipline) +
+                j.v(Attr.combativite) * 0.3);
         defenseurs.remove(exclu);
         _exclusions[exclu] = t + duree * 0.4 + 120;
         stats[exclu]!.exclusions++;
@@ -396,33 +296,44 @@ class Match {
       }
       final ecart = attaquants.length - defenseurs.length;
       final pPerte = 0.10 +
-          (D.moy((j) => j.defE) - A.moy((j) => j.passeE)) * 0.008 +
-          _modPerte[D.systeme]! -
+          (moyD((j) => j.v(Attr.interception) * 0.5 + j.defense * 0.5) - moyA((j) => j.jeuPasse)) *
+              0.008 +
+          _modPerte[D.tactique.defense]! +
+          (rythme == Rythme.rapide ? 0.025 : rythme == Rythme.lent ? -0.02 : 0) -
           ecart * 0.02;
       final pSept = 0.075 + (exclu != null ? 0.3 : 0);
       final x = r.nextDouble();
       if (x < pPerte) {
         issue = Issue.perte;
         tireur = passes.last;
-        defenseur = auHasard(defenseurs, (j) => j.defE);
+        defenseur = auHasard(defenseurs, (j) => j.v(Attr.interception) * kD(j));
+        stats[tireur]!.pertes++;
+        stats[defenseur]!.interceptions++;
         zone = 'loin';
       } else if (x < pPerte + pSept) {
         type = TypeAttaque.septMetres;
-        // Le tireur attitré, ou parfois le deuxième meilleur tireur.
-        final tireurs = [...attaquants]..sort((u, v) => v.tir.compareTo(u.tir));
-        tireur = tireurs[r.nextDouble() < 0.7 || tireurs.length < 2 ? 0 : 1];
+        final designe = A.tireur7m;
+        tireur = designe != null && attaquants.contains(designe)
+            ? designe
+            : attaquants.reduce((u, v) => u.tir7m >= v.tir7m ? u : v);
         zone = 'sept';
         issue = Issue.but;
       } else {
+        final st = A.tactique.style;
         tireur = auHasard(attaquants, (j) {
-          final p = switch (j.poste) {
+          var p = switch (j.poste) {
             Poste.arg || Poste.ard => 0.19,
             Poste.dc => 0.15,
             Poste.piv => 0.18,
             _ => 0.145,
           };
-          final zm = _modTir[D.systeme]![zoneDe(j.poste)]!;
-          return p * (j.tirE / 12) * (1 + zm * 3);
+          final z = zoneDe(j.poste);
+          if (st == Style.loin && z == 'loin') p *= 1.35;
+          if (st == Style.pivot && z == 'pivot') p *= 1.6;
+          if (st == Style.ailes && z == 'aile') p *= 1.6;
+          final zm = _modTir[D.tactique.defense]![z]!;
+          final val = z == 'loin' ? j.tirLoin : z == 'pivot' ? j.tirPivot : j.tirAile;
+          return p * (val * kA(j) / 12) * (1 + zm * 3);
         });
         if (passes.last != tireur) passes.add(tireur);
         zone = zoneDe(tireur.poste);
@@ -430,16 +341,23 @@ class Match {
       }
     }
 
-    // Le tir.
     if (issue != Issue.perte) {
       final ecart = attaquants.length - defenseurs.length;
       final placee = zone == 'loin' || zone == 'pivot' || zone == 'aile';
+      final valTir = switch (zone) {
+        'loin' => tireur.tirLoin,
+        'pivot' => tireur.tirPivot,
+        'aile' => tireur.tirAile,
+        'ca' => tireur.tirContre,
+        _ => tireur.tir7m,
+      };
+      final valGb = (zone == 'loin' || zone == 'sept' ? gb.gardien : gb.gardienFace) * kD(gb);
       var p = _base[zone]! +
-          (placee ? _modTir[D.systeme]![zone]! : 0) +
-          (tireur!.tirE - gb.gardienE) * 0.013 +
-          (placee ? (A.moy((j) => j.passeE) - D.moy((j) => j.defE)) * 0.006 : 0) +
+          (placee ? _modTir[D.tactique.defense]![zone]! : 0) +
+          (valTir * kA(tireur) - valGb) * 0.013 +
+          (placee ? (moyA((j) => j.jeuPasse) - moyD((j) => j.defense)) * 0.006 : 0) +
           ecart * 0.07 +
-          (ia == 0 ? 0.015 : 0); // avantage du terrain
+          ((ia == 0) == domicileA ? 0.015 : 0);
       p = p.clamp(0.12, 0.93);
       final st = stats[tireur]!;
       st.tirs++;
@@ -456,15 +374,41 @@ class Match {
         }
       } else {
         final y = r.nextDouble();
-        if (zone == 'loin' && y < 0.25) {
+        final contreur = zone == 'loin' && defenseurs.isNotEmpty
+            ? auHasard(defenseurs, (j) => (j.v(Attr.contre) + j.v(Attr.detente)) * kD(j))
+            : null;
+        final pContre = contreur == null ? 0.0 : 0.12 + (contreur.v(Attr.contre) - 10) * 0.012;
+        if (contreur != null && y < pContre) {
           issue = Issue.contree;
-          defenseur = defenseurs[r.nextInt(defenseurs.length)];
-        } else if (y < 0.30) {
+          defenseur = contreur;
+          stats[contreur]!.contres++;
+        } else if (y < pContre + 0.28) {
           issue = Issue.aCote;
         } else {
           issue = Issue.arret;
           stats[gb]!.arrets++;
           stats[gb]!.tirsCadresSubis++;
+        }
+      }
+    }
+
+    // Blessure (rare) : le joueur sort, un remplaçant entre.
+    for (final camp in [A, D]) {
+      for (final j in camp.terrain.values.toList()) {
+        if (blesse != null) break;
+        final risque = 0.00016 *
+            (1.45 - j.robustesse / 20) *
+            (1 + (camp.fatigue[j] ?? 0) / 100) *
+            (j.perso == Personnalite.professionnel ? 0.8 : 1);
+        if (r.nextDouble() < risque) {
+          blesse = j;
+          blesses.add(j);
+          final p = camp.terrain.entries.firstWhere((e) => e.value == j).key;
+          camp.terrain.remove(p);
+          final rempl = camp.meilleur(p, {...blesses, ...absents});
+          if (rempl != null) camp.terrain[p] = rempl;
+          texteBless = '${minute(fin)} ${j.court} (${camp.nom}) se blesse et doit sortir'
+              '${rempl != null ? ' ; ${rempl.court} le remplace' : ''}';
         }
       }
     }
@@ -483,42 +427,28 @@ class Match {
       (_, Issue.perte) => '$m Ballon perdu par $tc, récupéré par ${defenseur!.court}',
     };
 
-    final double vitD = D.moy((j) => j.vitE) / 12;
+    final vitD = moyD((j) => j.v(Attr.vitesse).toDouble()) /
+        12 *
+        (D.tactique.rythme == Rythme.rapide ? 1.3 : D.tactique.rythme == Rythme.lent ? 0.7 : 1);
     final contreSuivante = switch (issue) {
       Issue.perte => r.nextDouble() < 0.40 * vitD,
-      Issue.arret => r.nextDouble() < 0.16 * vitD,
+      Issue.arret => r.nextDouble() < 0.16 * vitD * (0.7 + gb.v(Attr.relance) / 30),
       Issue.aCote || Issue.contree => r.nextDouble() < 0.07 * vitD,
       Issue.but => false,
     };
-
+    List<Joueur> ordre(Camp c) =>
+        [for (final p in ordrePostes) if (c.terrain[p] != null) c.terrain[p]!];
     final pos = Possession(
-      att: ia,
-      type: type,
-      issue: issue,
-      passes: passes,
-      tireur: tireur,
-      defenseur: defenseur,
-      exclu: exclu,
-      absents: absents,
-      miTemps: mt,
-      debut: t,
-      fin: fin,
-      scoreA: scoreA,
-      scoreB: scoreB,
-      texte: texte,
-      texteExclusion: texteExcl,
-      finMiTemps: mt == 1 && fin >= limite,
-      finMatch: mt == 2 && fin >= limite,
+      att: ia, type: type, issue: issue, passes: passes, tireur: tireur, defenseur: defenseur,
+      exclu: exclu, blesse: blesse, absents: absents, terrainA: ordre(a), terrainB: ordre(b),
+      miTemps: mt, debut: t, fin: fin, scoreA: scoreA, scoreB: scoreB, texte: texte,
+      texteExclusion: texteExcl, texteBlessure: texteBless,
+      texteChangement: chg.isEmpty ? null : '${minute(t)} Changements : $chg',
+      finMiTemps: mt == 1 && fin >= limite, finMatch: mt == 2 && fin >= limite,
     );
     return (pos, contreSuivante);
   }
 
-  Joueur hommeDuMatch() {
-    double note(Joueur j) {
-      final s = stats[j]!;
-      return s.buts * 1.0 + s.arrets * 0.6 - (s.tirs - s.buts) * 0.3;
-    }
-
-    return stats.keys.reduce((u, v) => note(u) >= note(v) ? u : v);
-  }
+  Joueur hommeDuMatch() =>
+      stats.keys.reduce((u, v) => stats[u]!.note(u) >= stats[v]!.note(v) ? u : v);
 }

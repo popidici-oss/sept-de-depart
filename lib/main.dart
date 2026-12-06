@@ -1,9 +1,9 @@
-import 'dart:io';
-import 'dart:math';
 import 'package:flutter/material.dart';
-import 'moteur.dart';
-import 'saison.dart';
-import 'bureau.dart';
+import 'etat.dart';
+import 'modele/monde.dart';
+import 'modele/creation.dart';
+import 'ecrans/bureau.dart';
+import 'ecrans/commun.dart';
 
 void main() => runApp(const Appli());
 
@@ -22,15 +22,7 @@ class Appli extends StatelessWidget {
       );
 }
 
-Widget etoiles(int niveau, {double taille = 16}) {
-  final n = ((niveau - 8) / 1.4).clamp(1, 5).round();
-  return Row(mainAxisSize: MainAxisSize.min, children: [
-    for (var i = 0; i < 5; i++)
-      Icon(i < n ? Icons.star : Icons.star_border, size: taille, color: Colors.amber),
-  ]);
-}
-
-// ------------------------------------------------------------------ écran d'accueil
+// ------------------------------------------------------------------ accueil
 
 class Accueil extends StatefulWidget {
   const Accueil({super.key});
@@ -39,74 +31,65 @@ class Accueil extends StatefulWidget {
 }
 
 class _AccueilState extends State<Accueil> {
-  Saison? sauvegarde;
+  bool charge = false;
 
   @override
   void initState() {
     super.initState();
-    sauvegarde = Saison.charger();
-    // Pour les essais : SEPT_ESSAI ouvre directement la partie en cours.
-    final essai = Platform.environment['SEPT_ESSAI'];
-    if (essai != null && sauvegarde != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _ouvrir(sauvegarde!));
-    }
+    Jeu.charger().then((m) => setState(() {
+          Jeu.monde = m;
+          charge = true;
+        }));
   }
 
-  void _ouvrir(Saison s) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => Bureau(s)));
-    setState(() => sauvegarde = Saison.charger());
+  void _ouvrir() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const Bureau()));
+    if (mounted) setState(() {});
   }
 
   void _nouvelle() async {
-    if (sauvegarde != null) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Nouvelle partie ?'),
-          content: const Text('La partie en cours sera effacée.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
-            FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const Text('Effacer et recommencer')),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
+    if (Jeu.monde != null) {
+      final ok = await confirmer(context, 'Nouvelle partie ?', 'La partie en cours sera effacée.',
+          'Effacer et recommencer');
+      if (!ok || !mounted) return;
     }
-    final s = await Navigator.push<Saison>(
+    final fait = await Navigator.push<bool>(
         context, MaterialPageRoute(builder: (_) => const ChoixClub()));
-    if (s != null && mounted) _ouvrir(s);
+    if (fait == true && mounted) _ouvrir();
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = sauvegarde;
+    final m = Jeu.monde;
     return Scaffold(
       body: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.sports_handball, size: 80, color: Colors.amber),
-          const SizedBox(height: 10),
-          Text('Sept de départ', style: Theme.of(context).textTheme.displaySmall),
-          const Text('Entraîneur de handball'),
-          const SizedBox(height: 40),
-          if (s != null) ...[
-            FilledButton.icon(
-              onPressed: () => _ouvrir(s),
-              icon: const Icon(Icons.play_arrow),
-              label: Text('Continuer : ${s.monEquipe.nom}, saison ${s.annee}, '
-                  '${s.finie ? 'saison terminée' : 'journée ${s.journee + 1}/${s.calendrier.length}'}'),
-              style: FilledButton.styleFrom(padding: const EdgeInsets.all(20)),
-            ),
-            const SizedBox(height: 14),
-          ],
-          OutlinedButton.icon(
-            onPressed: _nouvelle,
-            icon: const Icon(Icons.add),
-            label: const Text('Nouvelle partie'),
-            style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(18)),
-          ),
-        ]),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.sports_handball, size: 80, color: Colors.amber),
+            const SizedBox(height: 10),
+            Text('Sept de départ', style: Theme.of(context).textTheme.displaySmall),
+            const Text('Entraîneur de handball'),
+            const SizedBox(height: 40),
+            if (!charge) const CircularProgressIndicator(),
+            if (charge && m != null) ...[
+              FilledButton.icon(
+                onPressed: _ouvrir,
+                icon: const Icon(Icons.play_arrow),
+                label: Text('Continuer : ${m.monClub.nom}, saison ${m.saison}-${m.saison + 1}'),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.all(20)),
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (charge)
+              OutlinedButton.icon(
+                onPressed: _nouvelle,
+                icon: const Icon(Icons.add),
+                label: const Text('Nouvelle partie'),
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(18)),
+              ),
+          ]),
+        ),
       ),
     );
   }
@@ -121,63 +104,117 @@ class ChoixClub extends StatefulWidget {
 }
 
 class _ChoixClubState extends State<ChoixClub> {
-  final r = Random();
-  late final List<Equipe> equipes = Saison.creerClubs(r);
+  Map<String, dynamic>? fixe;
+  Monde? apercu; // un monde provisoire, pour connaître les divisions de chaque club
+  int? ligue;
+  String recherche = '';
+  bool basSeulement = true;
+  bool creation = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Jeu.fixe().then((f) => setState(() {
+          fixe = f;
+          apercu = creerMondeLeger(f);
+        }));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final m = apercu;
     return Scaffold(
       appBar: AppBar(title: const Text('Choisis ton club')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          const Text('Plus il y a d\'étoiles, plus l\'effectif est fort… et plus on '
-              'attendra de toi. Un petit club, c\'est le défi !'),
-          const SizedBox(height: 12),
-          Expanded(
-            child: GridView.count(
-              crossAxisCount: 3,
-              childAspectRatio: 3.2,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              children: [
-                for (var i = 0; i < equipes.length; i++)
-                  Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () {
-                        final s = Saison.nouvelle(equipes, i, r);
-                        s.enregistrer();
-                        Navigator.pop(context, s);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(children: [
-                          CircleAvatar(
-                              radius: 16, backgroundColor: Color(equipes[i].couleur)),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(equipes[i].nom,
-                                    style: const TextStyle(fontWeight: FontWeight.bold),
-                                    overflow: TextOverflow.ellipsis),
-                                const SizedBox(height: 4),
-                                etoiles(equipes[i].niveau),
-                              ],
-                            ),
-                          ),
-                        ]),
-                      ),
-                    ),
-                  ),
-              ],
+      body: m == null || creation
+          ? const Center(child: CircularProgressIndicator())
+          : _liste(m),
+    );
+  }
+
+  Widget _liste(Monde m) {
+    // Les équipes premières, avec leur division.
+    final premieres = <int>[];
+    for (var e = 0; e < m.equipes.length; e++) {
+      if (m.equipes[e].numero == 1 && m.place.containsKey(e)) premieres.add(e);
+    }
+    final plusBasParZone = <int, int>{};
+    for (final e in premieres) {
+      final c = m.clubs[m.equipes[e].club];
+      plusBasParZone[c.ligue] = (plusBasParZone[c.ligue] ?? 0) < m.niveauDe(e) ? m.niveauDe(e) : plusBasParZone[c.ligue]!;
+    }
+    final q = recherche.toLowerCase();
+    final liste = premieres.where((e) {
+      final c = m.clubs[m.equipes[e].club];
+      if (ligue != null && c.ligue != ligue) return false;
+      if (q.isNotEmpty && !c.nom.toLowerCase().contains(q)) return false;
+      if (basSeulement && m.niveauDe(e) < 9) return false;
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        final n = m.niveauDe(b).compareTo(m.niveauDe(a));
+        return n != 0 ? n : m.clubs[m.equipes[a].club].nom.compareTo(m.clubs[m.equipes[b].club].nom);
+      });
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(children: [
+        const Text('Les vrais clubs amateurs de la FFHB (seniors masculins). Commencer tout en bas, '
+            'c\'est n\'avoir que soi-même comme staff et quelques centaines d\'euros de budget…'),
+        const SizedBox(height: 10),
+        Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(
+            width: 260,
+            child: TextField(
+              decoration: const InputDecoration(labelText: 'Chercher un club', prefixIcon: Icon(Icons.search)),
+              onChanged: (t) => setState(() => recherche = t),
             ),
           ),
+          DropdownButton<int?>(
+            value: ligue,
+            hint: const Text('Toutes les ligues'),
+            items: [
+              const DropdownMenuItem(value: null, child: Text('Toutes les ligues')),
+              for (var i = 0; i < m.nomsLigues.length; i++)
+                DropdownMenuItem(value: i, child: Text(m.nomsLigues[i])),
+            ],
+            onChanged: (v) => setState(() => ligue = v),
+          ),
+          FilterChip(
+            label: const Text('Niveau départemental seulement'),
+            selected: basSeulement,
+            onSelected: (v) => setState(() => basSeulement = v),
+          ),
+          Text('${liste.length} clubs'),
         ]),
-      ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ListView.builder(
+            itemCount: liste.length,
+            itemBuilder: (_, i) {
+              final e = liste[i];
+              final c = m.clubs[m.equipes[e].club];
+              final d = m.divisionDe(e);
+              return ListTile(
+                dense: true,
+                leading: CircleAvatar(
+                    radius: 14,
+                    child: Text('${d.niveau}', style: const TextStyle(fontSize: 12))),
+                title: Text(c.nom),
+                subtitle: Text('${d.nom} — ${m.nomZone(d)}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _choisir(c.idx),
+              );
+            },
+          ),
+        ),
+      ]),
     );
+  }
+
+  void _choisir(int club) async {
+    setState(() => creation = true);
+    await Future.delayed(const Duration(milliseconds: 50));
+    Jeu.monde = creerMonde(fixe!, club, Jeu.r.nextInt(1 << 30));
+    await Jeu.sauver();
+    if (mounted) Navigator.pop(context, true);
   }
 }

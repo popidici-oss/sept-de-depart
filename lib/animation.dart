@@ -1,5 +1,5 @@
-// Rejoue un match déjà calculé : chaque action devient une suite d'étapes
-// (placement, passes, tir…) et les ronds glissent vers leurs places.
+// Anime le match : chaque action devient une suite d'étapes (placement, passes, tir…)
+// et les ronds glissent vers leurs places. Les remplaçants attendent sur le banc.
 import 'dart:math';
 import 'moteur.dart';
 
@@ -25,24 +25,17 @@ class Annonce {
 class Etape {
   final double duree;
   final Map<Joueur, P> cibles;
-  final Joueur? balleA; // le ballon va vers ce joueur
-  final P? balleVers; // le ballon va vers ce point
+  final Joueur? balleA;
+  final P? balleVers;
   final List<Annonce> annonces;
-  final bool score; // affiche le nouveau score
+  final bool score;
   Etape(this.duree,
-      {this.cibles = const {},
-      this.balleA,
-      this.balleVers,
-      this.annonces = const [],
-      this.score = false});
+      {this.cibles = const {}, this.balleA, this.balleVers, this.annonces = const [], this.score = false});
 }
 
-// Sens d'attaque : +1 vers le but de droite, -1 vers celui de gauche.
 int sensAttaque(int equipe, int miTemps) => (equipe == 0) == (miTemps == 1) ? 1 : -1;
 
-// u : distance à la ligne du but attaqué ; v : position en largeur, vue de l'attaquant.
-P point(int d, double u, double v) =>
-    d == 1 ? P(longueur - u, v) : P(u, largeur - v);
+P point(int d, double u, double v) => d == 1 ? P(longueur - u, v) : P(u, largeur - v);
 
 const _attaque = {
   Poste.aig: (0.9, 1.3),
@@ -59,7 +52,6 @@ double ligne6(double v, [double marge = 0.5]) {
   return dv >= r ? 0.4 : sqrt(r * r - dv * dv);
 }
 
-// Places des défenseurs : (poste, v, u) ; u nul = sur la ligne des 6 m.
 const _defense = {
   Systeme.d60: [
     (Poste.aid, 2.2, null), (Poste.ard, 5.4, null), (Poste.piv, 8.6, null),
@@ -73,6 +65,10 @@ const _defense = {
     (Poste.ard, 6.5, null), (Poste.piv, 10.0, null), (Poste.arg, 13.5, null),
     (Poste.aid, 3.2, 8.2), (Poste.aig, 16.8, 8.2), (Poste.dc, 10.0, 10.8),
   ],
+  Systeme.d42: [
+    (Poste.aid, 2.2, null), (Poste.piv, 8.0, null), (Poste.dc, 12.0, null),
+    (Poste.aig, 17.8, null), (Poste.ard, 5.5, 9.0), (Poste.arg, 14.5, 9.0),
+  ],
 };
 
 class Lecteur {
@@ -80,10 +76,11 @@ class Lecteur {
   final _r = Random(7);
   final pos = <Joueur, P>{};
   final _cibles = <Joueur, P>{};
+  final surTerrain = <Joueur>{};
   P balle = const P(20, 10);
   P _balleDepart = const P(20, 10);
   Joueur? porteur;
-  int _ip = -1;
+  Possession? _p;
   List<Etape> _etapes = [];
   int _ie = 0;
   double _te = 0, _tPossession = 0, _dureePossession = 1;
@@ -91,48 +88,54 @@ class Lecteur {
   int scoreA = 0, scoreB = 0, miTemps = 1;
   final journal = <Annonce>[];
   bool fini = false;
-  bool attente = false; // mi-temps : la deuxième période n'est pas encore calculée
+  bool attente = false; // mi-temps : on attend que l'entraîneur relance le match
 
   Lecteur(this.m) {
-    _placementInitial();
-  }
-
-  Possession? get possession => _ip >= 0 && _ip < m.possessions.length ? m.possessions[_ip] : null;
-
-  void _placementInitial() {
-    for (final (i, e) in [(0, m.a), (1, m.b)]) {
+    for (final (i, c) in [(0, m.a), (1, m.b)]) {
       final d = sensAttaque(i, 1);
-      for (final j in e.joueurs) {
-        if (j.poste == Poste.gb) {
+      for (final j in c.feuille) {
+        pos[j] = _banc(i, j);
+      }
+      for (final e in c.terrain.entries) {
+        final j = e.value;
+        surTerrain.add(j);
+        if (e.key == Poste.gb) {
           pos[j] = point(d, 39.3, 10);
         } else {
-          final (u, v) = _attaque[j.poste]!;
+          final (u, v) = _attaque[e.key]!;
           pos[j] = point(d, 20.5 + u * 0.9, v);
         }
       }
     }
-    porteur = m.a.auPoste(Poste.dc);
-    pos[porteur!] = const P(20, 10);
-    balle = const P(20, 10);
+    porteur = m.a.terrain[Poste.dc];
+    if (porteur != null) pos[porteur!] = const P(20, 10);
     _cibles.addAll(pos);
   }
 
-  // Avance l'animation de dt secondes (déjà multipliées par la vitesse choisie).
+  Possession? get possession => _p;
+
+  P _banc(int camp, Joueur j) {
+    final c = m.eq(camp);
+    final k = c.feuille.indexOf(j);
+    return camp == 0 ? P(18.6 - k * 0.55, -1.8) : P(21.4 + k * 0.55, -1.8);
+  }
+
   void avancer(double dt) {
     var garde = 0;
     while (dt > 1e-9 && !fini && garde++ < 100000) {
       if (_ie >= _etapes.length) {
-        if (_ip + 1 >= m.possessions.length) {
-          if (m.termine) {
-            fini = true;
-          } else {
-            attente = true;
-          }
+        if (m.termine && (_p == null || _p!.finMatch)) {
+          fini = true;
           return;
         }
-        _ip++;
+        final p = m.suivante();
+        if (p == null) {
+          if (m.pauseMiTemps) attente = true;
+          if (m.termine) fini = true;
+          return;
+        }
         attente = false;
-        final p = m.possessions[_ip];
+        _p = p;
         miTemps = p.miTemps;
         _etapes = scenario(p);
         _ie = 0;
@@ -148,13 +151,13 @@ class Lecteur {
       _te += pas;
       _tPossession += pas;
       dt -= pas;
-      final p = possession!;
+      final p = _p!;
       horloge = p.debut + (p.fin - p.debut) * min(1.0, _tPossession / _dureePossession);
-      final avance = e.duree <= 0 ? 1.0 : min(1.0, _te / e.duree);
+      final av = e.duree <= 0 ? 1.0 : min(1.0, _te / e.duree);
       if (e.balleA != null) {
-        balle = P.lerp(_balleDepart, _mainDe(e.balleA!), _douceur(avance));
+        balle = P.lerp(_balleDepart, _mainDe(e.balleA!), av * (2 - av));
       } else if (e.balleVers != null) {
-        balle = P.lerp(_balleDepart, e.balleVers!, _douceur(avance));
+        balle = P.lerp(_balleDepart, e.balleVers!, av * (2 - av));
       } else if (porteur != null) {
         balle = _mainDe(porteur!);
       }
@@ -166,13 +169,19 @@ class Lecteur {
     }
   }
 
+  // Joue tout le reste du match d'un coup (mi-temps comprise).
   void toutJouer() {
-    m.simuler();
+    m.reprendre();
     attente = false;
-    avancer(1e9);
+    var garde = 0;
+    while (!fini && garde++ < 100) {
+      avancer(1e9);
+      if (attente) {
+        m.reprendre();
+        attente = false;
+      }
+    }
   }
-
-  double _douceur(double t) => t * (2 - t);
 
   P _mainDe(Joueur j) => pos[j]! + const P(0.45, -0.45);
 
@@ -180,8 +189,8 @@ class Lecteur {
     _cibles.addAll(e.cibles);
     journal.insertAll(0, e.annonces.reversed);
     if (e.score) {
-      scoreA = possession!.scoreA;
-      scoreB = possession!.scoreB;
+      scoreA = _p!.scoreA;
+      scoreB = _p!.scoreB;
     }
     if (e.balleA != null || e.balleVers != null) {
       _balleDepart = balle;
@@ -196,7 +205,7 @@ class Lecteur {
       final ecart = c - pos[j]!;
       final dist = ecart.norme;
       if (dist < 1e-6) continue;
-      final v = j.poste == Poste.gb ? 11.0 : 13.0 * (0.8 + j.vitesse / 50);
+      final v = j.poste == Poste.gb ? 11.0 : 13.0 * (0.8 + j.v(Attr.vitesse) / 50);
       final k = min(1.0, v * pas / dist);
       pos[j] = pos[j]! + ecart * k;
     }
@@ -204,56 +213,64 @@ class Lecteur {
 
   // ------------------------------------------------------------ scénario d'une action
 
-  P _banc(Equipe e, Joueur j) {
-    final k = e.joueurs.indexOf(j);
-    return e == m.a ? P(17.8 - k * 0.5, -1.7) : P(22.2 + k * 0.5, -1.7);
-  }
-
   Map<Joueur, P> _formation(Possession p, Joueur? tient,
       {Set<Joueur> absents = const {}, bool avance = false}) {
-    final A = m.eq(p.att), D = m.eq(1 - p.att);
-    final d = sensAttaque(p.att, p.miTemps);
+    final ia = p.att;
+    final tA = ia == 0 ? p.terrainA : p.terrainB, tD = ia == 0 ? p.terrainB : p.terrainA;
+    final campA = m.eq(ia), campD = m.eq(1 - ia);
+    final d = sensAttaque(ia, p.miTemps);
     final res = <Joueur, P>{};
-    final vBalle = tient == null || tient.poste == Poste.gb
-        ? 10.0
-        : _attaque[tient.poste]!.$2;
-    for (final j in A.champ) {
-      if (absents.contains(j)) {
-        res[j] = _banc(A, j);
+    // Tout le monde au banc par défaut, puis les joueurs sur le terrain à leur place.
+    for (final j in campA.feuille) {
+      res[j] = _banc(ia, j);
+    }
+    for (final j in campD.feuille) {
+      res[j] = _banc(1 - ia, j);
+    }
+    surTerrain
+      ..clear()
+      ..addAll(tA.where((j) => !absents.contains(j)))
+      ..addAll(tD.where((j) => !absents.contains(j)));
+    final postesA = {for (final e in campA.terrain.entries) e.value: e.key};
+    final postesD = {for (final e in campD.terrain.entries) e.value: e.key};
+    final vBalle = tient == null || tient.poste == Poste.gb ? 10.0 : (_attaque[postesA[tient] ?? tient.poste]?.$2 ?? 10.0);
+    for (final j in tA) {
+      if (absents.contains(j)) continue;
+      final poste = postesA[j] ?? j.poste;
+      if (poste == Poste.gb) {
+        res[j] = point(d, 38.6, 10);
         continue;
       }
-      var (u, v) = _attaque[j.poste]!;
+      var (u, v) = _attaque[poste]!;
       if (j == tient && avance) u -= 1.3;
       res[j] = point(d, u, v + (_r.nextDouble() - 0.5) * 0.8);
     }
-    res[A.gardien] = point(d, 38.6, 10);
-    final presents = D.champ.where((j) => !absents.contains(j)).toList();
-    for (final j in D.champ.where(absents.contains)) {
-      res[j] = _banc(D, j);
-    }
     final decal = (vBalle - 10) * 0.22;
-    if (presents.length == 6) {
-      for (final (poste, v0, u0) in _defense[D.systeme]!) {
-        final j = D.auPoste(poste);
+    final defs = tD.where((j) => !absents.contains(j) && (postesD[j] ?? j.poste) != Poste.gb).toList();
+    final schema = _defense[campD.tactique.defense]!;
+    if (defs.length == 6) {
+      final libres = [...defs];
+      for (final (poste, v0, u0) in schema) {
+        final j = libres.firstWhere((x) => (postesD[x] ?? x.poste) == poste, orElse: () => libres.first);
+        libres.remove(j);
         final v = v0 + decal;
         res[j] = point(d, u0 ?? ligne6(v), v);
       }
     } else {
-      // En infériorité numérique : tout le monde recule sur la ligne des 6 m.
-      final ordre = _defense[Systeme.d60]!.map((s) => s.$1).toList();
-      presents.sort((x, y) => ordre.indexOf(x.poste).compareTo(ordre.indexOf(y.poste)));
-      for (var i = 0; i < presents.length; i++) {
-        final v = 2.6 + i * 14.8 / max(1, presents.length - 1) + decal;
-        res[presents[i]] = point(d, ligne6(v), v);
+      for (var i = 0; i < defs.length; i++) {
+        final v = 2.6 + i * 14.8 / max(1, defs.length - 1) + decal;
+        res[defs[i]] = point(d, ligne6(v), v);
       }
     }
-    res[D.gardien] = point(d, 0.7, 10 + decal * 0.8);
+    for (final j in tD) {
+      if ((postesD[j] ?? j.poste) == Poste.gb) res[j] = point(d, 0.7, 10 + decal * 0.8);
+    }
     return res;
   }
 
   P _elan(Possession p, Joueur t, String zone) {
     final d = sensAttaque(p.att, p.miTemps);
-    final v0 = t.poste == Poste.gb ? 10.0 : _attaque[t.poste]!.$2;
+    final v0 = _attaque[t.poste]?.$2 ?? 10.0;
     return switch (zone) {
       'pivot' => point(d, 5.6, 10),
       'aile' => point(d, 3.6, v0 < 10 ? 4.2 : 15.8),
@@ -265,25 +282,29 @@ class Lecteur {
 
   List<Etape> scenario(Possession p) {
     final A = m.eq(p.att), D = m.eq(1 - p.att);
+    final tD = p.att == 0 ? p.terrainB : p.terrainA;
     final d = sensAttaque(p.att, p.miTemps);
     final etapes = <Etape>[];
     var absents = p.absents;
     final t = p.tireur!;
-    String zone = zoneDe(t.poste);
+    var zone = zoneDe(t.poste);
+    final gbD = tD.firstWhere((j) => j.poste == Poste.gb, orElse: () => D.gardien);
+    final debut = <Annonce>[
+      if (p.texteChangement != null) Annonce(p.texteChangement!, -1),
+    ];
 
     if (p.type == TypeAttaque.contreAttaque) {
       zone = 'ca';
       final cibles = _formation(p, null, absents: absents);
-      // Les attaquants sont encore en retard, sauf le joueur lancé.
-      for (final j in A.champ.where((j) => !absents.contains(j) && j != t)) {
-        final c = cibles[j]!;
-        cibles[j] = P.lerp(c, const P(20, 10), 0.45);
+      for (final j in (p.att == 0 ? p.terrainA : p.terrainB)) {
+        if (j == t || j.poste == Poste.gb || absents.contains(j)) continue;
+        cibles[j] = P.lerp(cibles[j]!, const P(20, 10), 0.45);
       }
       cibles[t] = _elan(p, t, 'ca');
-      etapes.add(Etape(1.7, cibles: cibles, balleA: t));
+      etapes.add(Etape(1.7, cibles: cibles, balleA: t, annonces: debut));
     } else {
-      etapes.add(Etape(1.9, cibles: _formation(p, p.passes.first, absents: absents),
-          balleA: p.passes.first));
+      etapes.add(Etape(1.9,
+          cibles: _formation(p, p.passes.first, absents: absents), balleA: p.passes.first, annonces: debut));
       for (var i = 1; i < p.passes.length || (i == 1 && p.exclu != null); i++) {
         if (i == 1 && p.exclu != null) {
           absents = {...absents, p.exclu!};
@@ -293,8 +314,7 @@ class Lecteur {
         }
         if (i < p.passes.length) {
           etapes.add(Etape(0.55,
-              cibles: _formation(p, p.passes[i], absents: absents, avance: true),
-              balleA: p.passes[i]));
+              cibles: _formation(p, p.passes[i], absents: absents, avance: true), balleA: p.passes[i]));
         }
       }
     }
@@ -307,16 +327,18 @@ class Lecteur {
         zone = 'sept';
         etapes.add(Etape(0.7, annonces: [Annonce('Faute ! Jet de 7 m pour ${A.nom}', -1)]));
         final c = <Joueur, P>{};
-        final autres = A.champ.where((j) => !absents.contains(j) && j != t).toList();
+        final autres = (p.att == 0 ? p.terrainA : p.terrainB)
+            .where((j) => !absents.contains(j) && j != t && j.poste != Poste.gb)
+            .toList();
         for (var i = 0; i < autres.length; i++) {
           c[autres[i]] = point(d, 10.2, 3 + i * 14 / max(1, autres.length - 1));
         }
-        final defs = D.champ.where((j) => !absents.contains(j)).toList();
+        final defs = tD.where((j) => !absents.contains(j) && j != gbD).toList();
         for (var i = 0; i < defs.length; i++) {
           c[defs[i]] = point(d, 9.4, 3.5 + i * 13 / max(1, defs.length - 1));
         }
         c[t] = point(d, 7.6, 10);
-        c[D.gardien] = point(d, 0.6, 10);
+        c[gbD] = point(d, 0.6, 10);
         etapes.add(Etape(1.4, cibles: c, balleA: t));
       } else if (p.type == TypeAttaque.placee && p.passes.last != t) {
         etapes.add(Etape(0.5, balleA: t));
@@ -325,26 +347,25 @@ class Lecteur {
       final rr = Random(p.debut.round() + 1);
       final arrivee = switch (p.issue) {
         Issue.but => (null, point(d, -0.6, 8.8 + rr.nextDouble() * 2.4)),
-        Issue.arret => (D.gardien, null),
+        Issue.arret => (gbD, null),
         Issue.contree => (p.defenseur, null),
         _ => (null, point(d, -1.0, rr.nextBool() ? 7.4 : 12.6)),
       };
       etapes.add(Etape(0.3, balleA: arrivee.$1, balleVers: arrivee.$2));
       etapes.add(Etape(p.but ? 1.0 : 0.7,
-          annonces: [Annonce(p.texte, p.but ? p.att : 1 - p.att, important: p.but)],
-          score: true));
+          annonces: [Annonce(p.texte, p.but ? p.att : 1 - p.att, important: p.but)], score: true));
     }
-
+    if (p.texteBlessure != null) {
+      etapes.add(Etape(1.4, annonces: [Annonce(p.texteBlessure!, -1, important: true)]));
+    }
     if (p.finMiTemps) {
-      etapes.add(Etape(2.5, annonces: [
-        Annonce('Mi-temps : ${m.a.nom} ${p.scoreA} - ${p.scoreB} ${m.b.nom}', -1,
-            important: true)
+      etapes.add(Etape(2.0, annonces: [
+        Annonce('Mi-temps : ${m.a.nom} ${p.scoreA} - ${p.scoreB} ${m.b.nom}', -1, important: true)
       ]));
     }
     if (p.finMatch) {
       etapes.add(Etape(1.2, annonces: [
-        Annonce('Fin du match ! ${m.a.nom} ${p.scoreA} - ${p.scoreB} ${m.b.nom}', -1,
-            important: true)
+        Annonce('Fin du match ! ${m.a.nom} ${p.scoreA} - ${p.scoreB} ${m.b.nom}', -1, important: true)
       ]));
     }
     return etapes;

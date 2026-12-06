@@ -1,0 +1,265 @@
+// Fiche d'un joueur : caractéristiques, personnalité, état, contrat, et actions.
+import 'package:flutter/material.dart';
+import '../etat.dart';
+import '../modele/joueur.dart';
+import '../modele/club.dart';
+import '../modele/monde.dart';
+import '../modele/transferts.dart';
+import 'commun.dart';
+
+class FicheJoueur extends StatefulWidget {
+  final Joueur j;
+  const FicheJoueur(this.j, {super.key});
+  @override
+  State<FicheJoueur> createState() => _FicheJoueurState();
+}
+
+class _FicheJoueurState extends State<FicheJoueur> {
+  Joueur get j => widget.j;
+  Monde get m => Jeu.monde!;
+  bool get chezMoi => m.monClub.effectif?.contains(j) ?? false;
+
+  @override
+  Widget build(BuildContext context) {
+    final club = clubDe(m, j);
+    final f = flou(m, j);
+    final connaitPerso = chezMoi || f <= 1;
+    final estimPot = _potentielEstime();
+    return Scaffold(
+      appBar: AppBar(title: Text('${j.complet} — ${nomPoste[j.poste]}')),
+      body: ListView(padding: const EdgeInsets.all(14), children: [
+        carte([
+          Wrap(spacing: 24, runSpacing: 8, children: [
+            _info('Club', club?.nom ?? 'Sans club'),
+            _info('Âge', '${j.age} ans'),
+            _info('Numéro', '${j.numero}'),
+            _info('Note', valeur(j.noteEntiere, f)),
+            _info('Potentiel estimé', estimPot),
+            _info('Personnalité', connaitPerso ? j.infoP.nom : '?'),
+          ]),
+          if (connaitPerso) ...[
+            const SizedBox(height: 6),
+            Text(j.infoP.description, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          ],
+          const SizedBox(height: 10),
+          Row(children: [
+            const SizedBox(width: 60, child: Text('Forme')),
+            SizedBox(width: 180, child: BarreForme(j.forme)),
+            const SizedBox(width: 20),
+            const Text('Moral '),
+            iconeMoral(j.moral),
+          ]),
+          if (j.blessure != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Blessé : ${statutBlessure(j)}', style: const TextStyle(color: Colors.redAccent)),
+            ),
+          const SizedBox(height: 6),
+          Text(club == null
+              ? 'Libre, sans contrat${chezMoi ? '' : ' (demanderait ${euros(salaireDemande(m, j))} par mois chez toi)'}'
+              : j.salaire == 0
+              ? 'Amateur (licencié, sans salaire)'
+              : 'Salaire : ${euros(j.salaire)} par mois · contrat jusqu\'en ${j.finContrat + 1}'
+                  '${j.emploi ? ' · emploi trouvé par le club' : ''}'),
+          Text('Cette saison : ${j.matchs} matchs, ${j.buts} buts'
+              '${j.poste == Poste.gb ? ', ${j.arrets} arrêts' : ''}'
+              '${j.matchs > 0 ? ', note moyenne ${j.noteMoyenne.toStringAsFixed(1)}' : ''} · '
+              'carrière : ${j.carriereMatchs} matchs, ${j.carriereButs} buts'),
+        ]),
+        LayoutBuilder(builder: (_, bc) {
+          final groupes = Groupe.values.where((g) => g != Groupe.gardien || j.poste == Poste.gb).toList();
+          final colonnes = bc.maxWidth > 1000 ? groupes.length : bc.maxWidth > 600 ? 3 : 2;
+          return Wrap(children: [
+            for (final g in groupes)
+              SizedBox(
+                width: bc.maxWidth / colonnes - 1,
+                child: carte([
+                  titre(context, nomGroupe[g]!),
+                  for (final a in Attr.values.where((a) => groupeDe(a) == g))
+                    Row(children: [
+                      Expanded(child: Text(nomAttr[a]!, style: const TextStyle(fontSize: 13))),
+                      Text(valeur(j.v(a), f),
+                          style: TextStyle(fontWeight: FontWeight.bold, color: f == 0 ? couleurValeur(j.v(a)) : null)),
+                    ]),
+                ]),
+              ),
+          ]);
+        }),
+        carte([
+          titre(context, 'Notes à chaque poste'),
+          Wrap(spacing: 16, children: [
+            for (final p in ordrePostes) Text('${abrPoste[p]} : ${valeur(j.noteA(p).round(), f)}'),
+          ]),
+        ]),
+        carte([titre(context, 'Actions'), ..._actions()]),
+      ]),
+    );
+  }
+
+  Widget _info(String t, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(t, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+        Text(v, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+      ]);
+
+  // Le potentiel n'est qu'une estimation de l'adjoint (ou des recruteurs).
+  String _potentielEstime() {
+    final c = m.monClub;
+    final juge = chezMoi ? c.effet(Role.adjoint) : c.effet(Role.recruteur);
+    final marge = (3 - juge * 3).round();
+    final p = j.potentiel;
+    if (marge <= 0) return '$p';
+    return '${(p - marge).clamp(1, 20)}-${(p + marge).clamp(1, 20)}';
+  }
+
+  List<Widget> _actions() {
+    final c = m.monClub;
+    if (!chezMoi) {
+      return [
+        FilledButton.icon(
+          onPressed: _offre,
+          icon: const Icon(Icons.handshake),
+          label: const Text('Faire une proposition'),
+        ),
+      ];
+    }
+    return [
+      Wrap(spacing: 10, runSpacing: 8, children: [
+        OutlinedButton(
+          onPressed: () => setState(() {
+            c.titulaires.removeWhere((id) => c.effectif!.any((x) => x.id == id && x.poste == j.poste));
+            c.titulaires.add(j.id);
+          }),
+          child: const Text('Titulaire à son poste'),
+        ),
+        OutlinedButton(
+          onPressed: () => setState(() => c.capitaine = j.id),
+          child: Text(c.capitaine == j.id ? 'Capitaine ✔' : 'Nommer capitaine'),
+        ),
+        if (j.poste != Poste.gb)
+          OutlinedButton(
+            onPressed: () => setState(() => c.tireur7m = j.id),
+            child: Text(c.tireur7m == j.id ? 'Tireur de 7 m ✔' : 'Tireur de 7 m'),
+          ),
+        if (j.salaire > 0)
+          OutlinedButton(onPressed: _prolonger, child: const Text('Prolonger le contrat')),
+        TextButton(
+          onPressed: () async {
+            if (await confirmer(context, 'Libérer ${j.complet} ?', 'Il quittera le club immédiatement.', 'Libérer')) {
+              liberer(m, j);
+              if (mounted) Navigator.pop(context);
+            }
+          },
+          child: const Text('Libérer', style: TextStyle(color: Colors.redAccent)),
+        ),
+      ]),
+    ];
+  }
+
+  Future<void> _prolonger() async {
+    var salaire = salaireDemande(m, j);
+    var annees = 2;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('Prolonger ${j.complet}'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Salaire proposé : ${euros(salaire)} par mois'),
+            Slider(
+              value: salaire.toDouble(),
+              min: 0,
+              max: (salaireDemande(m, j) * 2 + 100).toDouble(),
+              divisions: 40,
+              onChanged: (v) => set(() => salaire = v.round() ~/ 10 * 10),
+            ),
+            Text('Durée : ${pluriel(annees, 'saison')}'),
+            Slider(value: annees.toDouble(), min: 1, max: 4, divisions: 3, onChanged: (v) => set(() => annees = v.round())),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Proposer')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final r = prolonger(m, j, salaire, annees);
+    await information(context, r.accepte ? 'Accord !' : 'Refus', r.raison);
+    setState(() {});
+  }
+
+  Future<void> _offre() async {
+    final club = clubDe(m, j);
+    final niv = m.niveauClub(m.moi);
+    final plein = pleinTemps(niv);
+    final (la, lo) = domicile(m, j);
+    final dist = distanceKm(la, lo, m.monClub.lat, m.monClub.lon);
+    var salaire = salaireDemande(m, j);
+    var annees = 2;
+    var emploi = false;
+    var indemnite = indemniteDemandee(m, j);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('Proposition à ${j.complet}'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Il habite à ${dist.round()} km de ton club.'),
+              if (club != null) Text('Son club : ${club.nom} (niveau ${m.niveauClub(club.idx)}).'),
+              const SizedBox(height: 10),
+              Text('Salaire : ${salaire == 0 ? 'aucun (amateur)' : '${euros(salaire)} par mois'}'),
+              Slider(
+                value: salaire.toDouble(),
+                min: 0,
+                max: (salaireDemande(m, j) * 2 + 200).toDouble(),
+                divisions: 40,
+                onChanged: (v) => set(() => salaire = v.round() ~/ 10 * 10),
+              ),
+              Text('Durée : ${pluriel(annees, 'saison')}'),
+              Slider(value: annees.toDouble(), min: 1, max: 4, divisions: 3, onChanged: (v) => set(() => annees = v.round())),
+              if (club != null) ...[
+                Text('Somme versée à son club : ${euros(indemnite)}'),
+                Slider(
+                  value: indemnite.toDouble(),
+                  min: 0,
+                  max: (indemniteDemandee(m, j) * 2 + 500).toDouble(),
+                  divisions: 40,
+                  onChanged: (v) => set(() => indemnite = v.round() ~/ 10 * 10),
+                ),
+              ],
+              if (!plein)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: emploi,
+                  onChanged: emploisLibres(m) > 0 ? (v) => set(() => emploi = v!) : null,
+                  title: const Text('Lui trouver un emploi chez un partenaire'),
+                  subtitle: Text('${emploisLibres(m)} emploi(s) disponible(s)'),
+                ),
+              const SizedBox(height: 6),
+              Text('Trésorerie du club : ${euros(m.monClub.solde)}', style: const TextStyle(fontSize: 12)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Envoyer')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (indemnite > m.monClub.solde) {
+      await information(context, 'Pas assez d\'argent', 'Le club ne peut pas payer ${euros(indemnite)}.');
+      return;
+    }
+    final p = Proposition(salaire, annees, emploi, indemnite);
+    final r = evaluer(m, j, p);
+    if (r.accepte) {
+      if (club != null) toucher(m, club);
+      signer(m, j, p);
+    }
+    if (!mounted) return;
+    await information(context, r.accepte ? 'Accord !' : 'Refus', r.raison);
+    setState(() {});
+  }
+}

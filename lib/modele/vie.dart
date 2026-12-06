@@ -1,0 +1,656 @@
+// La vie du jeu : une semaine (entraînement, matchs, blessures, finances), puis la fin de
+// saison (montées et descentes, vieillissement, retraites, jeunes, budgets).
+import 'dart:math';
+import 'joueur.dart';
+import 'club.dart';
+import 'monde.dart';
+import 'creation.dart';
+import '../moteur.dart' show Match, Camp;
+
+// ------------------------------------------------------------------ feuille de match
+
+// Les joueurs disponibles d'un club, les meilleurs d'abord, dans la limite de la feuille.
+List<Joueur> feuilleDe(Monde m, int c) {
+  final eff = m.effectifDe(c).where((j) => j.disponible).toList();
+  final club = m.clubs[c];
+  final taille = tailleFeuille(m.niveauClub(c));
+  final choisis = <Joueur>[];
+  // D'abord les titulaires choisis par l'entraîneur, puis deux joueurs par poste, puis le reste.
+  for (final id in club.titulaires) {
+    final j = eff.where((x) => x.id == id).firstOrNull;
+    if (j != null && !choisis.contains(j)) choisis.add(j);
+  }
+  for (final p in ordrePostes) {
+    final l = eff.where((j) => j.poste == p && !choisis.contains(j)).toList()
+      ..sort((a, b) => (b.note * b.condition).compareTo(a.note * a.condition));
+    choisis.addAll(l.take(max(0, 2 - choisis.where((j) => j.poste == p).length)));
+  }
+  final reste = eff.where((j) => !choisis.contains(j)).toList()
+    ..sort((a, b) => b.note.compareTo(a.note));
+  choisis.addAll(reste);
+  return choisis.take(taille).toList();
+}
+
+const couleursClubs = [
+  0xFF1E88E5, 0xFFE53935, 0xFF43A047, 0xFFFDD835, 0xFF8E24AA, 0xFFFB8C00, 0xFF00ACC1,
+  0xFF880E4F, 0xFF283593, 0xFF6D4C41, 0xFFEC407A, 0xFFECEFF1, 0xFF455A64, 0xFF7CB342,
+];
+
+int couleurClub(Club c) => couleursClubs[c.graine % couleursClubs.length];
+
+Camp campDe(Monde m, int c) {
+  final club = m.clubs[c];
+  final f = feuilleDe(m, c);
+  final tit = [for (final id in club.titulaires) ...f.where((j) => j.id == id)];
+  final t7 = f.where((j) => j.id == club.tireur7m).firstOrNull;
+  return Camp(club.nom, couleurClub(club), f, club.tactique.copie(), titulaires: tit, tireur7m: t7);
+}
+
+// L'équipe qui joue : l'effectif du club pour l'équipe première ; pour une réserve,
+// un effectif à part, de son niveau (toujours le même grâce à la graine).
+Camp campDeEquipe(Monde m, int e) {
+  final q = m.equipes[e];
+  if (q.numero == 1) return campDe(m, q.club);
+  final club = m.clubs[q.club];
+  final niv = m.niveauDe(e);
+  final eff = genererEffectif(Random(club.graine * 31 + q.numero), q.force, niv, m.saison, null);
+  return Camp(m.nomEquipe(e), couleurClub(club), eff.take(tailleFeuille(niv)).toList(), club.tactique.copie());
+}
+
+// ------------------------------------------------------------------ après un match détaillé
+
+void enregistrerMatch(Monde m, Match match, Random r) {
+  for (final camp in [match.a, match.b]) {
+    for (final j in camp.feuille) {
+      final s = match.stats[j]!;
+      if (s.minutes < 1) continue;
+      j.matchs++;
+      j.carriereMatchs++;
+      j.buts += s.buts;
+      j.carriereButs += s.buts;
+      j.arrets += s.arrets;
+      j.exclusions += s.exclusions;
+      j.sommeNotes += s.note(j);
+      final perte = (s.minutes / 60) * (22 - j.v(Attr.endurance) * 0.5);
+      j.forme = max(20, j.forme - perte.round());
+    }
+  }
+  for (final j in match.blesses) {
+    final club = m.clubs.where((c) => c.effectif?.contains(j) ?? false).firstOrNull;
+    blesser(j, club, r, m);
+  }
+}
+
+void blesser(Joueur j, Club? club, Random r, Monde m) {
+  final medecin = club?.effet(Role.medecin) ?? 0;
+  final kine = club?.effet(Role.kine) ?? 0;
+  final infirmerie = (club?.palier(Inst.infirmerie) ?? 0) / 5;
+  final x = r.nextDouble();
+  final grave = 0.08 * (1 - medecin * 0.5);
+  final gravite = x < grave ? Gravite.grave : x < grave + 0.22 ? Gravite.moyenne : Gravite.legere;
+  final types = [for (var i = 0; i < typesBlessure.length; i++) if (typesBlessure[i].gravite == gravite) i];
+  final t = types[r.nextInt(types.length)];
+  final info = typesBlessure[t];
+  final duree = (info.minSem + r.nextInt(info.maxSem - info.minSem + 1)) *
+      (1 - kine * 0.25 - infirmerie * 0.15);
+  j.blessure = Blessure(t, max(1, duree.round()) + 1); // +1 : la semaine en cours
+  if (club != null && club.idx == m.moi) {
+    m.message('Blessure : ${j.complet}',
+        '${j.complet} souffre de : ${info.nom.toLowerCase()}. '
+        'Indisponible environ ${j.blessure!.semaines} semaine${j.blessure!.semaines > 1 ? 's' : ''}.');
+  }
+}
+
+// ------------------------------------------------------------------ entraînement
+
+double _facteurAge(int age) => age <= 19
+    ? 1.6
+    : age <= 21
+        ? 1.3
+        : age <= 24
+            ? 1.0
+            : age <= 27
+                ? 0.6
+                : age <= 30
+                    ? 0.3
+                    : 0.1;
+
+const _physiques = [Attr.vitesse, Attr.endurance, Attr.force, Attr.detente];
+
+void entrainer(Club c, Random r, {double semaines = 1}) {
+  final eff = c.effectif;
+  if (eff == null) return;
+  final intensite = switch (c.intensite) {
+    Intensite.legere => 0.7,
+    Intensite.normale => 1.0,
+    Intensite.forte => 1.3,
+  };
+  final adj = c.effet(Role.adjoint), gbCoach = c.effet(Role.gardiens), prep = c.effet(Role.preparateur);
+  final muscu = c.palier(Inst.musculation) / 5;
+  for (final j in eff) {
+    if (!j.disponible) continue;
+    final base = 0.045 * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression * semaines;
+    final plafond = j.note >= j.potentiel;
+    for (final a in Attr.values) {
+      if (attrsGardien.contains(a) != (j.poste == Poste.gb) && attrsGardien.contains(a)) continue;
+      var g = base;
+      final focus = attrsTheme[c.theme]!;
+      g *= c.theme == Seance.equilibre ? 1 : (focus.contains(a) ? 2.2 : 0.5);
+      if (c.theme == Seance.recuperation) g *= 0.3;
+      if (c.travailIndiv[j.id] == a) g *= 2.5;
+      g *= attrsGardien.contains(a) ? 0.7 + gbCoach * 0.8 : 0.75 + adj * 0.5;
+      if (_physiques.contains(a)) g *= 1 + prep * 0.4 + muscu * 0.3;
+      g *= intensite;
+      if (plafond) g *= 0.08;
+      // Déclin avec l'âge : le physique d'abord, plus tard pour les gardiens.
+      var perte = 0.0;
+      final seuil = j.poste == Poste.gb ? 32 : 29;
+      if (j.age > seuil && (_physiques.contains(a) || attrsGardien.contains(a))) {
+        perte = 0.006 * pow(j.age - seuil, 1.4) * semaines * (1 - prep * 0.3);
+      }
+      final i = a.index;
+      j.progresFins[i] += g - perte;
+      while (j.progresFins[i] >= 1 && j.a[i] < 20) {
+        j.a[i]++;
+        j.progresFins[i] -= 1;
+      }
+      while (j.progresFins[i] <= -1 && j.a[i] > 1) {
+        j.a[i]--;
+        j.progresFins[i] += 1;
+      }
+      j.progresFins[i] = j.progresFins[i].clamp(-1.0, 1.0);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ une semaine
+
+// Joue la semaine : mon match (déjà joué et passé en paramètre, ou simulé ici), les autres
+// matchs, puis l'entraînement, les blessures, la forme, le moral et les finances.
+void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
+  m.semaine++;
+  final moi = m.monEquipe;
+  final maPoule = m.place.containsKey(moi) ? m.pouleDe(moi) : null;
+  for (final d in m.divisions) {
+    for (final p in d.poules) {
+      if (m.semaine > p.journees.length) continue;
+      for (final rc in p.journees[m.semaine - 1]) {
+        if (rc.jouee) continue;
+        if (identical(p, maPoule)) {
+          final match = (rc.concerne(moi) && monMatch != null)
+              ? monMatch
+              : (Match(campDeEquipe(m, rc.dom), campDeEquipe(m, rc.ext), r)
+                ..simuler());
+          rc.bd = match.scoreA;
+          rc.be = match.scoreB;
+          enregistrerMatch(m, match, r);
+          if (rc.concerne(moi)) {
+            _apresMonMatch(m, rc, moi);
+            _recettesMatch(m, rc.dom == moi, r);
+          }
+        } else {
+          final (bd, be) = Monde.scoreRapide(m.forceReelle(rc.dom), m.forceReelle(rc.ext), r);
+          rc.bd = bd;
+          rc.be = be;
+        }
+      }
+    }
+  }
+
+  // Vie de mon club.
+  final c = m.monClub;
+  entrainer(c, r);
+  _blessuresEtForme(m, c, r, monClub: true);
+  // Les autres clubs dont l'effectif existe : forme et blessures seulement (léger).
+  for (final autre in m.clubs) {
+    if (autre.idx != m.moi && autre.effectif != null) _blessuresEtForme(m, autre, r);
+  }
+  _financesSemaine(m, r);
+  _chantier(m);
+  if (m.semaine == 1 || m.semaine == (m.nbJournees ~/ 2)) _versementsSponsors(m);
+  if (m.semaine == m.nbJournees - 4) {
+    final fins = m.effectifDe(m.moi).where((j) => j.salaire > 0 && j.finContrat <= m.saison).toList();
+    if (fins.isNotEmpty) {
+      m.message('Contrats qui se terminent',
+          'Ces joueurs partiront en fin de saison si vous ne prolongez pas leur contrat '
+          '(fiche du joueur) : ${fins.map((j) => j.complet).join(', ')}.');
+    }
+  }
+}
+
+void _apresMonMatch(Monde m, Rencontre rc, int moi) {
+  final pour = rc.dom == moi ? rc.bd! : rc.be!;
+  final contre = rc.dom == moi ? rc.be! : rc.bd!;
+  final delta = pour > contre ? 6 : pour == contre ? 0 : -5;
+  final c = m.monClub;
+  for (final j in m.effectifDe(m.moi)) {
+    var d = delta.toDouble();
+    if (j.infoP.pression < 0 && delta < 0) d *= 1.6;
+    j.moral = (j.moral + d).round().clamp(0, 100);
+  }
+  // Le président juge le résultat selon la force de l'adversaire.
+  final adv = rc.dom == moi ? rc.ext : rc.dom;
+  final attendu = 1 / (1 + exp(-(m.forceReelle(moi) - m.forceReelle(adv)) * 0.5));
+  final res = pour > contre ? 1.0 : pour == contre ? 0.5 : 0.0;
+  m.confiance = (m.confiance + (res - attendu) * 4).round().clamp(0, 100);
+  c.reputation = (c.reputation + (pour > contre ? 0.3 : -0.2)).round().clamp(1, 100);
+}
+
+void _blessuresEtForme(Monde m, Club c, Random r, {bool monClub = false}) {
+  final eff = c.effectif!;
+  final kine = c.effet(Role.kine), prep = c.effet(Role.preparateur);
+  final infirmerie = c.palier(Inst.infirmerie) / 5;
+  final intensite = c.intensite == Intensite.forte ? 1.5 : c.intensite == Intensite.legere ? 0.6 : 1.0;
+  for (final j in eff) {
+    if (j.blessure != null) {
+      j.blessure!.semaines--;
+      if (j.blessure!.semaines <= 0) {
+        j.blessure = null;
+        j.forme = 60;
+        if (monClub) m.message('Retour de blessure', '${j.complet} est de nouveau disponible.');
+      }
+      continue;
+    }
+    // Récupération de la semaine (moins si l'entraînement est intense).
+    var recup = 14 + kine * 8 + infirmerie * 6 + prep * 4;
+    if (c.theme == Seance.recuperation) recup += 10;
+    recup -= (intensite - 1) * 10;
+    j.forme = min(100, j.forme + recup.round());
+    // Blessure à l'entraînement (rare).
+    final risque = 0.004 * intensite * (1.5 - j.robustesse / 20) * (1 - prep * 0.4) *
+        (j.forme < 50 ? 1.6 : 1);
+    if (r.nextDouble() < risque) blesser(j, c, r, m);
+    // Moral : le temps de jeu compte (selon la personnalité).
+    if (monClub && m.semaine > 4) {
+      final attendu = j.note >= _noteTitulaire(eff, j.poste) - 0.5;
+      final joue = j.matchs >= (m.semaine - 1) * 0.5;
+      if (attendu && !joue) j.moral = max(0, j.moral - (3 * j.infoP.moralBanc).round());
+      if (joue) j.moral = min(100, j.moral + 1);
+    }
+    j.moral += ((65 - j.moral) * 0.05).round();
+  }
+}
+
+double _noteTitulaire(List<Joueur> eff, Poste p) {
+  final l = eff.where((j) => j.poste == p).map((j) => j.note).toList()..sort();
+  return l.isEmpty ? 0 : l.last;
+}
+
+// ------------------------------------------------------------------ finances
+
+int masseSalariale(Club c) =>
+    (c.effectif ?? []).fold(0, (s, j) => s + j.salaire) + c.staff.fold(0, (s, x) => s + x.salaire);
+
+int fraisFonctionnement(int niveau) => (budgetTypique(niveau) * 0.22 / 30).round();
+
+void _financesSemaine(Monde m, Random r) {
+  final c = m.monClub;
+  final niv = m.niveauClub(m.moi);
+  final depenses = masseSalariale(c) * 12 / 52 + fraisFonctionnement(niv);
+  c.solde -= depenses;
+  if (c.solde < 0 && m.semaine % 4 == 0) {
+    m.message('Trésorerie dans le rouge',
+        'Le trésorier s\'inquiète : le compte du club est à ${c.solde.round()} €. '
+        'Il faut réduire les salaires ou trouver de nouveaux partenaires.');
+    m.confiance = max(0, m.confiance - 3);
+  }
+}
+
+int spectateurs(Monde m) {
+  final c = m.monClub;
+  final niv = m.niveauClub(m.moi);
+  final base = const {1: 4000, 2: 1800, 3: 900, 4: 500, 5: 300, 6: 180, 7: 130, 8: 100}[niv] ?? 60;
+  final attrait = (0.6 + c.reputation / 100) * (1 + 0.1 * c.palier(Inst.parking));
+  return min(capaciteSalle[c.palier(Inst.salle)], (base * attrait).round());
+}
+
+int prixPlace(int niveau) => niveau <= 2 ? 15 : niveau <= 5 ? 8 : niveau <= 8 ? 5 : 3;
+
+void _recettesMatch(Monde m, bool domicile, Random r) {
+  if (!domicile) return;
+  final c = m.monClub;
+  final niv = m.niveauClub(m.moi);
+  final s = spectateurs(m);
+  final recette = s * prixPlace(niv) + s * (1 + c.palier(Inst.buvette)) * 0.8;
+  c.solde += recette;
+}
+
+void _versementsSponsors(Monde m) {
+  final c = m.monClub;
+  final total = c.sponsors.fold(0, (s, x) => s + x.montant) / 2;
+  c.solde += total;
+  m.message('Versement des partenaires', 'Les partenaires ont versé ${total.round()} €.');
+}
+
+void _chantier(Monde m) {
+  final c = m.monClub;
+  final ch = c.chantier;
+  if (ch == null) return;
+  if (ch.$3 <= 1) {
+    c.inst[ch.$1] = ch.$2;
+    c.chantier = null;
+    m.message('Travaux terminés', '${nomInst[Inst.values[ch.$1]]} : palier ${ch.$2} terminé !');
+  } else {
+    c.chantier = (ch.$1, ch.$2, ch.$3 - 1);
+  }
+}
+
+// ------------------------------------------------------------------ fin de saison
+
+class Bilan {
+  final List<String> lignes = [];
+}
+
+Bilan finDeSaison(Monde m, Random r) {
+  final bilan = Bilan();
+  final niveauAvant = m.niveauClub(m.moi);
+  // 1. Palmarès et mon classement.
+  final maPoule = m.pouleDe(m.monEquipe);
+  final cl = m.classement(maPoule);
+  final monRang = cl.indexWhere((l) => l.equipe == m.monEquipe) + 1;
+  bilan.lignes.add('${m.monClub.nom} termine ${monRang == 1 ? '1er' : '${monRang}e'} '
+      'de ${m.divisionDe(m.monEquipe).nom} (${maPoule.nom}).');
+  if (monRang == 1) {
+    m.monClub.palmares.add('${m.saison}-${m.saison + 1} : champion de ${m.divisionDe(m.monEquipe).nom}');
+  }
+  // 2. Montées et descentes.
+  _monteesDescentes(m, r);
+  final niveauApres = m.niveauClub(m.moi);
+  if (niveauApres < niveauAvant) {
+    bilan.lignes.add('MONTÉE ! La saison prochaine : ${m.divisionDe(m.monEquipe).nom}.');
+    m.monClub.palmares.add('${m.saison}-${m.saison + 1} : montée en ${m.divisionDe(m.monEquipe).nom}');
+    m.confiance = min(100, m.confiance + 25);
+    if (estPro(niveauApres) && !estPro(niveauAvant)) {
+      final ancien = m.monClub.nom;
+      m.monClub.nom = nomProInvente(ancien, m.monClub.graine);
+      bilan.lignes.add('Le club devient professionnel et prend un nouveau nom : ${m.monClub.nom}.');
+    }
+  } else if (niveauApres > niveauAvant) {
+    bilan.lignes.add('Descente… La saison prochaine : ${m.divisionDe(m.monEquipe).nom}.');
+    m.confiance = max(0, m.confiance - 20);
+  }
+  // 3. Les joueurs : âge, progrès des autres clubs, retraites, contrats, jeunes.
+  for (final c in m.clubs) {
+    final eff = c.effectif;
+    if (eff == null) continue;
+    if (c.idx != m.moi) entrainer(c, r, semaines: 30);
+    final niv = m.niveauClub(c.idx);
+    for (final j in [...eff]) {
+      j.age++;
+      j.forme = 100;
+      j.moral = 70;
+      if (_prendSaRetraite(j, niv, r)) {
+        eff.remove(j);
+        _retraite(m, c, j, r, bilan);
+      } else if (c.idx == m.moi && niv >= 6) {
+        // Amateur : il reprend sa licence, sauf s'il est malheureux (ou s'il part, simplement).
+        if (j.moral < 35 || r.nextDouble() < 0.06) {
+          eff.remove(j);
+          m.libres.add(j);
+          bilan.lignes.add(j.moral < 35
+              ? '${j.complet}, mécontent de son temps de jeu, ne reprend pas sa licence.'
+              : '${j.complet} déménage pour raisons personnelles et quitte le club.');
+        }
+      } else if (j.finContrat <= m.saison) {
+        if (c.idx == m.moi) {
+          eff.remove(j);
+          j.emploi = false;
+          m.libres.add(j);
+          bilan.lignes.add('${j.complet} quitte le club (fin de contrat).');
+        } else {
+          j.finContrat = m.saison + 1 + r.nextInt(3);
+        }
+      }
+      j.remiseAZeroSaison();
+    }
+    _jeunes(m, c, niv, r, bilan);
+  }
+  for (final j in m.libres) {
+    j.age++;
+  }
+  m.libres.removeWhere((j) => j.age > 36 || r.nextDouble() < 0.15);
+  // Nouveaux joueurs libres pour garder un marché vivant.
+  for (var i = 0; i < 60; i++) {
+    final n = 1 + r.nextInt(12);
+    final j = creerJoueur(r, ordrePostes[r.nextInt(7)], noteDuNiveau(n) - 0.5, m.saison + 1);
+    j.salaire = salaireJoueur(j, n, r);
+    m.libres.add(j);
+  }
+  // 4. Forces des équipes lointaines : elles se rapprochent de leur nouveau niveau.
+  for (var e = 0; e < m.equipes.length; e++) {
+    final q = m.equipes[e];
+    final cible = noteDuNiveau(m.niveauDe(e));
+    q.force = q.force * 0.6 + cible * 0.4 + (r.nextDouble() - 0.5) * 0.8;
+  }
+  // 5. Budget de la nouvelle saison : subventions et partenaires (selon le niveau).
+  _nouveauBudget(m, niveauApres, r, bilan);
+  // 6. Nouvelle saison.
+  m.saison++;
+  m.semaine = 0;
+  m.nouveauxCalendriers(r);
+  for (final e in m.pouleDe(m.monEquipe).equipes) {
+    m.effectifDe(m.equipes[e].club);
+  }
+  if (m.confiance < 8) {
+    m.limoge = true;
+    bilan.lignes.add('Le président a perdu confiance : vous êtes remercié.');
+  }
+  m.objectif = objectifSaison(m);
+  m.message('Nouvelle saison ${m.saison}-${m.saison + 1}',
+      '${bilan.lignes.join('\n')}\n\nObjectif fixé par le président : ${m.objectif}.');
+  return bilan;
+}
+
+bool _prendSaRetraite(Joueur j, int niveau, Random r) {
+  final debut = niveau <= 2 ? 32 : niveau <= 5 ? 33 : 34;
+  if (j.age < debut) return false;
+  var p = 0.12 + (j.age - debut) * 0.14;
+  if (j.blessure != null && j.blessure!.info.gravite == Gravite.grave) p += 0.2;
+  return r.nextDouble() < p || j.age >= 41;
+}
+
+void _retraite(Monde m, Club c, Joueur j, Random r, Bilan bilan) {
+  final mental = (j.v(Attr.vision) + j.v(Attr.leadership) + j.v(Attr.sangFroid)) / 3;
+  final interesse = mental >= 12 ||
+      j.perso == Personnalite.leader ||
+      j.perso == Personnalite.professionnel ||
+      j.perso == Personnalite.fidele;
+  if (c.idx == m.moi) bilan.lignes.add('${j.complet} prend sa retraite à ${j.age} ans.');
+  if (interesse && r.nextDouble() < 0.5) {
+    final role = j.poste == Poste.gb
+        ? Role.gardiens
+        : j.v(Attr.endurance) + j.v(Attr.force) > 30
+            ? Role.preparateur
+            : (r.nextBool() ? Role.adjoint : Role.recruteur);
+    final mb = creerMembre(r, role, m.niveauClub(c.idx), m.saison + 1, ancien: j);
+    m.staffLibre.add(mb);
+    if (c.idx == m.moi) {
+      m.message('Un ancien veut rester au club',
+          '${j.complet} aimerait devenir ${nomRole[role]!.toLowerCase()} '
+          '(compétence ${mb.competence}/20). Vous le trouverez dans l\'onglet Staff.');
+    }
+  }
+}
+
+void _jeunes(Monde m, Club c, int niv, Random r, Bilan bilan) {
+  final moi = c.idx == m.moi;
+  final palier = c.palier(Inst.formation);
+  final resp = c.effet(Role.formation);
+  final nb = moi ? 1 + palier + (resp > 0 ? 1 : 0) + r.nextInt(2) : 1 + r.nextInt(2);
+  for (var i = 0; i < min(nb, 6); i++) {
+    final p = ordrePostes[r.nextInt(7)];
+    final qualite = noteDuNiveau(niv) - 3.2 + palier * 0.5 + resp * 2 + r.nextDouble() * 2;
+    final j = creerJoueur(r, p, qualite, m.saison + 1, age: 16 + r.nextInt(3));
+    j.potentiel = (j.note + 3 + r.nextDouble() * (4 + palier + resp * 4)).round().clamp(j.noteEntiere, 20);
+    j.salaire = 0;
+    j.finContrat = m.saison + 3;
+    c.effectif!.add(j);
+    if (moi) bilan.lignes.add('Nouveau jeune du centre : ${j.complet} (${nomPoste[p]}, ${j.age} ans).');
+  }
+}
+
+void _nouveauBudget(Monde m, int niv, Random r, Bilan bilan) {
+  final c = m.monClub;
+  final subv = (budgetTypique(niv) * 0.3 * (0.85 + r.nextDouble() * 0.3)).round();
+  c.solde += subv;
+  bilan.lignes.add('Subventions (mairie, département, région) : $subv €.');
+  c.sponsors.removeWhere((s) => s.finSaison <= m.saison);
+  final cible = niv <= 2 ? 8 : niv <= 5 ? 5 : niv <= 8 ? 3 : 2;
+  final bonus = c.palier(Inst.buvette);
+  while (c.sponsors.length < cible + bonus ~/ 2) {
+    final s = creerSponsor(r, c.ville ?? c.nom, niv, m.saison + 1);
+    c.sponsors.add(s);
+    bilan.lignes.add('Nouveau partenaire : ${s.nom} (${s.montant} €/saison'
+        '${s.emplois > 0 ? ', ${s.emplois} emploi${s.emplois > 1 ? 's' : ''} pour des joueurs' : ''}).');
+  }
+  if (niv <= 8) c.solde += 25 * 150; // licences
+}
+
+// ------------------------------------------------------------------ montées et descentes
+
+// Divisions « parentes » (au-dessus) d'une division.
+int? parent(Monde m, int d) {
+  final x = m.divisions[d];
+  int? meilleur;
+  for (var i = 0; i < m.divisions.length; i++) {
+    final y = m.divisions[i];
+    if (y.niveau >= x.niveau) continue;
+    final ok = x.niveau <= 5
+        ? y.niveau <= 5
+        : x.comite >= 0
+            ? (y.comite == x.comite || (y.comite < 0 && y.ligue == x.ligue && y.ligue >= 0))
+            : (y.comite < 0 && (y.ligue == x.ligue || y.niveau <= 5));
+    if (ok && (meilleur == null || y.niveau > m.divisions[meilleur].niveau)) meilleur = i;
+  }
+  return meilleur;
+}
+
+// Division d'accueil, en dessous, pour une équipe qui descend de la division d.
+int? enfantPour(Monde m, int d, int equipe) {
+  final x = m.divisions[d];
+  final club = m.clubs[m.equipes[equipe].club];
+  int? res;
+  for (var i = 0; i < m.divisions.length; i++) {
+    final y = m.divisions[i];
+    if (y.niveau <= x.niveau) continue;
+    final ok = y.niveau <= 5
+        ? x.niveau <= 5
+        : y.comite >= 0
+            ? y.comite == club.comite && (x.comite == y.comite || x.comite < 0)
+            : y.ligue == club.ligue && (x.ligue == y.ligue || x.niveau <= 5);
+    if (ok && (res == null || y.niveau < m.divisions[res].niveau)) res = i;
+  }
+  return res;
+}
+
+bool _peutMonter(Monde m, int e, int niveauCible) {
+  final q = m.equipes[e];
+  if (q.numero == 1) return true;
+  if (niveauCible <= 4) return false; // les réserves s'arrêtent en Nationale 3
+  for (var i = 0; i < m.equipes.length; i++) {
+    final o = m.equipes[i];
+    if (o.club == q.club && o.numero < q.numero && m.niveauDe(i) <= niveauCible) return false;
+  }
+  return true;
+}
+
+void _monteesDescentes(Monde m, Random r) {
+  final nd = m.divisions.length;
+  final parents = [for (var d = 0; d < nd; d++) parent(m, d)];
+  final montees = <int, int>{}; // équipe -> division d'arrivée
+  final descentes = <int, int>{};
+  final classements = [
+    for (final d in m.divisions) [for (final p in d.poules) m.classement(p)]
+  ];
+  // Montées : le premier « autorisé » de chaque poule (D2 : les deux premiers ; N1 : les deux
+  // meilleurs premiers de poule).
+  final premiersN1 = <Ligne>[];
+  for (var d = 0; d < nd; d++) {
+    final par = parents[d];
+    if (par == null) continue;
+    final niv = m.divisions[d].niveau;
+    for (final cl in classements[d]) {
+      final nb = niv == 2 ? 2 : 1;
+      var pris = 0;
+      for (final l in cl) {
+        if (pris >= nb) break;
+        if (!_peutMonter(m, l.equipe, m.divisions[par].niveau)) continue;
+        if (niv == 3) {
+          premiersN1.add(l);
+        } else {
+          montees[l.equipe] = par;
+        }
+        pris++;
+      }
+    }
+  }
+  premiersN1.sort((a, b) => (b.pts / max(1, b.j)).compareTo(a.pts / max(1, a.j)));
+  for (final l in premiersN1.take(2)) {
+    montees[l.equipe] = parents[m.place[l.equipe]!.$1]!;
+  }
+  // Descentes, du haut vers le bas, pour garder la taille des divisions.
+  final ordre = List.generate(nd, (i) => i)..sort((a, b) => m.divisions[a].niveau.compareTo(m.divisions[b].niveau));
+  for (final d in ordre) {
+    final div = m.divisions[d];
+    final arrivent = montees.values.where((x) => x == d).length + descentes.values.where((x) => x == d).length;
+    final partent = montees.entries.where((e) => m.place[e.key]!.$1 == d).length;
+    var aDescendre = arrivent - partent;
+    if (aDescendre <= 0) continue;
+    final parPoule = (aDescendre / div.poules.length).ceil();
+    for (var p = 0; p < div.poules.length && aDescendre > 0; p++) {
+      final cl = classements[d][p].reversed.toList();
+      var n = 0;
+      for (final l in cl) {
+        if (n >= parPoule || aDescendre <= 0) break;
+        if (montees.containsKey(l.equipe)) continue;
+        final cible = enfantPour(m, d, l.equipe);
+        if (cible == null) continue; // pas de division en dessous : l'équipe reste
+        descentes[l.equipe] = cible;
+        n++;
+        aDescendre--;
+      }
+    }
+  }
+  // Déplacements, puis redécoupage des poules (par géographie).
+  final arrivees = <int, List<int>>{};
+  for (final e in [...montees.entries, ...descentes.entries]) {
+    final (d, p) = m.place[e.key]!;
+    m.divisions[d].poules[p].equipes.remove(e.key);
+    arrivees.putIfAbsent(e.value, () => []).add(e.key);
+  }
+  for (final e in arrivees.entries) {
+    final div = m.divisions[e.key];
+    final toutes = [for (final p in div.poules) ...p.equipes, ...e.value];
+    _redecouper(m, div, toutes);
+  }
+  m.indexer();
+}
+
+void _redecouper(Monde m, Division div, List<int> equipes) {
+  final k = div.poules.length;
+  if (k == 1) {
+    div.poules.first.equipes = equipes;
+    return;
+  }
+  // Tri ouest -> est, puis découpage en k groupes de tailles égales.
+  equipes.sort((a, b) => m.clubs[m.equipes[a].club].lon.compareTo(m.clubs[m.equipes[b].club].lon));
+  final taille = (equipes.length / k).ceil();
+  for (var i = 0; i < k; i++) {
+    div.poules[i].equipes = equipes.skip(i * taille).take(taille).toList();
+  }
+  div.poules.removeWhere((p) => p.equipes.length < 2);
+}
+
+// Nom d'un club qui devient pro : on garde la ville, on invente le reste.
+String nomProInvente(String nom, int graine) {
+  const bruit = {
+    'HB', 'HBC', 'HANDBALL', 'HAND', 'CLUB', 'AS', 'US', 'ASSOCIATION', 'SPORTIVE', 'SPORTIF',
+    'ES', 'CS', 'SC', 'AL', 'ENTENTE', 'UNION', 'STADE', 'OLYMPIQUE', 'RACING', 'ASPTT', 'CERCLE',
+    'DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'ENT.', 'ENT', 'BALL', 'AMICALE', 'LAIQUE', 'JS', 'USM',
+  };
+  final mots = nom.split(RegExp(r'\s+')).where((w) => !bruit.contains(w.toUpperCase())).toList();
+  final ville = mots.isEmpty ? nom : mots.join(' ');
+  const formes = ['Olympique {v}', 'Racing {v}', '{v} Atlas Handball', 'Élan {v}', '{v} Titans HB',
+    '{v} Hand Avenir', 'Cercle {v}', '{v} Vikings', 'Avenir {v}', '{v} Lions Handball'];
+  return formes[graine % formes.length].replaceAll('{v}', ville);
+}

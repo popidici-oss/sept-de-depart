@@ -1,0 +1,365 @@
+// Le monde du jeu : tous les clubs de la pyramide FFHB, les divisions et leurs poules,
+// la saison semaine par semaine, les montées et descentes.
+//
+// Astuce de légèreté : l'effectif d'un club n'est fabriqué (à partir d'une graine fixe) que
+// lorsqu'on en a besoin ; seuls les effectifs « touchés » sont sauvegardés. Les clubs lointains
+// ne sont représentés que par une force moyenne.
+import 'dart:math';
+import 'joueur.dart';
+import 'club.dart';
+
+class Club {
+  final int idx;
+  String nom;
+  final String? ville;
+  final int ligue, comite;
+  final double lat, lon;
+  final int graine;
+  int reputation; // 0 à 100
+  double solde = 0; // trésorerie (euros)
+  final List<Sponsor> sponsors = [];
+  final List<int> inst = List.filled(Inst.values.length, 0); // palier de chaque installation
+  final List<Membre> staff = [];
+  List<Joueur>? effectif; // null = pas encore fabriqué
+  Tactique tactique = Tactique();
+  Seance theme = Seance.equilibre;
+  Intensite intensite = Intensite.normale;
+  final Map<int, Attr> travailIndiv = {}; // id du joueur -> caractéristique travaillée
+  int? capitaine, tireur7m;
+  List<int> titulaires = []; // ids choisis par l'entraîneur (sinon composition automatique)
+  final List<String> palmares = [];
+  // Construction en cours : installation, palier visé, semaines restantes.
+  (int, int, int)? chantier;
+
+  Club(this.idx, this.nom, this.ville, this.ligue, this.comite, this.lat, this.lon, this.graine,
+      this.reputation);
+
+  int palier(Inst i) => inst[i.index];
+  int get emploisDisponibles => sponsors.fold(0, (s, x) => s + x.emplois);
+  Membre? staffDe(Role r) {
+    Membre? m;
+    for (final s in staff) {
+      if (s.role == r && (m == null || s.competence > m.competence)) m = s;
+    }
+    return m;
+  }
+
+  // Effet d'un rôle du staff : 0 (personne) à 1 (excellent).
+  double effet(Role r) => (staffDe(r)?.competence ?? 0) / 20;
+
+  Map<String, dynamic> versJson() => {
+        'rep': reputation, 'solde': solde.round(),
+        'sp': [for (final s in sponsors) s.versJson()],
+        'inst': inst, 'staff': [for (final m in staff) m.versJson()],
+        'eff': effectif == null ? null : [for (final j in effectif!) j.versJson()],
+        'tac': tactique.versJson(), 'th': theme.index, 'int': intensite.index,
+        'ti': travailIndiv.map((k, v) => MapEntry('$k', v.index)),
+        'cap': capitaine, 't7': tireur7m, 'tit': titulaires, 'pal': palmares,
+        'ch': chantier == null ? null : [chantier!.$1, chantier!.$2, chantier!.$3],
+        'nom': nom,
+      };
+
+  void chargerJson(Map<String, dynamic> j) {
+    reputation = j['rep'];
+    solde = (j['solde'] as num).toDouble();
+    sponsors.addAll([for (final s in j['sp']) Sponsor.depuisJson(s)]);
+    for (var i = 0; i < inst.length; i++) {
+      inst[i] = j['inst'][i];
+    }
+    staff.addAll([for (final m in j['staff']) Membre.depuisJson(m)]);
+    if (j['eff'] != null) effectif = [for (final x in j['eff']) Joueur.depuisJson(x)];
+    tactique = Tactique.depuisJson(j['tac']);
+    theme = Seance.values[j['th']];
+    intensite = Intensite.values[j['int']];
+    (j['ti'] as Map).forEach((k, v) => travailIndiv[int.parse(k)] = Attr.values[v]);
+    capitaine = j['cap'];
+    tireur7m = j['t7'];
+    titulaires = List<int>.from(j['tit']);
+    palmares.addAll(List<String>.from(j['pal']));
+    if (j['ch'] != null) chantier = (j['ch'][0], j['ch'][1], j['ch'][2]);
+    nom = j['nom'] ?? nom;
+  }
+}
+
+class EquipeJeu {
+  final int club;
+  final int numero; // 1 = équipe première, 2 = réserve…
+  double force; // note moyenne, utilisée quand l'effectif n'est pas fabriqué
+  EquipeJeu(this.club, this.numero, this.force);
+}
+
+class Rencontre {
+  final int dom, ext; // indices d'équipes
+  int? bd, be;
+  Rencontre(this.dom, this.ext, [this.bd, this.be]);
+  bool get jouee => bd != null;
+  bool concerne(int e) => dom == e || ext == e;
+  List versJson() => [dom, ext, bd, be];
+}
+
+class Poule {
+  String nom;
+  List<int> equipes;
+  List<List<Rencontre>> journees = [];
+  Poule(this.nom, this.equipes);
+}
+
+class Division {
+  final int niveau;
+  final String nom;
+  final int ligue, comite;
+  final List<Poule> poules;
+  Division(this.niveau, this.nom, this.ligue, this.comite, this.poules);
+}
+
+class Ligne {
+  final int equipe;
+  int j = 0, g = 0, n = 0, p = 0, bp = 0, bc = 0, pts = 0;
+  Ligne(this.equipe);
+  int get diff => bp - bc;
+}
+
+class Message {
+  final int saison, semaine;
+  final String titre, texte;
+  bool lu;
+  Message(this.saison, this.semaine, this.titre, this.texte, [this.lu = false]);
+  List versJson() => [saison, semaine, titre, texte, lu];
+}
+
+class Monde {
+  final List<String> nomsLigues, nomsComites;
+  final List<Club> clubs;
+  final List<EquipeJeu> equipes;
+  final List<Division> divisions;
+  final int moi; // indice de mon club
+  final int graine;
+  int saison; // année de début de saison (2026 = saison 2026-2027)
+  int semaine = 0; // 0 = avant-saison ; 1, 2… = journées
+  int confiance = 55; // confiance du président (0 à 100)
+  String objectif = '';
+  bool limoge = false;
+  final List<Joueur> libres = []; // joueurs sans club
+  final List<Membre> staffLibre = [];
+  final List<Message> messages = [];
+  // Position de chaque équipe : (division, poule).
+  final Map<int, (int, int)> place = {};
+
+  Monde(this.nomsLigues, this.nomsComites, this.clubs, this.equipes, this.divisions, this.moi,
+      this.graine, this.saison) {
+    indexer();
+  }
+
+  void indexer() {
+    place.clear();
+    for (var d = 0; d < divisions.length; d++) {
+      for (var p = 0; p < divisions[d].poules.length; p++) {
+        for (final e in divisions[d].poules[p].equipes) {
+          place[e] = (d, p);
+        }
+      }
+    }
+  }
+
+  Club get monClub => clubs[moi];
+  int get monEquipe => equipes.indexWhere((e) => e.club == moi && e.numero == 1);
+  Division divisionDe(int e) => divisions[place[e]!.$1];
+  Poule pouleDe(int e) => divisions[place[e]!.$1].poules[place[e]!.$2];
+  int niveauDe(int e) => place.containsKey(e) ? divisionDe(e).niveau : 13;
+  int niveauClub(int c) {
+    var n = 99;
+    for (var i = 0; i < equipes.length; i++) {
+      if (equipes[i].club == c && place.containsKey(i)) n = min(n, niveauDe(i));
+    }
+    return n == 99 ? 13 : n;
+  }
+
+  String nomEquipe(int e) {
+    final q = equipes[e];
+    return q.numero == 1 ? clubs[q.club].nom : '${clubs[q.club].nom} ${q.numero}';
+  }
+
+  String nomZone(Division d) => d.comite >= 0
+      ? nomsComites[d.comite]
+      : d.ligue >= 0
+          ? nomsLigues[d.ligue]
+          : 'National';
+
+  int get nbJournees =>
+      divisions.fold(0, (m, d) => d.poules.fold(m, (m2, p) => max(m2, p.journees.length)));
+  bool get saisonFinie => semaine >= nbJournees;
+
+  void message(String titre, String texte) {
+    messages.insert(0, Message(saison, semaine, titre, texte));
+    if (messages.length > 250) messages.removeLast();
+  }
+
+  // ------------------------------------------------------------------ effectifs
+
+  // Fabrique (une fois pour toutes) l'effectif d'un club.
+  List<Joueur> effectifDe(int c) {
+    final club = clubs[c];
+    if (club.effectif != null) return club.effectif!;
+    final niveau = niveauClub(c);
+    final e1 = equipes.indexWhere((e) => e.club == c && e.numero == 1);
+    final base = e1 >= 0 ? equipes[e1].force : noteDuNiveau(niveau);
+    club.effectif = genererEffectif(Random(club.graine), base, niveau, saison, club);
+    return club.effectif!;
+  }
+
+  // Note moyenne des 7 meilleurs joueurs disponibles, forme comprise.
+  double forceReelle(int e) {
+    final q = equipes[e];
+    final eff = clubs[q.club].effectif;
+    if (q.numero != 1 || eff == null) return q.force;
+    final notes = <double>[];
+    for (final p in ordrePostes) {
+      final dispo = eff.where((j) => j.poste == p && j.disponible).toList();
+      if (dispo.isEmpty) {
+        notes.add(3);
+        continue;
+      }
+      notes.add(dispo.map((j) => j.note * j.condition).reduce(max));
+    }
+    return notes.reduce((a, b) => a + b) / notes.length / 0.93;
+  }
+
+  // ------------------------------------------------------------------ calendrier
+
+  static List<List<Rencontre>> calendrier(List<int> eq, Random r) {
+    final l = [...eq]..shuffle(r);
+    if (l.length.isOdd) l.add(-1); // -1 = exempt
+    final n = l.length;
+    final aller = <List<Rencontre>>[];
+    for (var tour = 0; tour < n - 1; tour++) {
+      final j = <Rencontre>[];
+      for (var i = 0; i < n ~/ 2; i++) {
+        final x = l[i], y = l[n - 1 - i];
+        if (x < 0 || y < 0) continue;
+        j.add((tour + i).isEven ? Rencontre(x, y) : Rencontre(y, x));
+      }
+      aller.add(j);
+      l.insert(1, l.removeLast());
+    }
+    return [
+      ...aller,
+      for (final j in aller) [for (final m in j) Rencontre(m.ext, m.dom)]
+    ];
+  }
+
+  void nouveauxCalendriers(Random r) {
+    for (final d in divisions) {
+      for (final p in d.poules) {
+        p.journees = calendrier(p.equipes, r);
+      }
+    }
+  }
+
+  List<Ligne> classement(Poule p) {
+    final niveau = divisions[place[p.equipes.first]!.$1].niveau;
+    final (pv, pn, pd) = points(niveau);
+    final l = {for (final e in p.equipes) e: Ligne(e)};
+    for (final j in p.journees) {
+      for (final m in j.where((m) => m.jouee)) {
+        final d = l[m.dom], x = l[m.ext];
+        if (d == null || x == null) continue;
+        d.j++;
+        x.j++;
+        d.bp += m.bd!;
+        d.bc += m.be!;
+        x.bp += m.be!;
+        x.bc += m.bd!;
+        if (m.bd! > m.be!) {
+          d.g++;
+          x.p++;
+          d.pts += pv;
+          x.pts += pd;
+        } else if (m.bd! < m.be!) {
+          x.g++;
+          d.p++;
+          x.pts += pv;
+          d.pts += pd;
+        } else {
+          d.n++;
+          x.n++;
+          d.pts += pn;
+          x.pts += pn;
+        }
+      }
+    }
+    final res = l.values.toList()
+      ..sort((a, b) => b.pts != a.pts
+          ? b.pts.compareTo(a.pts)
+          : b.diff != a.diff
+              ? b.diff.compareTo(a.diff)
+              : b.bp.compareTo(a.bp));
+    return res;
+  }
+
+  // Score rapide d'un match lointain, à partir des forces.
+  static (int, int) scoreRapide(double fd, double fe, Random r) {
+    double gauss() {
+      final u = max(1e-9, r.nextDouble()), v = r.nextDouble();
+      return sqrt(-2 * log(u)) * cos(2 * pi * v);
+    }
+
+    final ecart = (fd - fe) * 2.4 + 0.9;
+    final d = (27.5 + ecart / 2 + gauss() * 3.6).round().clamp(10, 50);
+    final e = (27.5 - ecart / 2 + gauss() * 3.6).round().clamp(10, 50);
+    return (d, e);
+  }
+
+  Rencontre? monMatchDeLaSemaine() {
+    final e = monEquipe;
+    if (!place.containsKey(e)) return null;
+    final p = pouleDe(e);
+    if (semaine < 1 || semaine > p.journees.length) return null;
+    for (final m in p.journees[semaine - 1]) {
+      if (m.concerne(e)) return m;
+    }
+    return null; // exempt
+  }
+}
+
+// ------------------------------------------------------------------ fabrication d'un effectif
+
+const _composition = [
+  Poste.gb, Poste.gb, Poste.aig, Poste.aig, Poste.arg, Poste.arg, Poste.dc, Poste.dc,
+  Poste.ard, Poste.ard, Poste.aid, Poste.aid, Poste.piv, Poste.piv,
+];
+
+List<Joueur> genererEffectif(Random r, double base, int niveau, int saison, Club? club) {
+  final postes = [..._composition];
+  if (niveau <= 5) postes.addAll([Poste.arg, Poste.piv]);
+  if (niveau <= 2) postes.addAll([Poste.ard, Poste.dc]);
+  final pris = <String>{};
+  final numeros = <int>{};
+  final vus = <Poste>{};
+  final res = <Joueur>[];
+  for (final p in postes) {
+    final titulaire = vus.add(p);
+    final niv = base + (titulaire ? 0.7 : -1.0) + (r.nextDouble() - 0.5) * 1.6;
+    var num = p == Poste.gb ? (titulaire ? 1 : 12) : 2 + r.nextInt(30);
+    while (!numeros.add(num)) {
+      num = 2 + r.nextInt(40);
+    }
+    final j = creerJoueur(r, p, niv, saison, nomsPris: pris, numero: num);
+    j.salaire = salaireJoueur(j, niveau, r);
+    res.add(j);
+  }
+  return res;
+}
+
+int salaireJoueur(Joueur j, int niveau, Random r) {
+  final n = j.note / 10;
+  final base = switch (niveau) {
+    1 => 6000.0,
+    2 => 3000.0,
+    3 => 1200.0,
+    4 => 500.0,
+    5 => 200.0,
+    6 || 7 => 60.0,
+    _ => 0.0,
+  };
+  return (base * pow(n, 2.5) * (0.8 + r.nextDouble() * 0.4)).round() ~/ 10 * 10;
+}
