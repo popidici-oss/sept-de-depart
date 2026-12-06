@@ -116,11 +116,26 @@ class _FicheJoueurState extends State<FicheJoueur> {
     final c = m.monClub;
     if (!chezMoi) {
       return [
-        FilledButton.icon(
-          onPressed: _offre,
-          icon: const Icon(Icons.handshake),
-          label: const Text('Faire une proposition'),
-        ),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          FilledButton.icon(
+            onPressed: _offre,
+            icon: const Icon(Icons.handshake),
+            label: const Text('Faire une proposition'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => setState(() {
+              if (!m.suivis.remove(j.id)) m.suivis.add(j.id);
+            }),
+            icon: Icon(m.suivis.contains(j.id) ? Icons.visibility_off : Icons.visibility),
+            label: Text(m.suivis.contains(j.id) ? 'Ne plus suivre' : 'Suivre ce joueur'),
+          ),
+        ]),
+        if (!m.suivis.contains(j.id) && flou(m, j) > 0)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('En le suivant, tu observes ses matchs : ses vraies qualités apparaissent.',
+                style: TextStyle(fontSize: 12, color: Colors.white60)),
+          ),
       ];
     }
     final tuteurs = c.effectif!

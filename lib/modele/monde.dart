@@ -152,6 +152,8 @@ class Monde {
   final List<(int, int)> prets = []; // (id du joueur prêté, club d'accueil)
   final List<String> actualites = [];
   final List<int> offresEmploi = []; // clubs qui me proposent un poste
+  final Set<int> suivis = {}; // joueurs de ma liste de suivi (bien connus)
+  (int, int)? mission; // recruteur en mission : (ligue, semaines restantes)
   bool limoge = false;
   final List<Joueur> libres = []; // joueurs sans club
   final List<Membre> staffLibre = [];

@@ -215,9 +215,37 @@ void toucher(Monde m, Club c) {
 
 void viderApercus() => _apercus.clear();
 
+// Mission du recruteur : il observe une ligue, puis rapporte les meilleurs joueurs.
+void avancerMission(Monde m) {
+  final mi = m.mission;
+  if (mi == null) return;
+  if (mi.$2 > 1) {
+    m.mission = (mi.$1, mi.$2 - 1);
+    return;
+  }
+  m.mission = null;
+  final niv = m.niveauClub(m.moi);
+  final res = rechercher(m, ligue: mi.$1, noteMin: noteDuNiveau(niv) + 0.5)
+      .where((x) => x.$2 != null)
+      .toList()
+    ..sort((a, b) => b.$1.note.compareTo(a.$1.note));
+  final top = res.take(10).toList();
+  for (final (j, _) in top) {
+    m.suivis.add(j.id);
+  }
+  m.message('Rapport du recruteur : ${m.nomsLigues[mi.$1]}',
+      top.isEmpty
+          ? 'Rien d\'intéressant pour notre niveau dans cette ligue.'
+          : 'Joueurs repérés (ajoutés à ta liste de suivi) :\n${top.map((x) => '• ${x.$1.complet}, ${nomPoste[x.$1.poste]!.toLowerCase()}, ${x.$1.age} ans (${x.$2!.nom}) : note ${x.$1.noteEntiere}').join('\n')}');
+}
+
+List<(Joueur, Club?)> listeDeSuivi(Monde m) =>
+    rechercher(m).where((x) => m.suivis.contains(x.$1.id)).toList();
+
 // Ce que les recruteurs savent : sans recruteur, les notes des autres sont approximatives.
 int flou(Monde m, Joueur j) {
   if (m.monClub.effectif?.contains(j) ?? false) return 0;
+  if (m.suivis.contains(j.id)) return 0;
   return niveauFlou(m);
 }
 

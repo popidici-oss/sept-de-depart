@@ -7,6 +7,7 @@ import 'monde.dart';
 import 'creation.dart';
 import 'extras.dart';
 import 'carriere.dart';
+import 'transferts.dart';
 import '../moteur.dart' show Match, Camp;
 
 // ------------------------------------------------------------------ feuille de match
@@ -210,6 +211,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
   }
   tourDeCoupe(m, r);
   vieDeGroupe(m, r);
+  avancerMission(m);
   offresDesAutres(m, r);
   _financesSemaine(m, r);
   _chantier(m);

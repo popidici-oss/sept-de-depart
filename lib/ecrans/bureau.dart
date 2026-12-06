@@ -1054,13 +1054,18 @@ class Recrutement extends StatefulWidget {
 
 class _RecrutementState extends State<Recrutement> {
   Poste? poste;
-  int zone = 0; // 0 libres, 1 ma ligue, 2 mon comité, 3 toute la France
+  int zone = 0; // 0 libres, 1 ma ligue, 2 mon comité, 3 toute la France, 4 liste de suivi
+  int ligueMission = 0;
   int ageMax = 40;
   List<(Joueur, Club?)>? resultats;
   Monde get m => Jeu.monde!;
 
   void _chercher() {
     final c = m.monClub;
+    if (zone == 4) {
+      setState(() => resultats = listeDeSuivi(m));
+      return;
+    }
     var res = rechercher(m,
         poste: poste,
         ligue: zone == 1 || zone == 2 ? c.ligue : null,
@@ -1084,6 +1089,27 @@ class _RecrutementState extends State<Recrutement> {
                   '(${emploisLibres(m)} emploi(s) disponible(s) chez tes partenaires).',
           style: const TextStyle(fontSize: 12, color: Colors.white70)),
       Text(texteFenetre(m), style: const TextStyle(fontSize: 12, color: Colors.white70)),
+      if (c.staffDe(Role.recruteur) != null)
+        Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(m.mission != null
+              ? 'Ton recruteur observe la ligue ${m.nomsLigues[m.mission!.$1]} (encore ${pluriel(m.mission!.$2, 'semaine')}).'
+              : 'Envoyer ton recruteur observer :'),
+          if (m.mission == null) ...[
+            DropdownButton<int>(
+              value: ligueMission,
+              items: [for (var i = 0; i < m.nomsLigues.length; i++) DropdownMenuItem(value: i, child: Text(m.nomsLigues[i]))],
+              onChanged: (v) => setState(() => ligueMission = v!),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                final rec = c.staffDe(Role.recruteur)!;
+                m.mission = (ligueMission, (5 - rec.competence ~/ 6).clamp(2, 5));
+                Jeu.sauver();
+              }),
+              child: const Text('Partir en mission'),
+            ),
+          ],
+        ]),
       const SizedBox(height: 6),
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         DropdownButton<Poste?>(
@@ -1102,6 +1128,7 @@ class _RecrutementState extends State<Recrutement> {
             DropdownMenuItem(value: 1, child: Text('Clubs de ma ligue')),
             DropdownMenuItem(value: 2, child: Text('Clubs de mon comité')),
             DropdownMenuItem(value: 3, child: Text('Toute la France (niveau proche)')),
+            DropdownMenuItem(value: 4, child: Text('Ma liste de suivi')),
           ],
           onChanged: (v) => setState(() => zone = v!),
         ),

@@ -37,6 +37,7 @@ Map<String, dynamic> versJson(Monde m) => {
       'histo': m.historique,
       'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee,
       'prets': [for (final p in m.prets) [p.$1, p.$2]], 'actu': m.actualites, 'oe': m.offresEmploi,
+      'suivis': m.suivis.toList(), 'mission': m.mission == null ? null : [m.mission!.$1, m.mission!.$2],
     };
 
 Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
@@ -96,6 +97,8 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.prets.addAll([for (final p in s['prets'] ?? []) (p[0] as int, p[1] as int)]);
   m.actualites.addAll(List<String>.from(s['actu'] ?? []));
   m.offresEmploi.addAll(List<int>.from(s['oe'] ?? []));
+  m.suivis.addAll(List<int>.from(s['suivis'] ?? []));
+  if (s['mission'] != null) m.mission = (s['mission'][0], s['mission'][1]);
   return m;
 }
 
