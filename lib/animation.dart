@@ -107,6 +107,7 @@ class Lecteur {
         }
       }
     }
+    journal.add(Annonce('Coup d\'envoi ! ${m.a.nom} reçoit ${m.b.nom}.', -1, important: true));
     porteur = m.a.terrain[Poste.dc];
     if (porteur != null) pos[porteur!] = const P(20, 10);
     _cibles.addAll(pos);
@@ -291,6 +292,7 @@ class Lecteur {
     final gbD = tD.firstWhere((j) => j.poste == Poste.gb, orElse: () => D.gardien);
     final debut = <Annonce>[
       if (p.texteChangement != null) Annonce(p.texteChangement!, -1),
+      if (p.texteCarton != null) Annonce(p.texteCarton!, -1, important: true),
     ];
 
     if (p.type == TypeAttaque.contreAttaque) {
@@ -355,12 +357,24 @@ class Lecteur {
       etapes.add(Etape(p.but ? 1.0 : 0.7,
           annonces: [Annonce(p.texte, p.but ? p.att : 1 - p.att, important: p.but)], score: true));
     }
+    if (p.commentaires.isNotEmpty) {
+      etapes.add(Etape(0.9, annonces: [for (final c in p.commentaires) Annonce('» $c', -1, important: true)]));
+    }
     if (p.texteBlessure != null) {
       etapes.add(Etape(1.4, annonces: [Annonce(p.texteBlessure!, -1, important: true)]));
     }
     if (p.finMiTemps) {
+      final e = (p.scoreA - p.scoreB).abs();
+      final qui = p.scoreA > p.scoreB ? m.a.nom : m.b.nom;
+      final bilan = e == 0
+          ? 'Égalité parfaite à la pause, tout reste à faire.'
+          : e <= 2
+              ? '$qui devant, mais rien n\'est joué.'
+              : e <= 5
+                  ? '$qui a pris l\'ascendant (+$e).'
+                  : '$qui écrase la première période (+$e) !';
       etapes.add(Etape(2.0, annonces: [
-        Annonce('Mi-temps : ${m.a.nom} ${p.scoreA} - ${p.scoreB} ${m.b.nom}', -1, important: true)
+        Annonce('Mi-temps : ${m.a.nom} ${p.scoreA} - ${p.scoreB} ${m.b.nom}. $bilan', -1, important: true)
       ]));
     }
     if (p.finMatch) {

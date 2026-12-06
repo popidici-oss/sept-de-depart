@@ -1,17 +1,18 @@
 // Les joueurs : caractéristiques détaillées, personnalité, forme, moral, blessures, contrat.
 import 'dart:math';
 
-enum Poste { gb, aig, arg, dc, ard, aid, piv }
+enum Poste { gb, aig, arg, dc, ard, aid, piv, def }
 
 const abrPoste = {
   Poste.gb: 'GB', Poste.aig: 'AiG', Poste.arg: 'ArG', Poste.dc: 'DC',
-  Poste.ard: 'ArD', Poste.aid: 'AiD', Poste.piv: 'Piv',
+  Poste.ard: 'ArD', Poste.aid: 'AiD', Poste.piv: 'Piv', Poste.def: 'Déf',
 };
 
 const nomPoste = {
   Poste.gb: 'Gardien', Poste.aig: 'Ailier gauche', Poste.arg: 'Arrière gauche',
   Poste.dc: 'Demi-centre', Poste.ard: 'Arrière droit', Poste.aid: 'Ailier droit',
   Poste.piv: 'Pivot',
+  Poste.def: 'Défenseur',
 };
 
 const ordrePostes = [
@@ -26,6 +27,7 @@ enum Attr {
   vitesse, endurance, force, detente, // physique
   sangFroid, vision, combativite, leadership, discipline, // mental
   reflexes, placementGb, unContreUnGb, relance, // gardien
+  creativite, // technique (ajoutée ensuite : rangée à la fin)
 }
 
 const nomAttr = {
@@ -51,6 +53,7 @@ const nomAttr = {
   Attr.placementGb: 'Placement (gardien)',
   Attr.unContreUnGb: 'Face-à-face',
   Attr.relance: 'Relance',
+  Attr.creativite: 'Créativité',
 };
 
 enum Groupe { technique, defense, physique, mental, gardien }
@@ -63,7 +66,9 @@ const nomGroupe = {
   Groupe.gardien: 'Gardien',
 };
 
-Groupe groupeDe(Attr a) => a.index <= 4
+Groupe groupeDe(Attr a) => a == Attr.creativite
+    ? Groupe.technique
+    : a.index <= 4
     ? Groupe.technique
     : a.index <= 8
         ? Groupe.defense
@@ -97,7 +102,47 @@ Map<Attr, double> poidsPoste(Poste p) => switch (p) {
           Attr.force: 3, Attr.precision: 2, Attr.placement: 2, Attr.contre: 1.5,
           Attr.def1c1: 1.5, Attr.combativite: 1, Attr.sangFroid: 1, Attr.endurance: 1,
         },
+      // Spécialiste défensif : il ne joue qu'en défense (il peut apprendre le pivot).
+      Poste.def => {
+          Attr.def1c1: 4, Attr.contre: 3, Attr.placement: 3, Attr.interception: 2, Attr.force: 2.5,
+          Attr.combativite: 2, Attr.detente: 1, Attr.vitesse: 1, Attr.discipline: 1,
+        },
     };
+
+// Tous les postes, y compris le spécialiste défensif (les 7 postes du terrain : ordrePostes).
+const tousPostes = [...ordrePostes, Poste.def];
+
+enum Lateralite { droitier, gaucher, ambidextre }
+
+const nomLateralite = {
+  Lateralite.droitier: 'Droitier',
+  Lateralite.gaucher: 'Gaucher',
+  Lateralite.ambidextre: 'Ambidextre',
+};
+
+// Côté du terrain : un ailier gauche gaucher est très gêné (angle fermé), un arrière gauche
+// gaucher un peu moins ; à droite c'est l'inverse. Sans effet au pivot, au centre, en défense, au but.
+double effetLateralite(Lateralite l, Poste p) {
+  if (l == Lateralite.ambidextre) return 1;
+  final g = l == Lateralite.gaucher;
+  return switch (p) {
+    Poste.aig => g ? 0.8 : 1,
+    Poste.arg => g ? 0.9 : 1,
+    Poste.aid => g ? 1 : 0.86,
+    Poste.ard => g ? 1 : 0.93,
+    _ => 1,
+  };
+}
+
+// Phase de jeu qu'un joueur aime peu (il s'y implique moins, à l'entraînement comme en match).
+enum Desinteret { defense, physique, tactique, tir }
+
+const nomDesinteret = {
+  Desinteret.defense: 'la défense',
+  Desinteret.physique: 'la préparation physique',
+  Desinteret.tactique: 'la tactique',
+  Desinteret.tir: 'le travail de tir',
+};
 
 // ------------------------------------------------------------------ personnalités
 
@@ -215,6 +260,9 @@ class Joueur {
   bool aVendre = false; // placé sur la liste des transferts
   bool reserve = false; // joue avec l'équipe réserve
   String? parcours; // ex. « Ancien basketteur »
+  Lateralite lateralite = Lateralite.droitier;
+  final Map<Poste, int> postesAppris = {}; // poste -> habitude (0 à 100)
+  Desinteret? desinteret;
 
   Joueur({
     required this.id,
@@ -254,9 +302,24 @@ class Joueur {
       s += v(k) * x;
       t += x;
     });
-    final n = s / t;
+    var n = s / t;
     // Un joueur de champ dans les buts (ou l'inverse) ne vaut pas grand-chose.
-    return (p == Poste.gb) == (poste == Poste.gb) ? n : n * 0.45;
+    if ((p == Poste.gb) != (poste == Poste.gb)) return n * 0.45;
+    // Hors de son poste, il lui manque les automatismes (sauf s'il a appris ce poste).
+    if (p != poste) n *= 0.78 + 0.22 * familiarite(p) / 100;
+    return n * effetLateralite(lateralite, p);
+  }
+
+  // Habitude d'un poste (0 à 100). Le défenseur connaît déjà un peu le pivot.
+  int familiarite(Poste p) {
+    if (p == poste) return 100;
+    final appris = postesAppris[p];
+    if (appris != null) return appris;
+    if (poste == Poste.def && p == Poste.piv) return 35;
+    if ((poste == Poste.arg && p == Poste.ard) || (poste == Poste.ard && p == Poste.arg)) return 40;
+    if ((poste == Poste.aig && p == Poste.aid) || (poste == Poste.aid && p == Poste.aig)) return 40;
+    if ((poste == Poste.dc && (p == Poste.arg || p == Poste.ard))) return 45;
+    return 10;
   }
 
   double get note => noteA(poste);
@@ -305,15 +368,16 @@ class Joueur {
         'pf': [for (final x in progresFins) double.parse(x.toStringAsFixed(3))],
         'st': [matchs, buts, arrets, exclusions, sommeNotes, carriereMatchs, carriereButs],
         'vs': veutStaff, 'em': emploi, 'av': aVendre, 'res': reserve, 'pc': parcours,
+        'lat': lateralite.index, 'pa': postesAppris.map((k, v) => MapEntry('${k.index}', v)), 'di': desinteret?.index,
       };
 
   static Joueur depuisJson(Map<String, dynamic> j) {
     final x = Joueur(
       id: j['id'], prenom: j['p'], nom: j['n'], poste: Poste.values[j['po']], numero: j['num'],
-      age: j['age'], a: List<int>.from(j['a']), potentiel: j['pot'], apprentissage: j['app'],
+      age: j['age'], a: [...List<int>.from(j['a']), for (var i = (j['a'] as List).length; i < Attr.values.length; i++) 9], potentiel: j['pot'], apprentissage: j['app'],
       robustesse: j['rob'], perso: Personnalite.values[j['pe']], salaire: j['sal'],
       finContrat: j['fc'],
-      progresFins: [for (final v in j['pf']) (v as num).toDouble()],
+      progresFins: [for (final v in j['pf']) (v as num).toDouble(), for (var i = (j['pf'] as List).length; i < Attr.values.length; i++) 0.0],
     )
       ..forme = j['f']
       ..moral = j['m']
@@ -325,7 +389,10 @@ class Joueur {
       ..emploi = j['em'] ?? false
       ..aVendre = j['av'] ?? false
       ..reserve = j['res'] ?? false
-      ..parcours = j['pc'];
+      ..parcours = j['pc']
+      ..lateralite = Lateralite.values[j['lat'] ?? 0]
+      ..desinteret = j['di'] == null ? null : Desinteret.values[j['di']];
+    ((j['pa'] ?? {}) as Map).forEach((k, v) => x.postesAppris[Poste.values[int.parse(k)]] = v);
     if (j['b'] != null) x.blessure = Blessure(j['b'][0], j['b'][1]);
     final st = j['st'] as List;
     x.matchs = st[0];
@@ -394,15 +461,20 @@ Map<Attr, int> bonusPoste(Poste p) => switch (p) {
         },
       Poste.aig || Poste.aid => {
           Attr.vitesse: 4, Attr.precision: 2, Attr.detente: 2, Attr.force: -2, Attr.puissance: -1,
-          Attr.contre: -2,
+          Attr.contre: -2, Attr.creativite: 1,
         },
       Poste.arg || Poste.ard => {
           Attr.puissance: 4, Attr.detente: 2, Attr.force: 1, Attr.contre: 2, Attr.precision: 1,
         },
-      Poste.dc => {Attr.passe: 4, Attr.vision: 4, Attr.feinte: 2, Attr.force: -1},
+      Poste.dc => {Attr.passe: 4, Attr.vision: 4, Attr.feinte: 2, Attr.force: -1, Attr.creativite: 2},
       Poste.piv => {
           Attr.force: 4, Attr.placement: 2, Attr.contre: 2, Attr.vitesse: -2, Attr.passe: -1,
-          Attr.puissance: -1,
+          Attr.puissance: -1, Attr.creativite: -1,
+        },
+      Poste.def => {
+          Attr.def1c1: 4, Attr.contre: 3, Attr.placement: 3, Attr.force: 2, Attr.combativite: 2,
+          Attr.precision: -4, Attr.puissance: -2, Attr.feinte: -4, Attr.septMetres: -4, Attr.passe: -2,
+          Attr.creativite: -3,
         },
     };
 
@@ -478,6 +550,17 @@ Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
   j.nation = nat;
   j.taille = taille;
   j.poids = poids;
+  // Latéralité : environ 15 % de gauchers, mais les postes de droite en attirent beaucoup.
+  final pGaucher = switch (p) {
+    Poste.aid => 0.7,
+    Poste.ard => 0.6,
+    Poste.aig || Poste.arg => 0.04,
+    _ => 0.15,
+  };
+  final lx = r.nextDouble();
+  j.lateralite = lx < 0.02 ? Lateralite.ambidextre : lx < 0.02 + pGaucher ? Lateralite.gaucher : Lateralite.droitier;
+  // Un joueur sur quatre traîne un peu des pieds sur une phase de jeu.
+  if (r.nextDouble() < 0.25) j.desinteret = Desinteret.values[r.nextInt(Desinteret.values.length)];
   j.naissance = (saison - ag) * 10000 + (1 + r.nextInt(12)) * 100 + 1 + r.nextInt(28);
   return j;
 }
@@ -491,6 +574,7 @@ const gabarit = {
   Poste.ard: (193, 95),
   Poste.dc: (187, 88),
   Poste.piv: (194, 108),
+  Poste.def: (195, 102),
 };
 
 // Plus le niveau est élevé, plus il y a de joueurs étrangers.

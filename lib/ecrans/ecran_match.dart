@@ -70,7 +70,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
     if (_serie >= 4 && m.eq(adv).tempsMorts > 0) {
       m.eq(adv).tempsMorts--;
       _serie = 0;
-      l.journal.insert(0, Annonce('Temps mort pour ${m.eq(adv).nom}', -1, important: true));
+      l.journal.insert(0, Annonce('Temps mort pour ${m.eq(adv).nom} : il faut casser la série adverse.', -1, important: true));
     }
   }
 
@@ -189,7 +189,11 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
                   ? () => setState(() {
                         moi.tempsMorts--;
                         tempsMort = true;
-                        l.journal.insert(0, Annonce('Temps mort pour ${moi.nom}', -1, important: true));
+                        final ecart = widget.moi == 0 ? l.scoreA - l.scoreB : l.scoreB - l.scoreA;
+                        l.journal.insert(0, Annonce(
+                            'Temps mort pour ${moi.nom} : ${ecart < 0 ? 'il faut réagir, l\'entraîneur rassemble ses joueurs.' : ecart > 3 ? 'on garde la tête froide pour gérer l\'avance.' : 'moment clé, l\'entraîneur redonne ses consignes.'}',
+                            -1,
+                            important: true));
                       })
                   : null,
               icon: const Icon(Icons.timer),

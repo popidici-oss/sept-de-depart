@@ -29,6 +29,9 @@ List<Joueur> feuilleDe(Monde m, int c) {
       ..sort((a, b) => (b.note * b.condition).compareTo(a.note * a.condition));
     choisis.addAll(l.take(max(0, 2 - choisis.where((j) => j.poste == p).length)));
   }
+  final def = eff.where((j) => j.poste == Poste.def && !choisis.contains(j)).toList()
+    ..sort((a, b) => b.note.compareTo(a.note));
+  if (def.isNotEmpty) choisis.add(def.first);
   final reste = eff.where((j) => !choisis.contains(j)).toList()
     ..sort((a, b) => b.note.compareTo(a.note));
   choisis.addAll(reste);
@@ -157,6 +160,15 @@ void entrainer(Club c, Random r, {double semaines = 1, double bonus = 1}) {
       g *= c.theme == Seance.equilibre ? 1 : (focus.contains(a) ? 2.2 : 0.5);
       if (c.theme == Seance.recuperation) g *= 0.3;
       if (c.travailIndiv[j.id] == a) g *= 2.5;
+      // Le joueur traîne des pieds quand on travaille ce qu'il n'aime pas.
+      final boude = switch (j.desinteret) {
+        Desinteret.defense => c.theme == Seance.defense,
+        Desinteret.physique => c.theme == Seance.physique,
+        Desinteret.tactique => c.theme == Seance.tactique,
+        Desinteret.tir => c.theme == Seance.tir,
+        null => false,
+      };
+      if (boude) g *= 0.4;
       g *= attrsGardien.contains(a) ? 0.7 + gbCoach * 0.8 : 0.75 + adj * 0.5;
       if (_physiques.contains(a)) g *= 1 + prep * 0.4 + muscu * 0.3;
       g *= intensite;

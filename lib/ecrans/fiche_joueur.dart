@@ -55,10 +55,14 @@ class _FicheJoueurState extends State<FicheJoueur> {
             _info('Potentiel estimé', estimPot),
             _info('Personnalité', connaitPerso ? j.infoP.nom : '?'),
             if (j.parcours != null) _info('Parcours', j.parcours!),
+            _info('Latéralité', nomLateralite[j.lateralite]!),
           ]),
           if (connaitPerso) ...[
             const SizedBox(height: 6),
             Text(j.infoP.description, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+            if (j.desinteret != null)
+              Text('Il traîne un peu des pieds dès qu\'on parle de ${nomDesinteret[j.desinteret]}.',
+                  style: const TextStyle(fontSize: 12, color: Colors.orangeAccent)),
           ],
           const SizedBox(height: 10),
           Row(children: [
@@ -106,9 +110,40 @@ class _FicheJoueurState extends State<FicheJoueur> {
         }),
         carte([
           titre(context, 'Notes à chaque poste'),
-          Wrap(spacing: 16, children: [
-            for (final p in ordrePostes) Text('${abrPoste[p]} : ${valeur(j.noteA(p).round(), f)}'),
+          Wrap(spacing: 16, runSpacing: 4, children: [
+            for (final p in tousPostes)
+              Text('${abrPoste[p]} : ${valeur(j.noteA(p).round(), f)}'
+                  '${p != j.poste && j.familiarite(p) > 10 ? ' (habitude ${j.familiarite(p)} %)' : ''}'),
           ]),
+          if (chezMoi) ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              const Text('Apprendre un autre poste : '),
+              DropdownButton<Poste?>(
+                value: m.monClub.formationPoste[j.id],
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Non')),
+                  for (final p in tousPostes.where((p) => p != j.poste && (p == Poste.gb) == (j.poste == Poste.gb)))
+                    DropdownMenuItem(value: p, child: Text(nomPoste[p]!)),
+                ],
+                onChanged: (p) => setState(() {
+                  if (p == null) {
+                    m.monClub.formationPoste.remove(j.id);
+                  } else {
+                    m.monClub.formationPoste[j.id] = p;
+                  }
+                }),
+              ),
+            ]),
+            for (final p in tousPostes.where((p) => p != j.poste && j.familiarite(p) >= 80))
+              TextButton(
+                onPressed: () => setState(() {
+                  j.postesAppris[j.poste] = 100;
+                  j.poste = p;
+                }),
+                child: Text('Faire de « ${nomPoste[p]} » son poste principal'),
+              ),
+          ],
         ]),
         carte([titre(context, 'Actions'), ..._actions()]),
       ]),

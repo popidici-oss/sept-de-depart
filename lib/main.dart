@@ -4,6 +4,7 @@ import 'modele/monde.dart';
 import 'modele/creation.dart';
 import 'ecrans/bureau.dart';
 import 'ecrans/commun.dart';
+import 'mise_a_jour.dart';
 
 void main() => runApp(const Appli());
 
@@ -33,11 +34,26 @@ class Accueil extends StatefulWidget {
 class _AccueilState extends State<Accueil> {
   bool charge = false;
   final parties = <int, Monde?>{};
+  VersionDisponible? maj;
+  double? progres;
+  String? etatMaj;
 
   @override
   void initState() {
     super.initState();
     _lire();
+    chercherMiseAJour().then((v) {
+      if (mounted) setState(() => maj = v);
+    });
+  }
+
+  Future<void> _mettreAJour() async {
+    setState(() => progres = 0);
+    final t = await installer(maj!, (p) => setState(() => progres = p));
+    if (mounted) setState(() {
+      etatMaj = t;
+      progres = null;
+    });
   }
 
   Future<void> _lire() async {
@@ -83,8 +99,32 @@ class _AccueilState extends State<Accueil> {
             const Icon(Icons.sports_handball, size: 80, color: Colors.amber),
             const SizedBox(height: 10),
             Text('Sept de départ', style: Theme.of(context).textTheme.displaySmall),
-            const Text('Entraîneur de handball'),
-            const SizedBox(height: 40),
+            Text('Entraîneur de handball${codeFabrication > 0 ? ' — version $codeFabrication' : ''}'),
+            const SizedBox(height: 24),
+            if (maj != null)
+              SizedBox(
+                width: 520,
+                child: Card(
+                  color: Colors.green.withValues(alpha: 0.2),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(children: [
+                      Text('Nouvelle version disponible : ${maj!.nom}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      if (maj!.notes.isNotEmpty) Text(maj!.notes, style: const TextStyle(fontSize: 12)),
+                      const SizedBox(height: 8),
+                      if (progres != null) LinearProgressIndicator(value: progres),
+                      if (etatMaj != null) Text(etatMaj!, style: const TextStyle(color: Colors.amber)),
+                      if (progres == null)
+                        FilledButton.icon(
+                          onPressed: _mettreAJour,
+                          icon: const Icon(Icons.system_update),
+                          label: const Text('Mettre à jour'),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
             if (!charge) const CircularProgressIndicator(),
             if (charge)
               for (final n in [1, 2, 3])

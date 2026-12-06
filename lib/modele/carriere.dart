@@ -236,6 +236,42 @@ void vieDeGroupe(Monde m, Random r) {
     }
     jeune.moral = min(100, jeune.moral + 1);
   }
+  // Apprentissage d'un autre poste : plus ou moins vite selon l'apprentissage, le caractère,
+  // l'adjoint… et l'envie (un joueur qui boude la défense apprend mal le poste de défenseur).
+  for (final e in [...c.formationPoste.entries]) {
+    final j = eff.where((x) => x.id == e.key).firstOrNull;
+    if (j == null || j.poste == e.value) {
+      c.formationPoste.remove(e.key);
+      continue;
+    }
+    final envie = switch (j.perso) {
+          Personnalite.bosseur || Personnalite.professionnel => 1.3,
+          Personnalite.fidele || Personnalite.leader => 1.1,
+          Personnalite.talentueux || Personnalite.teteBrulee => 0.75,
+          Personnalite.mercenaire => 0.8,
+          _ => 1.0,
+        } *
+        ((j.desinteret == Desinteret.defense && e.value == Poste.def) ? 0.5 : 1);
+    final gain = (1.5 + j.apprentissage / 5) * envie * (0.7 + c.effet(Role.adjoint) * 0.6) * (j.age < 24 ? 1.3 : j.age > 30 ? 0.6 : 1);
+    final avant = j.familiarite(e.value);
+    final apres = min(100, (avant + gain).round());
+    j.postesAppris[e.value] = apres;
+    if (avant < 100 && apres >= 100) {
+      c.formationPoste.remove(e.key);
+      m.message('Nouveau poste maîtrisé', '${j.complet} maîtrise désormais le poste de ${nomPoste[e.value]!.toLowerCase()}.');
+    }
+  }
+  // Un joueur qui boude le thème de la semaine perd un peu le moral.
+  for (final j in eff) {
+    final boude = switch (j.desinteret) {
+      Desinteret.defense => c.theme == Seance.defense,
+      Desinteret.physique => c.theme == Seance.physique,
+      Desinteret.tactique => c.theme == Seance.tactique,
+      Desinteret.tir => c.theme == Seance.tir,
+      null => false,
+    };
+    if (boude) j.moral = max(0, j.moral - 1);
+  }
   // Prix des places : trop cher, la salle se vide un peu.
   // (l'effet est appliqué dans le calcul des spectateurs)
 }

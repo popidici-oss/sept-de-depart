@@ -36,6 +36,7 @@ class Club {
   final Map<Style, int> autoAtt = {}; // maîtrise de chaque style d'attaque
   // Temps de jeu partagé : poste -> (id de la doublure, % de temps du titulaire).
   final Map<Poste, (int, int)> partage = {};
+  final Map<int, Poste> formationPoste = {}; // id du joueur -> poste qu'il apprend
   final List<String> palmares = [];
   // Construction en cours : installation, palier visé, semaines restantes.
   (int, int, int)? chantier;
@@ -66,6 +67,7 @@ class Club {
         'cap': capitaine, 't7': tireur7m, 'tit': titulaires, 'pal': palmares,
         'coh': cohesion, 'prix': prixPlace,
         'pt': partage.map((k, v) => MapEntry('${k.index}', [v.$1, v.$2])),
+        'fp': formationPoste.map((k, v) => MapEntry('$k', v.index)),
         'ad': autoDef.map((k, v) => MapEntry('${k.index}', v)), 'aa': autoAtt.map((k, v) => MapEntry('${k.index}', v)), 'tut': tuteurs.map((k, v) => MapEntry('$k', v)),
         'ch': chantier == null ? null : [chantier!.$1, chantier!.$2, chantier!.$3],
         'nom': nom,
@@ -88,6 +90,7 @@ class Club {
     tireur7m = j['t7'];
     titulaires = List<int>.from(j['tit']);
     cohesion = j['coh'] ?? 70;
+    ((j['fp'] ?? {}) as Map).forEach((k, v) => formationPoste[int.parse(k)] = Poste.values[v]);
     ((j['pt'] ?? {}) as Map).forEach((k, v) => partage[Poste.values[int.parse(k)]] = (v[0] as int, v[1] as int));
     ((j['ad'] ?? {}) as Map).forEach((k, v) => autoDef[Systeme.values[int.parse(k)]] = v);
     ((j['aa'] ?? {}) as Map).forEach((k, v) => autoAtt[Style.values[int.parse(k)]] = v);
@@ -409,7 +412,8 @@ const _composition = [
 
 List<Joueur> genererEffectif(Random r, double base, int niveau, int saison, Club? club) {
   final postes = [..._composition];
-  if (niveau <= 5) postes.addAll([Poste.arg, Poste.piv]);
+  if (niveau <= 5) postes.addAll([Poste.arg, Poste.piv, Poste.def]);
+  if (niveau > 5 && r.nextDouble() < 0.3) postes.add(Poste.def);
   if (niveau <= 2) postes.addAll([Poste.ard, Poste.dc]);
   final pris = <String>{};
   final numeros = <int>{};

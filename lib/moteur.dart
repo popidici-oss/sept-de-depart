@@ -24,6 +24,10 @@ class Camp {
   double vivacite; // rythme du jeu à ce niveau (les pros jouent plus vite)
   // Temps de jeu partagé : poste -> (titulaire, doublure, part du titulaire entre 0 et 1).
   final Map<Poste, (Joueur, Joueur, double)> partage = {};
+  // Spécialiste défensif : il entre à chaque défense à la place d'un attaquant.
+  Joueur? specialiste;
+  Poste? remplaceEnDefense;
+  int jaunes = 0; // avertissements de l'équipe (3 au maximum)
   Camp(this.nom, this.couleur, this.feuille, this.tactique,
       {List<Joueur>? titulaires, this.tireur7m, this.cohesion = 0.7, this.maitriseDef = 0.6,
       this.maitriseAtt = 0.6, this.poids = 0.5, this.vivacite = 1.0}) {
@@ -34,6 +38,22 @@ class Camp {
       final choisi = titulaires?.where((j) => j.poste == p && feuille.contains(j)).firstOrNull;
       final j = choisi ?? meilleur(p, const {});
       if (j != null) terrain[p] = j;
+    }
+    final defs = feuille.where((j) => j.poste == Poste.def && !terrain.values.contains(j)).toList()
+      ..sort((x, y) => y.defense.compareTo(x.defense));
+    if (defs.isNotEmpty) {
+      specialiste = defs.first;
+      // Il remplace en défense l'arrière ou l'ailier le moins bon défenseur.
+      Poste? pire;
+      var min = 99.0;
+      for (final p in [Poste.arg, Poste.ard, Poste.aig, Poste.aid, Poste.piv]) {
+        final j = terrain[p];
+        if (j != null && j.defense < min) {
+          min = j.defense;
+          pire = p;
+        }
+      }
+      remplaceEnDefense = pire;
     }
   }
 
@@ -53,6 +73,17 @@ class Camp {
   }
 
   Joueur get gardien => terrain[Poste.gb] ?? feuille.first;
+
+  // Les 6 défenseurs de champ (avec le spécialiste à la place prévue).
+  List<Joueur> defenseursDeChamp(Set<Joueur> indisponibles) {
+    final l = champ;
+    final s = specialiste, p = remplaceEnDefense;
+    if (s != null && p != null && !indisponibles.contains(s) && terrain[p] != null && !l.contains(s)) {
+      final i = l.indexOf(terrain[p]!);
+      if (i >= 0) l[i] = s;
+    }
+    return l;
+  }
   List<Joueur> get champ =>
       [for (final p in ordrePostes.skip(1)) if (terrain[p] != null) terrain[p]!];
 }
@@ -73,7 +104,8 @@ class Possession {
   final double debut, fin;
   final int scoreA, scoreB;
   final String texte;
-  final String? texteExclusion, texteBlessure, texteChangement;
+  final String? texteExclusion, texteBlessure, texteChangement, texteCarton;
+  final List<String> commentaires; // séries, gestes, ambiance
   final bool finMiTemps, finMatch;
   Possession({
     required this.att, required this.type, required this.issue, required this.passes,
@@ -81,6 +113,7 @@ class Possession {
     required this.absents, required this.terrainA, required this.terrainB, required this.miTemps,
     required this.debut, required this.fin, required this.scoreA, required this.scoreB,
     required this.texte, this.texteExclusion, this.texteBlessure, this.texteChangement,
+    this.texteCarton, this.commentaires = const [],
     required this.finMiTemps, required this.finMatch,
   });
   bool get but => issue == Issue.but;
@@ -88,7 +121,7 @@ class Possession {
 
 class Stat {
   int buts = 0, tirs = 0, arrets = 0, tirsCadresSubis = 0, exclusions = 0, pertes = 0;
-  int septM = 0, septMBut = 0, interceptions = 0, contres = 0;
+  int septM = 0, septMBut = 0, interceptions = 0, contres = 0, jaunes = 0, gestes = 0;
   double minutes = 0;
   double note(Joueur j) {
     if (minutes < 3) return 0;
@@ -135,6 +168,9 @@ class Match {
   bool _contre = false;
   bool _butVide = false; // l'adversaire a joué à 7 contre 6 et perdu le ballon
   final Set<Joueur> disqualifies = {};
+  final _serieArrets = [0, 0], _serieStops = [0, 0], _serieButsEquipe = [0, 0], _serieButeur = [0, 0];
+  final List<Joueur?> _dernierButeur = [null, null];
+  final Set<Joueur> _jaunes = {};
   bool pauseMiTemps = false;
   late final Map<Joueur, double> _humeur;
 
@@ -269,7 +305,7 @@ class Match {
         .join(' ; ');
     var type = contre ? TypeAttaque.contreAttaque : TypeAttaque.placee;
     final attaquants = A.champ.where((j) => !absents.contains(j)).toList();
-    final defenseurs = D.champ.where((j) => !absents.contains(j)).toList();
+    final defenseurs = D.defenseursDeChamp({...absents, ...blesses, ...disqualifies}).where((j) => !absents.contains(j)).toList();
     final gb = D.gardien;
     final scoreA_ = ia == 0 ? scoreA : scoreB, scoreD_ = ia == 0 ? scoreB : scoreA;
     final septSix = !contre &&
@@ -286,11 +322,12 @@ class Match {
     _butVide = false;
     final passes = <Joueur>[];
     Joueur? tireur, defenseur, exclu, blesse;
-    String? texteExcl, texteBless;
+    String? texteExcl, texteBless, texteCarton, geste;
+    final commentaires = <String>[];
     Issue issue;
     String zone;
     double kA(Joueur j) => _k(j, ia) * (j == marque ? 0.85 : 1);
-    double kD(Joueur j) => _k(j, 1 - ia);
+    double kD(Joueur j) => _k(j, 1 - ia) * (j.desinteret == Desinteret.defense ? 0.94 : 1);
     double moyA(double Function(Joueur) f) =>
         attaquants.fold(0.0, (s, j) => s + f(j) * kA(j)) / max(1, attaquants.length);
     double moyD(double Function(Joueur) f) =>
@@ -337,6 +374,17 @@ class Match {
         passes.add(porteur);
       }
       final agressif = D.tactique.defense == Systeme.d42 || D.tactique.defense == Systeme.d321;
+      // Avertissement (carton jaune) : un par joueur, trois au plus par équipe.
+      if (D.jaunes < 3 && r.nextDouble() < 0.045) {
+        final candidats = defenseurs.where((j) => !_jaunes.contains(j)).toList();
+        if (candidats.isNotEmpty) {
+          final j = auHasard(candidats, (x) => (24.0 - x.v(Attr.discipline)) * (1 + x.infoP.discipline));
+          _jaunes.add(j);
+          D.jaunes++;
+          stats[j]!.jaunes++;
+          texteCarton = '${minute(t + duree * 0.2)} Carton jaune pour ${j.court} (${D.nom}) : ${_hasard(const ['faute sur le tireur', 'ceinturage', 'contestation', 'retenue de maillot', 'charge en défense'])}.';
+        }
+      }
       if (r.nextDouble() < (agressif ? 0.068 : 0.058) && defenseurs.length > 4) {
         exclu = auHasard(
             defenseurs,
@@ -421,6 +469,22 @@ class Match {
           ((ia == 0) == domicileA ? 0.015 : 0) +
           (marque != null && tireur != marque ? 0.015 : 0);
       if (butVide) p += 0.3;
+      // Gestes techniques : roucoulette, lob, chabala. Tentés par les joueurs créatifs,
+      // réussis grâce à la technique, à la finition et au sang-froid.
+      final creat = tireur.v(Attr.creativite);
+      final chanceGeste = (0.015 + max(0, creat - 8) * 0.007) *
+          switch (zone) { 'aile' => 1.6, 'ca' => 1.8, 'sept' => 0.6, 'loin' => 0.4, _ => 0.5 };
+      if (!butVide && r.nextDouble() < chanceGeste) {
+        geste = switch (zone) {
+          'aile' => r.nextBool() ? 'roucoulette' : 'lob',
+          'ca' => 'chabala',
+          'pivot' => 'roucoulette',
+          _ => 'lob',
+        };
+        final talent = (creat + tireur.v(Attr.precision) + tireur.v(Attr.feinte) + tireur.v(Attr.sangFroid)) / 4;
+        p = 0.5 + (talent * kA(tireur) - valGb) * 0.035;
+        stats[tireur]!.gestes++;
+      }
       p = p.clamp(0.12, 0.95);
       final st = stats[tireur]!;
       st.tirs++;
@@ -481,6 +545,8 @@ class Match {
     final passif = issue == Issue.perte && type == TypeAttaque.placee && rythme == Rythme.lent && r.nextDouble() < 0.35;
     final texte = passif
         ? '$m Jeu passif sifflé contre ${A.nom}'
+        : geste != null
+        ? '$m ${_texteGeste(geste, tc, gb.court, issue == Issue.but, type == TypeAttaque.septMetres)}'
         : butVide && issue == Issue.but
         ? '$m But de $tc dans le but vide !'
         : switch ((type, issue)) {
@@ -505,17 +571,79 @@ class Match {
       Issue.but => false,
     } || (septSix && issue != Issue.but && r.nextDouble() < 0.55);
     if (septSix && issue != Issue.but && contreSuivante) _butVide = true;
-    List<Joueur> ordre(Camp c) =>
-        [for (final p in ordrePostes) if (c.terrain[p] != null) c.terrain[p]!];
+    final idD = 1 - ia;
+    if (issue == Issue.but) {
+      _serieArrets[idD] = 0;
+      _serieStops[idD] = 0;
+      _serieButsEquipe[ia]++;
+      _serieButsEquipe[idD] = 0;
+      _serieButeur[ia] = _dernierButeur[ia] == tireur ? _serieButeur[ia] + 1 : 1;
+      _dernierButeur[ia] = tireur;
+      if (_serieButeur[ia] == 3 || _serieButeur[ia] == 5) {
+        commentaires.add(_hasard([
+          '$tc est intenable : ${_serieButeur[ia]} buts de suite pour ${A.nom} !',
+          'Encore $tc ! La défense de ${D.nom} n\'a pas de solution.',
+          '$tc a la main chaude : ${_serieButeur[ia]} buts consécutifs.',
+        ]));
+      }
+      if (_serieButsEquipe[ia] == 4 || _serieButsEquipe[ia] == 6) {
+        commentaires.add(_hasard([
+          'Série de ${_serieButsEquipe[ia]}-0 pour ${A.nom} !',
+          '${A.nom} déroule : ${_serieButsEquipe[ia]} buts sans réponse.',
+        ]));
+      }
+    } else {
+      _serieStops[idD]++;
+      if (issue == Issue.arret) _serieArrets[idD]++;
+      if (_serieArrets[idD] == 3 || _serieArrets[idD] == 5) {
+        commentaires.add(_hasard([
+          '${gb.court} multiplie les arrêts : ${_serieArrets[idD]} de suite !',
+          '${gb.court} est en état de grâce dans les buts de ${D.nom}.',
+          'Un mur ! ${gb.court} écœure les attaquants de ${A.nom}.',
+        ]));
+      } else if (_serieStops[idD] == 4 || _serieStops[idD] == 6) {
+        commentaires.add(_hasard([
+          'La défense de ${D.nom} enchaîne les bons ballons : ${_serieStops[idD]} attaques stoppées de suite.',
+          '${D.nom} verrouille : ${A.nom} ne trouve plus la faille.',
+        ]));
+      }
+    }
+    List<Joueur> ordre(Camp c) {
+      final l = [for (final p in ordrePostes) if (c.terrain[p] != null) c.terrain[p]!];
+      if (c == D && c.specialiste != null && c.remplaceEnDefense != null && defenseurs.contains(c.specialiste)) {
+        final i = l.indexOf(c.terrain[c.remplaceEnDefense!]!);
+        if (i >= 0) l[i] = c.specialiste!;
+      }
+      return l;
+    }
     final pos = Possession(
       att: ia, type: type, issue: issue, passes: passes, tireur: tireur, defenseur: defenseur,
       exclu: exclu, blesse: blesse, absents: absents, terrainA: ordre(a), terrainB: ordre(b),
       miTemps: mt, debut: t, fin: fin, scoreA: scoreA, scoreB: scoreB, texte: texte,
-      texteExclusion: texteExcl, texteBlessure: texteBless,
+      texteExclusion: texteExcl, texteBlessure: texteBless, texteCarton: texteCarton,
+      commentaires: commentaires,
       texteChangement: chg.isEmpty ? null : '${minute(t)} Changements : $chg',
       finMiTemps: mt == 1 && fin >= limite, finMatch: mt == 2 && fin >= limite,
     );
     return (pos, contreSuivante);
+  }
+
+  String _hasard(List<String> l) => l[r.nextInt(l.length)];
+
+  String _texteGeste(String g, String t, String gb, bool reussi, bool septM) {
+    if (septM) {
+      return reussi
+          ? _hasard(['Jet de 7 m : $t tente le lob… et trompe $gb ! Quel culot !', 'Lob sur jet de 7 m de $t : $gb est pris à contre-pied !'])
+          : 'Jet de 7 m : $t tente le lob, mais $gb ne bouge pas et capte le ballon.';
+    }
+    return switch ((g, reussi)) {
+      ('roucoulette', true) => _hasard(['Roucoulette de $t ! Le ballon rebondit et trompe $gb.', 'Magnifique roucoulette de $t, la salle se lève !']),
+      ('roucoulette', false) => 'Roucoulette tentée par $t… trop appuyée, $gb s\'en saisit.',
+      ('chabala', true) => _hasard(['Chabala de $t par-dessus $gb !', 'En face-à-face, $t lobe $gb d\'une chabala parfaite.']),
+      ('chabala', false) => 'Chabala de $t, mais $gb n\'est pas dupe et reste debout.',
+      ('lob', true) => _hasard(['Lob astucieux de $t : $gb est surpris !', 'Quelle finesse ! $t lobe $gb.']),
+      _ => 'Lob raté de $t : le ballon file au-dessus.',
+    };
   }
 
   Joueur hommeDuMatch() =>
