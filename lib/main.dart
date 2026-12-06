@@ -5,8 +5,13 @@ import 'modele/creation.dart';
 import 'ecrans/bureau.dart';
 import 'ecrans/commun.dart';
 import 'mise_a_jour.dart';
+import 'orientation.dart';
 
-void main() => runApp(const Appli());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await chargerSensEcran();
+  runApp(const Appli());
+}
 
 class Appli extends StatelessWidget {
   const Appli({super.key});
@@ -100,6 +105,7 @@ class _AccueilState extends State<Accueil> {
             const SizedBox(height: 10),
             Text('Sept de départ', style: Theme.of(context).textTheme.displaySmall),
             Text('Entraîneur de handball${codeFabrication > 0 ? ' — version $codeFabrication' : ''}'),
+            const BoutonRotation(),
             const SizedBox(height: 24),
             if (maj != null)
               SizedBox(
@@ -186,7 +192,7 @@ class _ChoixClubState extends State<ChoixClub> {
   Widget build(BuildContext context) {
     final m = apercu;
     return Scaffold(
-      appBar: AppBar(title: const Text('Choisis ton club')),
+      appBar: AppBar(title: const Text('Choisis ton club'), actions: const [BoutonRotation()]),
       body: m == null || creation
           ? const Center(child: CircularProgressIndicator())
           : _liste(m),

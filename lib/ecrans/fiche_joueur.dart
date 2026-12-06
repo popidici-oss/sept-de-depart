@@ -6,6 +6,7 @@ import '../modele/club.dart';
 import '../modele/monde.dart';
 import '../modele/transferts.dart';
 import '../modele/carriere.dart';
+import '../orientation.dart';
 import 'commun.dart';
 import 'edition.dart';
 
@@ -29,8 +30,14 @@ class _FicheJoueurState extends State<FicheJoueur> {
     final estimPot = _potentielEstime();
     return Scaffold(
       appBar: AppBar(
-        title: Text('${j.complet} — ${nomPoste[j.poste]}'),
+        title: ecranEtroit(context)
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                FittedBox(fit: BoxFit.scaleDown, child: Text(j.complet, style: const TextStyle(fontSize: 20))),
+                Text(nomPoste[j.poste]!, style: const TextStyle(fontSize: 14, color: Colors.white70)),
+              ])
+            : Text('${j.complet} — ${nomPoste[j.poste]}'),
         actions: [
+          const BoutonRotation(),
           IconButton(
             tooltip: 'Mode édition',
             icon: const Icon(Icons.edit),
@@ -67,7 +74,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
           const SizedBox(height: 10),
           Row(children: [
             const SizedBox(width: 60, child: Text('Forme')),
-            SizedBox(width: 180, child: BarreForme(j.forme)),
+            SizedBox(width: ecranEtroit(context) ? 130 : 180, child: BarreForme(j.forme)),
             const SizedBox(width: 20),
             const Text('Moral '),
             iconeMoral(j.moral),

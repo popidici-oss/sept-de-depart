@@ -105,6 +105,27 @@ Widget etoiles(double n, {double taille = 15, Color couleur = Colors.amber}) {
   ]);
 }
 
+// Écran de téléphone, debout (étroit) ou couché (bas).
+bool ecranEtroit(BuildContext c) => MediaQuery.sizeOf(c).width < 700;
+bool ecranBas(BuildContext c) => MediaQuery.sizeOf(c).height < 500;
+
+// Un en-tête puis une liste. Sur téléphone, l'en-tête défile avec la liste pour lui laisser la place.
+Widget enTeteEtListe(BuildContext c, List<Widget> haut, List<Widget> liste) =>
+    ecranEtroit(c) || ecranBas(c)
+        ? ListView(children: [...haut, ...liste])
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [...haut, Expanded(child: ListView(children: liste))]);
+
+// Un libellé et son réglage : côte à côte, ou l'un sous l'autre sur un écran étroit.
+Widget ligneReglage(BuildContext c, String nom, List<Widget> reglage) => ecranEtroit(c)
+    ? Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(nom, style: const TextStyle(fontSize: 13, color: Colors.white70)),
+          Row(children: reglage),
+        ]),
+      )
+    : Row(children: [SizedBox(width: 120, child: Text(nom)), ...reglage]);
+
 Widget pastille(int couleur, {double rayon = 7}) => Container(
       width: rayon * 2,
       height: rayon * 2,

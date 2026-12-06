@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import '../moteur.dart';
 import '../animation.dart';
 import '../modele/carriere.dart';
+import '../orientation.dart';
 import 'commun.dart';
 
 class EcranMatch extends StatefulWidget {
@@ -88,7 +89,8 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final (ca, cb) = couleurs;
-    final etroit = MediaQuery.of(context).size.width < 800;
+    final bas = ecranBas(context); // téléphone couché
+    final etroit = !bas && MediaQuery.sizeOf(context).width < 800;
     final panneau = l.fini
         ? _resume()
         : causerieAvant
@@ -106,47 +108,59 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
       child: Scaffold(
         body: SafeArea(
           child: Column(children: [
-            _tableau(ca, cb),
+            _tableau(ca, cb, bas),
             Expanded(
               child: etroit
                   ? Column(children: [Expanded(flex: 3, child: terrain), Expanded(flex: 2, child: panneau)])
-                  : Row(children: [Expanded(child: terrain), SizedBox(width: 360, child: panneau)]),
+                  : Row(children: [
+                      Expanded(child: terrain),
+                      SizedBox(
+                        width: bas ? 290 : 360,
+                        child: bas ? Column(children: [Expanded(child: panneau), _commandes(true)]) : panneau,
+                      ),
+                    ]),
             ),
-            _commandes(),
+            if (!bas) _commandes(false),
           ]),
         ),
       ),
     );
   }
 
-  Widget _tableau(Color ca, Color cb) => Container(
+  Widget _tableau(Color ca, Color cb, bool bas) => Container(
         color: Colors.black,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+        padding: EdgeInsets.symmetric(vertical: bas ? 0 : 8, horizontal: 12),
         child: Row(children: [
           Expanded(
               child: Text(m.a.nom,
                   textAlign: TextAlign.right,
+                  maxLines: ecranEtroit(context) ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 18, color: lisible(ca), fontWeight: FontWeight.bold))),
-          const SizedBox(width: 14),
+                  style: TextStyle(fontSize: ecranEtroit(context) ? 13 : 18, color: lisible(ca), fontWeight: FontWeight.bold))),
+          SizedBox(width: ecranEtroit(context) ? 8 : 14),
           Text('${l.scoreA} - ${l.scoreB}',
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, fontFeatures: [FontFeature.tabularFigures()])),
-          const SizedBox(width: 14),
+              style: TextStyle(fontSize: bas ? 24 : 30, fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
+          SizedBox(width: ecranEtroit(context) ? 8 : 14),
           Expanded(
               child: Text(m.b.nom,
+                  maxLines: ecranEtroit(context) ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 18, color: lisible(cb), fontWeight: FontWeight.bold))),
-          Column(children: [
+                  style: TextStyle(fontSize: ecranEtroit(context) ? 13 : 18, color: lisible(cb), fontWeight: FontWeight.bold))),
+          Flex(direction: bas ? Axis.horizontal : Axis.vertical, mainAxisSize: MainAxisSize.min, spacing: bas ? 8 : 0, children: [
             Text(_horloge, style: const TextStyle(fontSize: 22, color: Colors.amber, fontFeatures: [FontFeature.tabularFigures()])),
             Text(l.fini ? 'Terminé' : (l.miTemps == 1 ? '1re mi-temps' : '2e mi-temps'), style: const TextStyle(fontSize: 11)),
           ]),
+          const BoutonRotation(),
         ]),
       );
 
-  Widget _commandes() => Container(
+  static const _serre = ButtonStyle(
+      visualDensity: VisualDensity.compact, padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)));
+
+  Widget _commandes(bool bas) => Container(
         color: Colors.black54,
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        child: Wrap(alignment: WrapAlignment.center, spacing: bas ? 4 : 10, runSpacing: bas ? 0 : 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (l.fini)
             FilledButton.icon(
               onPressed: () => Navigator.pop(context, m),
@@ -175,6 +189,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
             ),
             SegmentedButton<double>(
               showSelectedIcon: false,
+              style: bas ? const ButtonStyle(visualDensity: VisualDensity.compact, padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6))) : null,
               segments: const [
                 ButtonSegment(value: 1, label: Text('×1')),
                 ButtonSegment(value: 2, label: Text('×2')),
@@ -197,12 +212,14 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
                       })
                   : null,
               icon: const Icon(Icons.timer),
-              label: Text('Temps mort (${moi.tempsMorts})'),
+              style: bas ? _serre : null,
+              label: Text('${bas ? 'T. mort' : 'Temps mort'} (${moi.tempsMorts})'),
             ),
             OutlinedButton.icon(
               onPressed: () => setState(l.toutJouer),
               icon: const Icon(Icons.skip_next),
-              label: const Text('Résultat final'),
+              style: bas ? _serre : null,
+              label: Text(bas ? 'Résultat' : 'Résultat final'),
             ),
           ],
         ]),
@@ -226,7 +243,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
                       style: TextStyle(
                           fontWeight: an.important ? FontWeight.bold : null,
                           color: an.important ? null : Colors.white70,
-                          fontSize: 13)),
+                          fontSize: 15)),
                 ),
               ]),
             );
@@ -299,12 +316,15 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         choix('Attaque', t.style, nomStyle, (x) => t.style = x),
         choix('Rythme', t.rythme, nomRythme, (x) => t.rythme = x),
         choix('7 contre 6', t.septSix, nomSeptSix, (x) => t.septSix = x),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: const Text('Défense individuelle'),
-          value: t.individuelle,
-          onChanged: (v) => setState(() => t.individuelle = v),
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text('Défense individuelle'),
+            value: t.individuelle,
+            onChanged: (v) => setState(() => t.individuelle = v),
+          ),
         ),
         const SizedBox(height: 8),
         Text('Défense adverse : ${nomSysteme[m.eq(1 - widget.moi).tactique.defense]}',
@@ -326,7 +346,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
                     DropdownMenuItem(
                         value: j,
                         child: Text('${j.court} (${abrPoste[j.poste]}, fatigue ${(moi.fatigue[j] ?? 0).round()} %)',
-                            style: const TextStyle(fontSize: 12))),
+                            overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15))),
                 ],
                 onChanged: (j) => setState(() {
                   if (j != null) moi.terrain[p] = j;
@@ -340,7 +360,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
           Text('  ${j.court} (${abrPoste[j.poste]}) : ${pluriel(st[j]!.buts, 'but')} / ${pluriel(st[j]!.tirs, 'tir')}'
               '${j.poste == Poste.gb ? ', ${pluriel(st[j]!.arrets, 'arrêt')}' : ''}'
               ' · fatigue ${(moi.fatigue[j] ?? 0).round()} %',
-              style: const TextStyle(fontSize: 12)),
+              style: const TextStyle(fontSize: 14)),
       ]),
     );
   }
@@ -360,7 +380,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
           Text('  ${j.court} (${abrPoste[j.poste]}) : '
               '${j.poste == Poste.gb ? '${pluriel(s[j]!.arrets, 'arrêt')} sur ${s[j]!.tirsCadresSubis} tirs cadrés' : '${s[j]!.buts}/${s[j]!.tirs}'}'
               ' · note ${s[j]!.note(j).toStringAsFixed(1)}',
-              style: const TextStyle(fontSize: 12)),
+              style: const TextStyle(fontSize: 14)),
         const SizedBox(height: 10),
       ]);
     }
@@ -451,7 +471,8 @@ class Terrain extends CustomPainter {
         banc);
 
     // Joueurs.
-    final rayon = k * 0.8;
+    // Sur un petit écran, les ronds gardent une taille lisible.
+    final rayon = max(k * 0.8, 10.0);
     for (final (e, couleur) in [(l.m.a, ca), (l.m.b, cb)]) {
       final texte = couleur.computeLuminance() > 0.45 ? Colors.black : Colors.white;
       for (final j in e.feuille) {
@@ -476,11 +497,28 @@ class Terrain extends CustomPainter {
         final tp = TextPainter(
           text: TextSpan(
               text: '${j.numero}',
-              style: TextStyle(color: gb ? Colors.white : texte, fontSize: rayon * 0.95, fontWeight: FontWeight.bold)),
+              style: TextStyle(fontFamily: 'Roboto', color: gb ? Colors.white : texte, fontSize: max(rayon * 0.95, 12.0), fontWeight: FontWeight.bold)),
           textDirection: TextDirection.ltr,
         )..layout();
         tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
       }
+    }
+
+    // Petit écran : le nom du porteur du ballon s'affiche en clair au-dessus de lui.
+    final porteur = l.porteur;
+    if (k < 14 && porteur != null && l.surTerrain.contains(porteur)) {
+      final tp = TextPainter(
+        text: TextSpan(
+            text: porteur.court, style: const TextStyle(fontFamily: 'Roboto', color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final c = o(l.pos[porteur]!);
+      final x = (c.dx - tp.width / 2).clamp(4.0, max(4.0, size.width - tp.width - 4)).toDouble();
+      final y = max(0.0, c.dy - rayon - tp.height - 4);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(x - 4, y - 1, tp.width + 8, tp.height + 2), const Radius.circular(4)),
+          Paint()..color = Colors.black87);
+      tp.paint(canvas, Offset(x, y));
     }
 
     // Ballon.

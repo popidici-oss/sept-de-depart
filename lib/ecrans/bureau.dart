@@ -13,6 +13,7 @@ import '../modele/carriere.dart';
 import '../modele/amateurs.dart';
 import '../modele/supporters.dart';
 import '../modele/europe.dart';
+import '../orientation.dart';
 import 'commun.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
@@ -49,7 +50,7 @@ class _BureauState extends State<Bureau> {
 
   @override
   Widget build(BuildContext context) {
-    final etroit = MediaQuery.of(context).size.width < 700;
+    final etroit = ecranEtroit(context);
     final corps = Padding(
       padding: EdgeInsets.all(etroit ? 8 : 14),
       child: switch (onglet) {
@@ -67,15 +68,20 @@ class _BureauState extends State<Bureau> {
     );
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: ecranBas(context) ? 44 : null,
+        actions: const [BoutonRotation()],
         title: Row(children: [
           pastille(couleurClub(c), rayon: 8),
           const SizedBox(width: 10),
           Flexible(child: Text(c.nom, overflow: TextOverflow.ellipsis)),
           if (!etroit) ...[
             const SizedBox(width: 14),
-            Text('${m.divisionDe(m.monEquipe).nom} · saison ${m.saison}-${m.saison + 1} · '
-                '${m.semaine == 0 ? 'avant-saison' : 'journée ${m.semaine}'}',
-                style: const TextStyle(fontSize: 14, color: Colors.white70)),
+            Flexible(
+              child: Text('${m.divisionDe(m.monEquipe).nom} · saison ${m.saison}-${m.saison + 1} · '
+                  '${m.semaine == 0 ? 'avant-saison' : 'journée ${m.semaine}'}',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, color: Colors.white70)),
+            ),
           ],
         ]),
       ),
@@ -89,8 +95,10 @@ class _BureauState extends State<Bureau> {
           : null,
       body: etroit
           ? corps
-          : Row(children: [
+          : SafeArea(
+              child: Row(children: [
               NavigationRail(
+                scrollable: true,
                 selectedIndex: onglet,
                 onDestinationSelected: (i) => setState(() => onglet = i),
                 labelType: NavigationRailLabelType.all,
@@ -101,7 +109,7 @@ class _BureauState extends State<Bureau> {
               ),
               const VerticalDivider(width: 1),
               Expanded(child: corps),
-            ]),
+            ])),
     );
   }
 
@@ -620,7 +628,8 @@ class _BureauState extends State<Bureau> {
     final camp = campDe(m, m.moi);
     final tit = camp.terrain.values.toSet();
     final surFeuille = camp.feuille.toSet();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final etroit = ecranEtroit(context);
+    return enTeteEtListe(context, [
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text('${pluriel(eff.length, 'joueur')} · masse salariale ${euros(masseSalariale(c))} par mois',
             style: const TextStyle(color: Colors.white70)),
@@ -641,8 +650,7 @@ class _BureauState extends State<Bureau> {
             style: TextStyle(fontSize: 12, color: Colors.white54)),
       ]),
       const SizedBox(height: 6),
-      Expanded(
-        child: ListView(children: [
+    ], [
           for (final j in eff)
             ListTile(
               dense: true,
@@ -657,26 +665,27 @@ class _BureauState extends State<Bureau> {
                 ]),
               ),
               title: Row(children: [
-                Flexible(child: Text(j.complet, overflow: TextOverflow.ellipsis)),
+                Flexible(
+                    child: etroit
+                        ? Text(j.complet, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))
+                        : Text(j.complet,
+                            overflow: TextOverflow.ellipsis, style: ecranBas(context) ? const TextStyle(fontSize: 17, fontWeight: FontWeight.w600) : null)),
                 if (j.blessure != null) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.healing, size: 16, color: Colors.redAccent)),
                 if (c.capitaine == j.id) const Padding(padding: EdgeInsets.only(left: 6), child: Text('(C)', style: TextStyle(color: Colors.amber))),
               ]),
-              subtitle: Text('${abrPoste[j.poste]} · ${j.age} ans${j.nation != 'FRA' ? ' · ${j.nomPays}' : ''} · ${j.matchs} m · ${j.buts} buts'
+              subtitle: Text('${abrPoste[j.poste]} · ${etroit ? 'forme ${j.forme} % · ' : ''}${j.age} ans${j.nation != 'FRA' ? ' · ${j.nomPays}' : ''} · ${j.matchs} m · ${j.buts} buts'
                   '${j.matchs > 0 ? ' · note ${j.noteMoyenne.toStringAsFixed(1)}' : ''}'
                   '${j.blessure != null ? ' · ${statutBlessure(j)}' : ''}'),
               trailing: SizedBox(
-                width: 210,
+                width: etroit ? 64 : 210,
                 child: Row(children: [
-                  SizedBox(width: 34, child: Text(j.note.toStringAsFixed(0), style: TextStyle(fontWeight: FontWeight.bold, color: couleurValeur(j.noteEntiere)))),
+                  SizedBox(width: etroit ? 24 : 34, child: Text(j.note.toStringAsFixed(0), style: TextStyle(fontWeight: FontWeight.bold, color: couleurValeur(j.noteEntiere)))),
                   iconeMoral(j.moral),
-                  const SizedBox(width: 6),
-                  Expanded(child: BarreForme(j.forme)),
+                  if (!etroit) ...[const SizedBox(width: 6), Expanded(child: BarreForme(j.forme))],
                 ]),
               ),
               onTap: () => _fiche(j),
             ),
-        ]),
-      ),
     ]);
   }
 
@@ -756,8 +765,7 @@ class _BureauState extends State<Bureau> {
         const Text('Laisse « Automatique » pour que le staff aligne les joueurs les plus en forme.',
             style: TextStyle(fontSize: 12, color: Colors.white60)),
         for (final p in ordrePostes)
-          Row(children: [
-            SizedBox(width: 120, child: Text(nomPoste[p]!)),
+          ligneReglage(context, nomPoste[p]!, [
             Expanded(
               child: DropdownButton<int?>(
                 isExpanded: true,
@@ -783,8 +791,7 @@ class _BureauState extends State<Bureau> {
             'selon la fatigue. Tu peux toujours changer à la main pendant un temps mort ou à la mi-temps.',
             style: TextStyle(fontSize: 12, color: Colors.white60)),
         for (final p in ordrePostes)
-          Row(children: [
-            SizedBox(width: 120, child: Text(nomPoste[p]!)),
+          ligneReglage(context, nomPoste[p]!, [
             Expanded(
               child: DropdownButton<int?>(
                 isExpanded: true,
@@ -819,8 +826,7 @@ class _BureauState extends State<Bureau> {
       ]),
       carte([
         titre(context, 'Rôles'),
-        Row(children: [
-          const SizedBox(width: 120, child: Text('Capitaine')),
+        ligneReglage(context, 'Capitaine', [
           Expanded(
             child: DropdownButton<int?>(
               isExpanded: true,
@@ -836,8 +842,7 @@ class _BureauState extends State<Bureau> {
             ),
           ),
         ]),
-        Row(children: [
-          const SizedBox(width: 120, child: Text('Tireur de 7 m')),
+        ligneReglage(context, 'Tireur de 7 m', [
           Expanded(
             child: DropdownButton<int?>(
               isExpanded: true,
@@ -907,9 +912,9 @@ class _BureauState extends State<Bureau> {
         for (final j in eff)
           Row(children: [
             SizedBox(width: 44, child: Text(abrPoste[j.poste]!)),
-            Expanded(child: Text('${j.complet} (${j.age} ans)', overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text('${j.complet} (${j.age} ans)')),
             SizedBox(
-              width: 220,
+              width: ecranEtroit(context) ? 120 : 220,
               child: DropdownButton<Attr?>(
                 isExpanded: true,
                 value: c.travailIndiv[j.id],
@@ -1130,9 +1135,11 @@ class _BureauState extends State<Bureau> {
       Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
         DropdownButton<int>(
           value: d,
+          isExpanded: ecranEtroit(context),
           items: [
             for (final i in ordre)
-              DropdownMenuItem(value: i, child: Text('${m.divisions[i].niveau}. ${m.divisions[i].nom} — ${m.nomZone(m.divisions[i])}')),
+              DropdownMenuItem(value: i, child: Text('${m.divisions[i].niveau}. ${m.divisions[i].nom} — ${m.nomZone(m.divisions[i])}',
+                  overflow: TextOverflow.ellipsis)),
           ],
           onChanged: (v) => setState(() {
             _divVue = v;
@@ -1159,15 +1166,15 @@ class _BureauState extends State<Bureau> {
       const Text('Seules les poules de ton secteur (ta division et celles au-dessus que tu peux atteindre) sont jouées.',
           style: TextStyle(fontSize: 12, color: Colors.white54)),
       carte([
-        Row(children: const [
-          SizedBox(width: 28),
+        Row(children: [
+          const SizedBox(width: 28),
           Expanded(child: Text('Équipe', style: gras)),
-          SizedBox(width: 30, child: Text('J', style: gras, textAlign: TextAlign.right)),
-          SizedBox(width: 30, child: Text('G', style: gras, textAlign: TextAlign.right)),
-          SizedBox(width: 30, child: Text('N', style: gras, textAlign: TextAlign.right)),
-          SizedBox(width: 30, child: Text('P', style: gras, textAlign: TextAlign.right)),
-          SizedBox(width: 50, child: Text('Diff.', style: gras, textAlign: TextAlign.right)),
-          SizedBox(width: 40, child: Text('Pts', style: gras, textAlign: TextAlign.right)),
+          const SizedBox(width: 30, child: Text('J', style: gras, textAlign: TextAlign.right)),
+          if (!ecranEtroit(context)) const SizedBox(width: 30, child: Text('G', style: gras, textAlign: TextAlign.right)),
+          if (!ecranEtroit(context)) const SizedBox(width: 30, child: Text('N', style: gras, textAlign: TextAlign.right)),
+          if (!ecranEtroit(context)) const SizedBox(width: 30, child: Text('P', style: gras, textAlign: TextAlign.right)),
+          const SizedBox(width: 50, child: Text('Diff.', style: gras, textAlign: TextAlign.right)),
+          const SizedBox(width: 40, child: Text('Pts', style: gras, textAlign: TextAlign.right)),
         ]),
         const Divider(),
         for (var i = 0; i < cl.length; i++)
@@ -1176,11 +1183,11 @@ class _BureauState extends State<Bureau> {
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(children: [
               SizedBox(width: 28, child: Text('${i + 1}')),
-              Expanded(child: Text(m.nomEquipe(cl[i].equipe), overflow: TextOverflow.ellipsis)),
+              Expanded(child: Text(m.nomEquipe(cl[i].equipe))),
               SizedBox(width: 30, child: Text('${cl[i].j}', textAlign: TextAlign.right)),
-              SizedBox(width: 30, child: Text('${cl[i].g}', textAlign: TextAlign.right)),
-              SizedBox(width: 30, child: Text('${cl[i].n}', textAlign: TextAlign.right)),
-              SizedBox(width: 30, child: Text('${cl[i].p}', textAlign: TextAlign.right)),
+              if (!ecranEtroit(context)) SizedBox(width: 30, child: Text('${cl[i].g}', textAlign: TextAlign.right)),
+              if (!ecranEtroit(context)) SizedBox(width: 30, child: Text('${cl[i].n}', textAlign: TextAlign.right)),
+              if (!ecranEtroit(context)) SizedBox(width: 30, child: Text('${cl[i].p}', textAlign: TextAlign.right)),
               SizedBox(width: 50, child: Text('${cl[i].diff > 0 ? '+' : ''}${cl[i].diff}', textAlign: TextAlign.right)),
               SizedBox(width: 40, child: Text('${cl[i].pts}', textAlign: TextAlign.right, style: gras)),
             ]),
@@ -1360,7 +1367,7 @@ class _RecrutementState extends State<Recrutement> {
   Widget build(BuildContext context) {
     final c = m.monClub;
     final niv = m.niveauClub(m.moi);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return enTeteEtListe(context, [
       Text(
           pleinTemps(niv)
               ? 'Tes joueurs sont salariés : ils peuvent venir de toute la France.'
@@ -1444,8 +1451,7 @@ class _RecrutementState extends State<Recrutement> {
       ]),
       const SizedBox(height: 6),
       if (resultats != null) Text('${resultats!.length} joueurs (les 200 meilleurs affichés)'),
-      Expanded(
-        child: ListView(children: [
+    ], [
           for (final (j, club) in resultats ?? <(Joueur, Club?)>[])
             ListTile(
               dense: true,
@@ -1460,8 +1466,6 @@ class _RecrutementState extends State<Recrutement> {
                 if (mounted) setState(() {});
               },
             ),
-        ]),
-      ),
     ]);
   }
 }
