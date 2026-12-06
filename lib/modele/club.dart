@@ -220,7 +220,12 @@ class Tactique {
       Rythme.values[j[2]], SeptSix.values[j.length > 3 ? j[3] : 0], j.length > 4 && j[4] == 1);
 }
 
-enum Seance { equilibre, physique, technique, tir, defense, gardiens, tactique, recuperation }
+// L'ordre compte (sauvegarde par numéro) : n'ajouter qu'à la fin.
+enum Seance {
+  equilibre, physique, technique, tir, defense, gardiens, tactique, recuperation,
+  endurance, musculation, vitesse, duels, contreAttaque, septMetres, gestes,
+  automatismesDef, automatismesAtt, video, cohesion, opposition,
+}
 
 const nomTheme = <Seance, String>{
   Seance.equilibre: 'Équilibré',
@@ -231,6 +236,18 @@ const nomTheme = <Seance, String>{
   Seance.gardiens: 'Gardiens',
   Seance.tactique: 'Tactique et mental',
   Seance.recuperation: 'Récupération',
+  Seance.endurance: 'Endurance (course, fractionné)',
+  Seance.musculation: 'Musculation',
+  Seance.vitesse: 'Vitesse et appuis',
+  Seance.duels: 'Duels 1 contre 1',
+  Seance.contreAttaque: 'Montée de balle et contre-attaque',
+  Seance.septMetres: 'Jets de 7 m',
+  Seance.gestes: 'Gestes techniques',
+  Seance.automatismesDef: 'Automatismes défensifs',
+  Seance.automatismesAtt: 'Enclenchements d\'attaque',
+  Seance.video: 'Vidéo : étude de l\'adversaire',
+  Seance.cohesion: 'Sortie d\'équipe',
+  Seance.opposition: 'Match d\'entraînement',
 };
 
 // Caractéristiques travaillées par chaque thème.
@@ -243,7 +260,87 @@ const attrsTheme = {
   Seance.gardiens: [Attr.reflexes, Attr.placementGb, Attr.unContreUnGb, Attr.relance],
   Seance.tactique: [Attr.vision, Attr.sangFroid, Attr.discipline, Attr.placement],
   Seance.recuperation: <Attr>[],
+  Seance.endurance: [Attr.endurance, Attr.combativite],
+  Seance.musculation: [Attr.force, Attr.puissance, Attr.detente],
+  Seance.vitesse: [Attr.vitesse, Attr.detente, Attr.feinte],
+  Seance.duels: [Attr.def1c1, Attr.feinte, Attr.combativite, Attr.unContreUnGb],
+  Seance.contreAttaque: [Attr.vitesse, Attr.passe, Attr.interception, Attr.relance],
+  Seance.septMetres: [Attr.septMetres, Attr.sangFroid, Attr.reflexes],
+  Seance.gestes: [Attr.creativite, Attr.feinte, Attr.precision],
+  Seance.automatismesDef: [Attr.placement, Attr.interception, Attr.contre],
+  Seance.automatismesAtt: [Attr.passe, Attr.vision, Attr.creativite],
+  Seance.video: [Attr.vision, Attr.placement, Attr.placementGb],
+  Seance.cohesion: <Attr>[],
+  Seance.opposition: <Attr>[],
 };
+
+// L'effet particulier d'une séance, en plus des qualités travaillées.
+const effetSeance = {
+  Seance.equilibre: 'Tout progresse un peu.',
+  Seance.recuperation: 'Peu de progrès, mais les joueurs récupèrent beaucoup mieux.',
+  Seance.tactique: 'Les systèmes choisis s\'apprennent plus vite.',
+  Seance.automatismesDef: 'Ton système de défense s\'apprend très vite.',
+  Seance.automatismesAtt: 'Ton style d\'attaque s\'apprend très vite.',
+  Seance.video: 'Mieux préparés pour les matchs tant que la séance est au programme.',
+  Seance.cohesion: 'Cohésion et moral en hausse, presque aucun progrès.',
+  Seance.opposition: 'Un peu de tout, les systèmes aussi. Fatigue un peu plus.',
+};
+
+// Nombre de séances collectives par semaine.
+int nbSeances(int niveau) => niveau <= 2 ? 6 : niveau <= 5 ? 4 : niveau <= 8 ? 3 : 2;
+
+const semainesTypes = <String, List<Seance>>{
+  'Équilibrée': [Seance.equilibre, Seance.automatismesAtt, Seance.automatismesDef, Seance.physique, Seance.tir, Seance.opposition],
+  'Physique': [Seance.endurance, Seance.musculation, Seance.vitesse, Seance.physique, Seance.duels, Seance.recuperation],
+  'Attaque': [Seance.automatismesAtt, Seance.tir, Seance.gestes, Seance.contreAttaque, Seance.technique, Seance.septMetres],
+  'Défense': [Seance.automatismesDef, Seance.defense, Seance.duels, Seance.gardiens, Seance.contreAttaque, Seance.video],
+  'Gros match': [Seance.video, Seance.recuperation, Seance.automatismesDef, Seance.automatismesAtt, Seance.septMetres, Seance.cohesion],
+  'Esprit d\'équipe': [Seance.cohesion, Seance.opposition, Seance.automatismesAtt, Seance.automatismesDef, Seance.recuperation, Seance.equilibre],
+};
+
+// Programmes individuels (sauvegarde par numéro : n'ajouter qu'à la fin).
+enum Programme {
+  explosivite, cardio, musculation, tirLoin, finition, meneur, defenseur, recuperateur, mental, leader,
+  gardienReflexes, gardienRelance, doubleSeance, prevention, allege,
+}
+
+const infoProgramme = <Programme, (String, List<Attr>, String)>{
+  Programme.explosivite: ('Explosivité', [Attr.vitesse, Attr.detente], ''),
+  Programme.cardio: ('Cardio', [Attr.endurance, Attr.combativite], ''),
+  Programme.musculation: ('Musculation', [Attr.force, Attr.puissance], ''),
+  Programme.tirLoin: ('Tir de loin', [Attr.precision, Attr.puissance, Attr.detente], ''),
+  Programme.finition: ('Finition près du but', [Attr.precision, Attr.creativite, Attr.sangFroid], ''),
+  Programme.meneur: ('Meneur de jeu', [Attr.passe, Attr.vision, Attr.feinte], ''),
+  Programme.defenseur: ('Défenseur', [Attr.def1c1, Attr.placement, Attr.contre], ''),
+  Programme.recuperateur: ('Récupérateur de ballons', [Attr.interception, Attr.vitesse, Attr.placement], ''),
+  Programme.mental: ('Préparation mentale', [Attr.sangFroid, Attr.discipline], ''),
+  Programme.leader: ('Futur capitaine', [Attr.leadership, Attr.combativite, Attr.discipline], ''),
+  Programme.gardienReflexes: ('Réflexes et face-à-face', [Attr.reflexes, Attr.unContreUnGb], ''),
+  Programme.gardienRelance: ('Placement et relance', [Attr.placementGb, Attr.relance], ''),
+  Programme.doubleSeance: ('Double séance', [], 'Tout progresse plus vite, mais plus de fatigue et de blessures.'),
+  Programme.prevention: ('Prévention des blessures', [], 'Deux fois moins de blessures à l\'entraînement, progrès un peu ralentis.'),
+  Programme.allege: ('Programme allégé', [], 'Il récupère mieux et progresse moins : pour les anciens ou les joueurs fatigués.'),
+};
+
+bool programmePossible(Programme p, Joueur j) =>
+    j.poste == Poste.gb
+        ? !const {Programme.tirLoin, Programme.finition, Programme.meneur, Programme.defenseur, Programme.recuperateur}.contains(p)
+        : p != Programme.gardienReflexes && p != Programme.gardienRelance;
+
+// Ce que conseille l'adjoint, selon l'âge, la forme et le poste.
+Programme programmeConseille(Joueur j) {
+  if (j.zoneFragile != null) return Programme.prevention;
+  if (j.age >= 33 || j.forme < 55) return Programme.allege;
+  if (j.age <= 20 && j.forme >= 80 && j.robustesse >= 10) return Programme.doubleSeance;
+  return switch (j.poste) {
+    Poste.gb => j.v(Attr.reflexes) <= j.v(Attr.placementGb) ? Programme.gardienReflexes : Programme.gardienRelance,
+    Poste.arg || Poste.ard => Programme.tirLoin,
+    Poste.dc => Programme.meneur,
+    Poste.aig || Poste.aid => j.v(Attr.vitesse) < 10 ? Programme.explosivite : Programme.finition,
+    Poste.piv => j.v(Attr.force) < 10 ? Programme.musculation : Programme.finition,
+    Poste.def => Programme.defenseur,
+  };
+}
 
 enum Intensite { legere, normale, forte }
 

@@ -141,7 +141,7 @@ List<int> semainesEurope(Monde m, int indexCoupe) {
   return c.dates;
 }
 
-String _nomTourEurope(int restants) => restants <= 2
+String nomTourEurope(int restants) => restants <= 2
     ? 'finale'
     : restants <= 4
         ? 'demi-finale'
@@ -185,6 +185,15 @@ List<(int, int, int, int, int)> classementPouleEurope(CoupeEurope c, int gi) {
 const _ordreJournees = [
   [0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2],
 ];
+
+// Les matchs de la journée de poules [k] (0 à 5), dans l'ordre des poules.
+List<Rencontre> rencontresPoules(CoupeEurope c, int k) {
+  final o = _ordreJournees[k % 3];
+  return [
+    for (final g in c.groupes)
+      for (final (x, y) in [(o[0], o[1]), (o[2], o[3])]) k < 3 ? Rencontre(g[x], g[y]) : Rencontre(g[y], g[x]),
+  ];
+}
 
 void _journeePoules(Monde m, CoupeEurope c, int ic, Random r) {
   final k = c.etape;
@@ -231,7 +240,7 @@ void _journeePoules(Monde m, CoupeEurope c, int ic, Random r) {
 void _mancheEliminatoire(Monde m, CoupeEurope c, int ic, Random r) {
   final moi = m.monEquipe;
   final l = c.restants;
-  final nomTour = _nomTourEurope(l.length);
+  final nomTour = nomTourEurope(l.length);
   if (l.length == 2) {
     // Finale sur terrain neutre.
     final d = l[0], e = l[1];

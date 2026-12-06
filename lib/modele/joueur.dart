@@ -1,6 +1,13 @@
 // Les joueurs : caractéristiques détaillées, personnalité, forme, moral, blessures, contrat.
 import 'dart:math';
 
+// Niveau d'un joueur (note interne sur 20) en étoiles, de 0,5 à 5 par demi-étoiles. Même échelle
+// partout : environ 2 en départementale, 4,5 dans l'élite.
+double etoilesNiveau(num note) => ((note - 5) / 2.6 * 2).round().clamp(1, 10) / 2;
+// Compétence d'un membre du staff (sur 20) en étoiles.
+double etoilesStaff(num competence) => (competence / 4 * 2).round().clamp(1, 10) / 2;
+String texteEtoiles(double e) => '${'★' * e.floor()}${e % 1 >= 0.5 ? '½' : ''}';
+
 enum Poste { gb, aig, arg, dc, ard, aid, piv, def }
 
 const abrPoste = {
@@ -224,6 +231,43 @@ const typesBlessure = [
 const zonesCorps = ['cheville', 'cuisse', 'main', 'genou', 'dos', 'épaule', 'pied'];
 const zoneDeBlessure = [0, 1, 2, 3, 4, 1, 3, 1, 5, 2, 3, 5, 6, 6];
 
+// Statistiques détaillées d'un joueur (un match ou toute une saison).
+class StatsDetail {
+  // Dans l'ordre de la sauvegarde : n'ajouter qu'à la fin.
+  final List<int> v;
+  StatsDetail([List<int>? l]) : v = List.filled(15, 0) {
+    for (var i = 0; l != null && i < l.length && i < v.length; i++) {
+      v[i] = l[i];
+    }
+  }
+  int get matchs => v[0];
+  int get minutes => v[1];
+  int get buts => v[2];
+  int get tirs => v[3];
+  int get sept => v[4];
+  int get septBut => v[5];
+  int get passes => v[6]; // décisives
+  int get pertes => v[7];
+  int get interceptions => v[8];
+  int get contres => v[9];
+  int get arrets => v[10];
+  int get subis => v[11];
+  int get jaunes => v[12];
+  int get deux => v[13];
+  int get rouges => v[14];
+
+  void ajouter(StatsDetail d) {
+    for (var i = 0; i < v.length; i++) {
+      v[i] += d.v[i];
+    }
+  }
+
+  // Évaluation moyenne par match : ce que le joueur apporte, moins ce qu'il coûte.
+  double get evaluation => matchs == 0
+      ? 0
+      : (buts + passes + interceptions + contres + arrets - (subis - arrets) * 0.3 - (tirs - buts) - pertes - deux) / matchs;
+}
+
 class Blessure {
   final int type; // indice dans typesBlessure
   int semaines; // semaines restantes
@@ -258,6 +302,7 @@ class Joueur {
   // Statistiques de la saison et de la carrière.
   int matchs = 0, buts = 0, arrets = 0, exclusions = 0;
   double sommeNotes = 0;
+  StatsDetail detail = StatsDetail(); // statistiques détaillées de la saison
   int carriereMatchs = 0, carriereButs = 0;
   bool veutStaff = false; // retraité intéressé par un poste dans un staff
   bool emploi = false; // le club lui a trouvé un emploi (via un partenaire)
@@ -382,6 +427,7 @@ class Joueur {
     arrets = 0;
     exclusions = 0;
     sommeNotes = 0;
+    detail = StatsDetail();
   }
 
   Map<String, dynamic> versJson() => {
@@ -394,6 +440,7 @@ class Joueur {
         'vs': veutStaff, 'em': emploi, 'av': aVendre, 'res': reserve, 'pc': parcours,
         'lat': lateralite.index, 'pa': postesAppris.map((k, v) => MapEntry('${k.index}', v)), 'di': desinteret?.index,
         if (zonesBlessees.any((z) => z > 0)) 'zb': zonesBlessees,
+        if (detail.matchs > 0) 'sd': detail.v,
       };
 
   static Joueur depuisJson(Map<String, dynamic> j) {
@@ -433,6 +480,7 @@ class Joueur {
     x.sommeNotes = (st[4] as num).toDouble();
     x.carriereMatchs = st[5];
     x.carriereButs = st[6];
+    if (j['sd'] != null) x.detail = StatsDetail(List<int>.from(j['sd']));
     return x;
   }
 }

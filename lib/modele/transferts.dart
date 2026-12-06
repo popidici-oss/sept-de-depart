@@ -247,7 +247,7 @@ void avancerMission(Monde m) {
   m.message('Rapport du recruteur : ${m.nomsLigues[mi.$1]}',
       top.isEmpty
           ? 'Rien d\'intéressant pour notre niveau dans cette ligue.'
-          : 'Joueurs repérés (ajoutés à ta liste de suivi) :\n${top.map((x) => '• ${x.$1.complet}, ${nomPoste[x.$1.poste]!.toLowerCase()}, ${x.$1.age} ans (${x.$2!.nom}) : note ${x.$1.noteEntiere}').join('\n')}');
+          : 'Joueurs repérés (ajoutés à ta liste de suivi) :\n${top.map((x) => '• ${x.$1.complet}, ${nomPoste[x.$1.poste]!.toLowerCase()}, ${x.$1.age} ans (${x.$2!.nom}) : ${texteEtoiles(etoilesNiveau(x.$1.note))}').join('\n')}');
 }
 
 List<(Joueur, Club?)> listeDeSuivi(Monde m) =>

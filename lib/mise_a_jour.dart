@@ -18,6 +18,14 @@ const _canal = MethodChannel('fr.popi.sept/mise_a_jour');
 // Numéro de la version installée, donné à la fabrication (--dart-define=CODE_VERSION=N).
 const codeFabrication = int.fromEnvironment('CODE_VERSION');
 
+// Empêche (ou non) la mise en veille de l'écran, sur Android.
+Future<void> garderEcranAllume(bool oui) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _canal.invokeMethod('ecranAllume', oui);
+  } catch (_) {}
+}
+
 class VersionDisponible {
   final int code;
   final String nom, notes, adresse;

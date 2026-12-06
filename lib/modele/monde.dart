@@ -30,6 +30,18 @@ class Club {
   Tactique tactique = Tactique();
   Seance theme = Seance.equilibre;
   Intensite intensite = Intensite.normale;
+  List<Seance> seances = []; // séances de la semaine (vide : seulement le thème)
+  final Map<int, Programme> programmes = {}; // id du joueur -> programme individuel
+  List<Seance> get semaineType => seances.isEmpty ? [theme] : seances;
+  double partSeance(Seance s) => semaineType.where((x) => x == s).length / semaineType.length;
+  // Part des séances que ce joueur n'aime pas.
+  double partBoudee(Joueur j) => switch (j.desinteret) {
+        Desinteret.defense => partSeance(Seance.defense) + partSeance(Seance.automatismesDef) + partSeance(Seance.duels),
+        Desinteret.physique => partSeance(Seance.physique) + partSeance(Seance.endurance) + partSeance(Seance.musculation) + partSeance(Seance.vitesse),
+        Desinteret.tactique => partSeance(Seance.tactique) + partSeance(Seance.video) + partSeance(Seance.automatismesAtt),
+        Desinteret.tir => partSeance(Seance.tir) + partSeance(Seance.septMetres),
+        null => 0,
+      };
   final Map<int, Attr> travailIndiv = {}; // id du joueur -> caractéristique travaillée
   int? capitaine, tireur7m;
   List<int> titulaires = []; // ids choisis par l'entraîneur (sinon composition automatique)
@@ -38,7 +50,7 @@ class Club {
   final Map<int, int> tuteurs = {}; // id du jeune -> id de son tuteur
   final Map<Systeme, int> autoDef = {}; // maîtrise de chaque défense (0 à 100)
   final Map<Style, int> autoAtt = {}; // maîtrise de chaque style d'attaque
-  // Temps de jeu partagé : poste -> (id de la doublure, % de temps du titulaire).
+  // Temps de jeu partagé : poste -> (id du relais, % de temps du titulaire).
   final Map<Poste, (int, int)> partage = {};
   final Map<int, Poste> formationPoste = {}; // id du joueur -> poste qu'il apprend
   final List<String> palmares = [];
@@ -69,6 +81,8 @@ class Club {
         'tac': tactique.versJson(), 'th': theme.index, 'int': intensite.index,
         'ti': travailIndiv.map((k, v) => MapEntry('$k', v.index)),
         'cap': capitaine, 't7': tireur7m, 'tit': titulaires, 'pal': palmares,
+        if (seances.isNotEmpty) 'se': [for (final s in seances) s.index],
+        if (programmes.isNotEmpty) 'pi': programmes.map((k, v) => MapEntry('$k', v.index)),
         'coh': cohesion, 'prix': prixPlace,
         'pt': partage.map((k, v) => MapEntry('${k.index}', [v.$1, v.$2])),
         'fp': formationPoste.map((k, v) => MapEntry('$k', v.index)),
@@ -90,6 +104,8 @@ class Club {
     theme = Seance.values[j['th']];
     intensite = Intensite.values[j['int']];
     (j['ti'] as Map).forEach((k, v) => travailIndiv[int.parse(k)] = Attr.values[v]);
+    seances = [for (final s in j['se'] ?? []) Seance.values[s]];
+    ((j['pi'] ?? {}) as Map).forEach((k, v) => programmes[int.parse(k)] = Programme.values[v]);
     capitaine = j['cap'];
     tireur7m = j['t7'];
     titulaires = List<int>.from(j['tit']);
@@ -328,7 +344,7 @@ class Monde {
 
   static List<List<Rencontre>> calendrier(List<int> eq, Random r) {
     final l = [...eq]..shuffle(r);
-    if (l.length.isOdd) l.add(-1); // -1 = exempt
+    if (l.length.isOdd) l.insert(0, -1); // -1 = exempt, à la place fixe pour garder l'alternance
     final n = l.length;
     final aller = <List<Rencontre>>[];
     for (var tour = 0; tour < n - 1; tour++) {
@@ -336,7 +352,8 @@ class Monde {
       for (var i = 0; i < n ~/ 2; i++) {
         final x = l[i], y = l[n - 1 - i];
         if (x < 0 || y < 0) continue;
-        j.add((tour + i).isEven ? Rencontre(x, y) : Rencontre(y, x));
+        // Les équipes avancent d'une place par tour : alterner selon la place alterne domicile et extérieur.
+        j.add((i == 0 ? tour.isEven : i.isEven) ? Rencontre(x, y) : Rencontre(y, x));
       }
       aller.add(j);
       l.insert(1, l.removeLast());

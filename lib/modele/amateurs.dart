@@ -183,22 +183,27 @@ int maitriseDeBase(int niveau, int graine) =>
 
 void travailTactique(Club c, {required bool match}) {
   final adj = c.effet(Role.adjoint);
-  final gain = switch (c.theme) {
-        Seance.tactique => 3.0,
-        Seance.equilibre => 1.0,
-        _ => 0.4,
-      } *
-      (0.6 + adj * 0.8);
+  double gain(Seance systeme) {
+    var g = 0.0;
+    for (final s in c.semaineType) {
+      g += s == systeme
+          ? 5.0
+          : switch (s) { Seance.tactique => 3.0, Seance.opposition => 2.0, Seance.equilibre => 1.0, _ => 0.4 };
+    }
+    return g / c.semaineType.length * (0.6 + adj * 0.8);
+  }
+
+  final gainDef = gain(Seance.automatismesDef), gainAtt = gain(Seance.automatismesAtt);
   // Plus un système est maîtrisé, plus il est long de progresser encore.
-  int monte(int v) => (v + (gain + (match ? 1 : 0)) * (1 - v / 115)).round().clamp(15, 100);
+  int monte(int v, double gain) => (v + (gain + (match ? 1 : 0)) * (1 - v / 115)).round().clamp(15, 100);
   int oublie(int v) => (v - (v > 40 ? 0.4 : 0.15)).floor().clamp(15, 100);
   for (final s in Systeme.values) {
     final v = c.autoDef[s] ?? 30;
-    c.autoDef[s] = s == c.tactique.defense ? monte(v) : oublie(v);
+    c.autoDef[s] = s == c.tactique.defense ? monte(v, gainDef) : oublie(v);
   }
   for (final s in Style.values) {
     final v = c.autoAtt[s] ?? 30;
-    c.autoAtt[s] = s == c.tactique.style ? monte(v) : oublie(v);
+    c.autoAtt[s] = s == c.tactique.style ? monte(v, gainAtt) : oublie(v);
   }
 }
 

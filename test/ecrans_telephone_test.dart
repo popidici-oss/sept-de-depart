@@ -10,9 +10,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sept_de_depart/ecrans/bureau.dart';
 import 'package:sept_de_depart/ecrans/ecran_match.dart';
+import 'package:sept_de_depart/ecrans/edition.dart';
 import 'package:sept_de_depart/ecrans/fiche_joueur.dart';
 import 'package:sept_de_depart/etat.dart';
 import 'package:sept_de_depart/modele/creation.dart';
+import 'package:sept_de_depart/modele/joueur.dart';
 import 'package:sept_de_depart/modele/vie.dart';
 import 'package:sept_de_depart/theme.dart';
 
@@ -40,7 +42,7 @@ void main() {
     testWidgets('Téléphone $nom', (t) async {
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = taille;
-      t.view.padding = nom == 'debout' ? const FakeViewPadding(top: 30, bottom: 16) : const FakeViewPadding(left: 30, top: 24);
+      t.view.padding = nom == 'debout' ? const FakeViewPadding(top: 30, bottom: 16) : const FakeViewPadding(left: 30, top: 24, right: 48);
       addTearDown(t.view.reset);
       final cle = GlobalKey();
       final erreurs = <String>[];
@@ -79,12 +81,35 @@ void main() {
         await t.tap(f.first);
         await t.pump(const Duration(milliseconds: 600));
         await photo('bureau$i');
+        if (i == 1) {
+          await t.tap(find.text('Stats'));
+          await t.pump();
+          await photo('stats');
+          await t.tap(find.text('Général'));
+          await t.pump();
+        }
+        if (i == 3) {
+          await t.tap(find.text('Physique').first);
+          await t.pump();
+          final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+          await t.scrollUntilVisible(find.text('Programmes conseillés pour tous'), 150, scrollable: page);
+          await t.ensureVisible(find.text('Programmes conseillés pour tous'));
+          await t.pump();
+          await t.tap(find.text('Programmes conseillés pour tous'));
+          await t.pump();
+          await photo('individuel');
+          expect(Jeu.monde!.monClub.seances.length, 3);
+          expect(Jeu.monde!.monClub.programmes.length, Jeu.monde!.effectifDe(Jeu.monde!.moi).length);
+        }
         if (i == 6) {
+          final liste = find.descendant(of: find.byType(Recrutement), matching: find.byType(Scrollable)).first;
+          await t.scrollUntilVisible(find.text('Chercher'), 150, scrollable: liste);
           await t.ensureVisible(find.text('Chercher'));
           await t.pump();
           await t.tap(find.text('Chercher'));
           await t.pump();
-          await t.ensureVisible(find.text('Km').first);
+          await t.scrollUntilVisible(find.text('Km'), 100, scrollable: liste);
+          await t.ensureVisible(find.text('Km'));
           await t.pump();
           await photo('recherche');
         }
@@ -92,6 +117,52 @@ void main() {
       final m = Jeu.monde!;
       await t.pumpWidget(appli(FicheJoueur(m.effectifDe(m.moi).first)));
       await photo('fiche');
+      // Temps de jeu réglé depuis la fiche : titulaire, relais, puis échange des rôles.
+      final club = m.monClub..titulaires.clear()..partage.clear();
+      for (final j in m.effectifDe(m.moi)) {
+        j.blessure = null;
+        j.forme = 100;
+      }
+      final ailiers = m.effectifDe(m.moi).where((j) => j.poste == Poste.aig && j.disponible).toList();
+      final un = campDe(m, m.moi).terrain[Poste.aig]!, deux = ailiers.firstWhere((j) => j != un);
+      Future<void> toucher(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pump();
+        await t.tap(f);
+        await t.pump(const Duration(milliseconds: 400));
+      }
+
+      await t.pumpWidget(appli(FicheJoueur(deux)));
+      await toucher(find.text('40 %'));
+      expect(club.partage[Poste.aig], (deux.id, 60));
+      expect(club.titulaires, contains(un.id));
+      await photo('temps1');
+      await toucher(find.text('Titulaire à son poste'));
+      expect(club.titulaires, [deux.id]);
+      expect(club.partage[Poste.aig], (un.id, 60));
+      await toucher(find.text('70 %'));
+      expect(club.partage[Poste.aig], (un.id, 70));
+      expect(campDe(m, m.moi).partage[Poste.aig], (deux, un, 0.7));
+      await photo('temps2');
+      await toucher(find.text('Auto'));
+      expect(club.partage, isEmpty);
+      await toucher(find.text('Titulaire à son poste'));
+      expect(club.titulaires, isEmpty);
+      // Rien ne doit passer sous la barre de navigation ou la caméra.
+      await t.scrollUntilVisible(find.text('Endurance'), 150, scrollable: find.byType(Scrollable).first);
+      await t.ensureVisible(find.text('Endurance'));
+      await t.pump();
+      await photo('fiche2');
+      final marge = MediaQueryData.fromView(t.view).padding;
+      final zone = t.getRect(find.ancestor(of: find.text('Physique'), matching: find.byType(Card)).first);
+      expect(zone.right, lessThanOrEqualTo(taille.width - marge.right));
+      await t.pumpWidget(appli(EditionJoueur(deux)));
+      await t.scrollUntilVisible(find.text('Niveau à son poste : '), 300, scrollable: find.byType(Scrollable).first);
+      await t.pump();
+      await photo('edition');
+      for (var e = 1; e <= 10; e++) {
+        expect(etoilesNiveau((5 + e * 1.3).round()), e / 2);
+      }
       final poule = m.divisions.expand((d) => d.poules).firstWhere((p) => p.equipes.contains(m.monEquipe));
       final match = preparerMatch(m, m.monEquipe, poule.equipes.firstWhere((e) => e != m.monEquipe), Random(4));
       await t.pumpWidget(appli(EcranMatch(match, 0, m.monClub.tactique)));
@@ -102,6 +173,17 @@ void main() {
         await t.pump(const Duration(milliseconds: 90));
       }
       await photo('match1');
+      await toucher(find.text('Équipe'));
+      await t.pump(const Duration(milliseconds: 400));
+      await photo('equipe0');
+      final sort = match.a.terrain[Poste.aig]!;
+      final entre = match.a.feuille.firstWhere((j) => j.poste == Poste.aig && j != sort && match.indisponible(j) == null);
+      await toucher(find.text(sort.court).last);
+      await photo('equipe');
+      await toucher(find.text(entre.court).last);
+      expect(match.a.terrain[Poste.aig], entre);
+      await toucher(find.text('Reprendre'));
+      await t.pump(const Duration(milliseconds: 400));
       await t.tap(find.textContaining('mort (').first);
       await t.pump();
       await photo('match2');
@@ -110,6 +192,13 @@ void main() {
       await t.tap(find.textContaining('Résultat'));
       await t.pump();
       await photo('match3');
+      await toucher(find.text('Statistiques détaillées'));
+      await t.pump(const Duration(milliseconds: 400));
+      await photo('statsmatch1');
+      await t.tap(find.byType(Tab).at(1));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      await photo('statsmatch2');
       expect(erreurs, isEmpty);
     });
   }

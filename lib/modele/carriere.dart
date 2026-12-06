@@ -261,16 +261,17 @@ void vieDeGroupe(Monde m, Random r) {
       m.message('Nouveau poste maîtrisé', '${j.complet} maîtrise désormais le poste de ${nomPoste[e.value]!.toLowerCase()}.');
     }
   }
-  // Un joueur qui boude le thème de la semaine perd un peu le moral.
+  // Les sorties d'équipe soudent le groupe.
+  final sorties = c.semaineType.where((s) => s == Seance.cohesion).length;
+  if (sorties > 0) {
+    c.cohesion = min(100, c.cohesion + 2 + sorties);
+    for (final j in eff) {
+      j.moral = min(100, j.moral + 2);
+    }
+  }
+  // Un joueur qui boude les séances de la semaine perd un peu le moral.
   for (final j in eff) {
-    final boude = switch (j.desinteret) {
-      Desinteret.defense => c.theme == Seance.defense,
-      Desinteret.physique => c.theme == Seance.physique,
-      Desinteret.tactique => c.theme == Seance.tactique,
-      Desinteret.tir => c.theme == Seance.tir,
-      null => false,
-    };
-    if (boude) j.moral = max(0, j.moral - 1);
+    if (c.partBoudee(j) >= 0.5) j.moral = max(0, j.moral - 1);
   }
   // Prix des places : trop cher, la salle se vide un peu.
   // (l'effet est appliqué dans le calcul des spectateurs)

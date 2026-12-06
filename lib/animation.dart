@@ -299,6 +299,26 @@ class Lecteur {
       if (p.texteCarton != null) Annonce(p.texteCarton!, -1, important: true),
     ];
 
+    // Après un but, et au début de chaque mi-temps : engagement au centre du terrain.
+    final i = m.possessions.lastIndexOf(p);
+    final avant = i > 0 ? m.possessions[i - 1] : null;
+    final engagement = p.type != TypeAttaque.contreAttaque && (avant == null || avant.but || avant.finMiTemps);
+    if (engagement) {
+      final tireurEng = p.passes.first;
+      final cibles = _formation(p, null, absents: absents);
+      final siens = (p.att == 0 ? p.terrainA : p.terrainB).where((j) => !absents.contains(j) && j != A.gardien && j != tireurEng).toList()
+        ..sort((x, y) => (_attaque[x.poste]?.$2 ?? 10).compareTo(_attaque[y.poste]?.$2 ?? 10));
+      // Les partenaires attendent dans leur moitié de terrain, étalés sur la largeur.
+      for (var k = 0; k < siens.length; k++) {
+        cibles[siens[k]] = point(d, k.isEven ? 21.2 : 23.5, 2 + k * 16 / max(1, siens.length - 1));
+      }
+      cibles[tireurEng] = const P(20, 10);
+      etapes.add(Etape(1.5, cibles: cibles, balleA: tireurEng, annonces: [...debut]));
+      etapes.add(Etape(0.25));
+      if (siens.isNotEmpty) etapes.add(Etape(0.35, balleA: siens[siens.length ~/ 2]));
+      debut.clear();
+    }
+
     if (p.type == TypeAttaque.contreAttaque) {
       zone = 'ca';
       final cibles = _formation(p, null, absents: absents);

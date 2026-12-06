@@ -24,13 +24,18 @@ class Jeu {
     return File(e == 1 ? '${dir.path}/partie.sav' : '${dir.path}/partie-$e.sav');
   }
 
-  static Future<void> sauver() async {
-    if (monde != null) await sv.enregistrer(monde!, await fichier());
+  // Les sauvegardes passent l'une après l'autre : deux écritures en même temps se gêneraient.
+  static Future<void> _derniere = Future.value();
+  static Future<void> sauver() {
+    final m = monde, e = emplacement;
+    if (m == null) return Future.value();
+    return _derniere = _derniere.catchError((_) {}).then((_) async => sv.enregistrer(m, await fichier(e)));
   }
 
   static Future<Monde?> charger([int? n]) async => sv.charger(await fixe(), await fichier(n));
 
   static Future<void> effacer() async {
+    await _derniere.catchError((_) {});
     final f = await fichier();
     if (await f.exists()) await f.delete();
     monde = null;

@@ -170,16 +170,15 @@ List<Colonne<Joueur>> colonnesEffectif(
             if (j.blessure != null) const Icon(Icons.healing, size: 14, color: Colors.redAccent),
           ]), cle: (j) => j.nom, decroissant: false, souple: true),
       Colonne('Âge', 'Âge', 32, 4, (j) => texteCellule('${j.age}'), cle: (j) => j.age, decroissant: false),
-      Colonne('Niv.', 'Niveau du joueur, sur 20', 34, 0,
-          (j) => texteCellule('${j.noteEntiere}', gras: true, couleur: couleurValeur(j.noteEntiere)), cle: (j) => j.note),
-      Colonne('Forme', 'État de forme', large ? 92 : 44, 0, (j) => celluleForme(j.forme, barre: large), cle: (j) => j.forme),
-      Colonne('Moral', 'Moral', 40, 0, (j) => Center(child: iconeMoral(j.moral)), cle: (j) => j.moral),
+      Colonne('Niveau', 'Niveau du joueur, sur 5 étoiles', 70, 0, (j) => Center(child: etoilesJoueur(j.note, taille: 12.5)), cle: (j) => j.note),
+      Colonne('Forme', 'État de forme', large ? 78 : 42, 0, (j) => celluleForme(j.forme, barre: large), cle: (j) => j.forme),
+      Colonne('Moral', 'Moral', 36, 0, (j) => Center(child: iconeMoral(j.moral)), cle: (j) => j.moral),
       Colonne('Moy.', 'Note moyenne des matchs de la saison, sur 10', 38, 0, (j) => celluleMoyenne(j.noteMoyenne, j.matchs > 0),
           cle: (j) => j.noteMoyenne),
       Colonne('M', 'Matchs joués', 28, 5, (j) => texteCellule('${j.matchs}'), cle: (j) => j.matchs),
       Colonne('Buts', 'Buts (arrêts pour un gardien)', 40, 3,
           (j) => texteCellule('${j.poste == Poste.gb ? j.arrets : j.buts}'), cle: (j) => j.poste == Poste.gb ? j.arrets : j.buts),
-      Colonne('État', 'Disponibilité', 100, 6, (j) {
+      Colonne('État', 'Disponibilité', 92, 6, (j) {
         final (t, c) = etatJoueur(j);
         return texteCellule(t, couleur: c);
       }),

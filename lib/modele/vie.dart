@@ -11,7 +11,7 @@ import 'transferts.dart';
 import 'amateurs.dart';
 import 'supporters.dart';
 import 'europe.dart';
-import '../moteur.dart' show Match, Camp;
+import '../moteur.dart' show Match, Camp, detailDuMatch;
 
 // ------------------------------------------------------------------ feuille de match
 
@@ -21,8 +21,8 @@ List<Joueur> feuilleDe(Monde m, int c) {
   final club = m.clubs[c];
   final taille = tailleFeuille(m.niveauClub(c));
   final choisis = <Joueur>[];
-  // D'abord les titulaires choisis par l'entraîneur, puis deux joueurs par poste, puis le reste.
-  for (final id in club.titulaires) {
+  // D'abord les titulaires choisis par l'entraîneur et leurs relais désignés, puis deux joueurs par poste, puis le reste.
+  for (final id in [...club.titulaires, for (final v in club.partage.values) v.$1]) {
     final j = eff.where((x) => x.id == id).firstOrNull;
     if (j != null && !choisis.contains(j)) choisis.add(j);
   }
@@ -47,6 +47,32 @@ const couleursClubs = [
 
 int couleurClub(Club c) => couleursClubs[c.graine % couleursClubs.length];
 
+// Fait de [j] le titulaire de son poste. S'il était son relais, les rôles s'inversent.
+void nommerTitulaire(Monde m, Joueur j) {
+  final c = m.monClub;
+  final ancien = campDe(m, m.moi).terrain[j.poste];
+  c.titulaires.removeWhere((id) => c.effectif!.any((x) => x.id == id && x.poste == j.poste));
+  c.titulaires.add(j.id);
+  final v = c.partage[j.poste];
+  if (v != null && v.$1 == j.id) {
+    if (ancien != null && ancien != j) {
+      c.partage[j.poste] = (ancien.id, v.$2);
+    } else {
+      c.partage.remove(j.poste);
+    }
+  }
+}
+
+// Partage du temps de jeu au poste [p] ; le titulaire actuel est confirmé pour que le partage tienne.
+void partagerTemps(Monde m, Poste p, Joueur titulaire, Joueur relais, int partTitulaire) {
+  final c = m.monClub;
+  if (titulaire.poste == p && !c.titulaires.contains(titulaire.id)) {
+    c.titulaires.removeWhere((id) => c.effectif!.any((x) => x.id == id && x.poste == p));
+    c.titulaires.add(titulaire.id);
+  }
+  c.partage[p] = (relais.id, partTitulaire);
+}
+
 Camp campDe(Monde m, int c) {
   final club = m.clubs[c];
   final f = feuilleDe(m, c);
@@ -54,10 +80,12 @@ Camp campDe(Monde m, int c) {
   final t7 = f.where((j) => j.id == club.tireur7m).firstOrNull;
   final niv = m.niveauClub(c);
   final base = maitriseDeBase(niv, club.graine);
+  // Séances vidéo : un petit plus collectif en match.
+  final video = min(2, club.seances.where((s) => s == Seance.video).length) * 0.04;
   final camp = Camp(club.nom, couleurClub(club), f, club.tactique.copie(),
       titulaires: tit, tireur7m: t7, cohesion: c == m.moi ? club.cohesion / 100 : 0.7,
-      maitriseDef: (club.autoDef[club.tactique.defense] ?? base) / 100,
-      maitriseAtt: (club.autoAtt[club.tactique.style] ?? base) / 100,
+      maitriseDef: (club.autoDef[club.tactique.defense] ?? base) / 100 + video,
+      maitriseAtt: (club.autoAtt[club.tactique.style] ?? base) / 100 + video,
       poids: poidsCollectif(niv),
       vivacite: niv <= 2 ? 1.1 : niv <= 5 ? 1.03 : 1.0);
   club.partage.forEach((p, v) {
@@ -95,22 +123,32 @@ void enregistrerMatch(Monde m, Match match, Random r) {
       j.arrets += s.arrets;
       j.exclusions += s.exclusions;
       j.sommeNotes += s.note(j);
+      j.detail.ajouter(detailDuMatch(match, j));
       final perte = (s.minutes / 60) * (22 - j.v(Attr.endurance) * 0.5);
       j.forme = max(20, j.forme - perte.round());
     }
   }
   for (final j in match.blesses) {
     final club = m.clubs.where((c) => c.effectif?.contains(j) ?? false).firstOrNull;
-    blesser(j, club, r, m);
+    blesser(j, club, r, m, serieuse: match.serieuses.contains(j));
+  }
+  for (final j in match.touches) {
+    final club = m.clubs.where((c) => c.effectif?.contains(j) ?? false).firstOrNull;
+    blesser(j, club, r, m, serieuse: false);
   }
 }
 
-void blesser(Joueur j, Club? club, Random r, Monde m) {
+// [serieuse] : gravité déjà connue (blessure en match) ; sinon elle est tirée au sort.
+void blesser(Joueur j, Club? club, Random r, Monde m, {bool? serieuse}) {
   final medecin = club?.effet(Role.medecin) ?? 0;
   final kine = club?.effet(Role.kine) ?? 0;
   final infirmerie = (club?.palier(Inst.infirmerie) ?? 0) / 5;
-  final x = r.nextDouble();
   final grave = 0.08 * (1 - medecin * 0.5);
+  final x = switch (serieuse) {
+    null => r.nextDouble(),
+    true => r.nextDouble() * (grave + 0.22),
+    false => 1.0,
+  };
   final gravite = x < grave ? Gravite.grave : x < grave + 0.22 ? Gravite.moyenne : Gravite.legere;
   var types = [for (var i = 0; i < typesBlessure.length; i++) if (typesBlessure[i].gravite == gravite) i];
   // Rechute : une zone déjà touchée a de bonnes chances de lâcher de nouveau.
@@ -119,8 +157,10 @@ void blesser(Joueur j, Club? club, Random r, Monde m) {
   if (zf >= 0 && r.nextDouble() < 0.25 + j.zonesBlessees[zf] * 0.12) {
     final memeZone = [for (var i = 0; i < typesBlessure.length; i++) if (zoneDeBlessure[i] == zf) i];
     final memeGravite = types.where(memeZone.contains).toList();
-    types = memeGravite.isNotEmpty ? memeGravite : memeZone;
-    rechute = true;
+    if (memeGravite.isNotEmpty || serieuse == null) {
+      types = memeGravite.isNotEmpty ? memeGravite : memeZone;
+      rechute = true;
+    }
   }
   final t = types[r.nextInt(types.length)];
   final info = typesBlessure[t];
@@ -154,6 +194,15 @@ double _facteurAge(int age) => age <= 19
 
 const _physiques = [Attr.vitesse, Attr.endurance, Attr.force, Attr.detente];
 
+// Ce qu'une séance apporte à une caractéristique (1 = séance équilibrée).
+double _effetSeance(Seance s, Attr a) => switch (s) {
+      Seance.equilibre => 1,
+      Seance.opposition => 0.95,
+      Seance.recuperation => 0.15,
+      Seance.cohesion => 0.2,
+      _ => attrsTheme[s]!.contains(a) ? (attrsTheme[s]!.length <= 2 ? 2.8 : 2.2) : 0.6,
+    };
+
 void entrainer(Club c, Random r, {double semaines = 1, double bonus = 1}) {
   final eff = c.effectif;
   if (eff == null) return;
@@ -164,26 +213,29 @@ void entrainer(Club c, Random r, {double semaines = 1, double bonus = 1}) {
   };
   final adj = c.effet(Role.adjoint), gbCoach = c.effet(Role.gardiens), prep = c.effet(Role.preparateur);
   final muscu = c.palier(Inst.musculation) / 5;
+  final seances = c.semaineType;
+  // Une semaine variée fait un peu mieux progresser ; répéter la même séance lasse.
+  final variete = seances.length < 2 ? 1.0 : 0.92 + 0.16 * (seances.toSet().length - 1) / (seances.length - 1);
   for (final j in eff) {
     if (!j.disponible) continue;
     final base = 0.045 * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression * semaines * bonus;
     final plafond = j.note >= j.potentiel;
+    final boude = c.partBoudee(j);
+    final prog = c.programmes[j.id];
     for (final a in Attr.values) {
       if (attrsGardien.contains(a) != (j.poste == Poste.gb) && attrsGardien.contains(a)) continue;
       var g = base;
-      final focus = attrsTheme[c.theme]!;
-      g *= c.theme == Seance.equilibre ? 1 : (focus.contains(a) ? 2.2 : 0.5);
-      if (c.theme == Seance.recuperation) g *= 0.3;
+      g *= seances.fold(0.0, (s, x) => s + _effetSeance(x, a)) / seances.length * variete;
       if (c.travailIndiv[j.id] == a) g *= 2.5;
+      if (prog != null) {
+        final vises = infoProgramme[prog]!.$2;
+        if (vises.contains(a)) g *= vises.length <= 2 ? 2.0 : 1.7;
+        if (prog == Programme.doubleSeance) g *= 1.35;
+        if (prog == Programme.prevention) g *= 0.85;
+        if (prog == Programme.allege) g *= 0.6;
+      }
       // Le joueur traîne des pieds quand on travaille ce qu'il n'aime pas.
-      final boude = switch (j.desinteret) {
-        Desinteret.defense => c.theme == Seance.defense,
-        Desinteret.physique => c.theme == Seance.physique,
-        Desinteret.tactique => c.theme == Seance.tactique,
-        Desinteret.tir => c.theme == Seance.tir,
-        null => false,
-      };
-      if (boude) g *= 0.4;
+      g *= 1 - 0.6 * boude;
       g *= attrsGardien.contains(a) ? 0.7 + gbCoach * 0.8 : 0.75 + adj * 0.5;
       if (_physiques.contains(a)) g *= 1 + prep * 0.4 + muscu * 0.3;
       g *= intensite;
@@ -385,12 +437,16 @@ void _blessuresEtForme(Monde m, Club c, Random r, {bool monClub = false}) {
     }
     // Récupération de la semaine (moins si l'entraînement est intense).
     var recup = 14 + kine * 8 + infirmerie * 6 + prep * 4;
-    if (c.theme == Seance.recuperation) recup += 10;
+    recup += 10 * min(1.0, c.partSeance(Seance.recuperation) * 2) - 6 * c.partSeance(Seance.opposition);
+    final prog = c.programmes[j.id];
+    if (prog == Programme.allege) recup += 8;
+    if (prog == Programme.doubleSeance) recup -= 6;
     recup -= (intensite - 1) * 10;
     j.forme = min(100, j.forme + recup.round());
     // Blessure à l'entraînement (rare).
     final risque = 0.004 * intensite * (1.5 - j.robustesse / 20) * (1 - prep * 0.4) *
-        (j.forme < 50 ? 1.6 : 1) * j.fragilite;
+        (j.forme < 50 ? 1.6 : 1) * j.fragilite *
+        (prog == Programme.prevention ? 0.5 : prog == Programme.allege ? 0.7 : prog == Programme.doubleSeance ? 1.6 : 1);
     if (r.nextDouble() < risque) blesser(j, c, r, m);
     // Moral : le temps de jeu compte (selon la personnalité).
     if (monClub && m.semaine > 4) {
@@ -622,7 +678,7 @@ void _retraite(Monde m, Club c, Joueur j, Random r, Bilan bilan) {
     if (c.idx == m.moi) {
       m.message('Un ancien veut rester au club',
           '${j.complet} aimerait devenir ${nomRole[role]!.toLowerCase()} '
-          '(compétence ${mb.competence}/20). Vous le trouverez dans l\'onglet Staff.');
+          '(compétence ${texteEtoiles(etoilesStaff(mb.competence))}). Vous le trouverez dans l\'onglet Staff.');
     }
   }
 }

@@ -95,7 +95,7 @@ class _AccueilState extends State<Accueil> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
+      body: SafeArea(child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -156,7 +156,7 @@ class _AccueilState extends State<Accueil> {
                 ),
           ]),
         ),
-      ),
+      )),
     );
   }
 }
@@ -191,9 +191,9 @@ class _ChoixClubState extends State<ChoixClub> {
     final m = apercu;
     return Scaffold(
       appBar: AppBar(title: const Text('Choisis ton club'), actions: const [BoutonRotation()]),
-      body: m == null || creation
+      body: SafeArea(child: m == null || creation
           ? const Center(child: CircularProgressIndicator())
-          : _liste(m),
+          : _liste(m)),
     );
   }
 

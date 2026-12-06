@@ -5,10 +5,12 @@ import '../modele/joueur.dart';
 import '../modele/club.dart';
 import '../modele/monde.dart';
 import '../modele/transferts.dart';
+import '../modele/vie.dart';
 import '../modele/carriere.dart';
 import '../orientation.dart';
 import 'commun.dart';
 import 'edition.dart';
+import 'stats.dart';
 
 class FicheJoueur extends StatefulWidget {
   final Joueur j;
@@ -48,7 +50,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
           ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.all(14), children: [
+      body: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
         carte([
           Wrap(spacing: 24, runSpacing: 8, children: [
             _info('Club', club?.nom ?? 'Sans club'),
@@ -58,8 +60,8 @@ class _FicheJoueurState extends State<FicheJoueur> {
             _info('Taille', '${(j.taille / 100).toStringAsFixed(2).replaceAll('.', ',')} m'),
             _info('Poids', '${j.poids} kg'),
             _info('Numéro', '${j.numero}'),
-            _info('Note', valeur(j.noteEntiere, f)),
-            _info('Potentiel estimé', estimPot),
+            _infoW('Niveau', etoilesJoueur(j.note, flou: f, taille: 18)),
+            _infoW('Potentiel estimé', etoiles(estimPot.$1, max: estimPot.$2, taille: 18)),
             _info('Personnalité', connaitPerso ? j.infoP.nom : '?'),
             if (j.parcours != null) _info('Parcours', j.parcours!),
             _info('Latéralité', nomLateralite[j.lateralite]!),
@@ -102,6 +104,8 @@ class _FicheJoueurState extends State<FicheJoueur> {
               '${j.matchs > 0 ? ', note moyenne ${j.noteMoyenne.toStringAsFixed(1)}' : ''} · '
               'carrière : ${j.carriereMatchs} matchs, ${j.carriereButs} buts'),
         ]),
+        if (chezMoi) _tempsDeJeu(),
+        if (j.detail.matchs > 0) _statsSaison(),
         LayoutBuilder(builder: (_, bc) {
           final groupes = Groupe.values.where((g) => g != Groupe.gardien || j.poste == Poste.gb).toList();
           final colonnes = bc.maxWidth > 1000 ? groupes.length : bc.maxWidth > 600 ? 3 : 2;
@@ -122,11 +126,14 @@ class _FicheJoueurState extends State<FicheJoueur> {
           ]);
         }),
         carte([
-          titre(context, 'Notes à chaque poste'),
+          titre(context, 'Niveau à chaque poste'),
           Wrap(spacing: 16, runSpacing: 4, children: [
             for (final p in tousPostes)
-              Text('${abrPoste[p]} : ${valeur(j.noteA(p).round(), f)}'
-                  '${p != j.poste && j.familiarite(p) > 10 ? ' (habitude ${j.familiarite(p)} %)' : ''}'),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(width: 34, child: Text(abrPoste[p]!)),
+                etoilesJoueur(j.noteA(p), flou: f),
+                if (p != j.poste && j.familiarite(p) > 10) Text(' (habitude ${j.familiarite(p)} %)'),
+              ]),
           ]),
           if (chezMoi) ...[
             const SizedBox(height: 8),
@@ -159,23 +166,155 @@ class _FicheJoueurState extends State<FicheJoueur> {
           ],
         ]),
         carte([titre(context, 'Actions'), ..._actions()]),
-      ]),
+      ])),
     );
   }
 
-  Widget _info(String t, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget _info(String t, String v) => _infoW(t, Text(v, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)));
+
+  Widget _infoW(String t, Widget v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(t, style: const TextStyle(fontSize: 11, color: Colors.white54)),
-        Text(v, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        v,
       ]);
 
   // Le potentiel n'est qu'une estimation de l'adjoint (ou des recruteurs).
-  String _potentielEstime() {
+  (double, double) _potentielEstime() {
     final c = m.monClub;
     final juge = chezMoi ? c.effet(Role.adjoint) : c.effet(Role.recruteur);
     final marge = (3 - juge * 3).round();
     final p = j.potentiel;
-    if (marge <= 0) return '$p';
-    return '${(p - marge).clamp(1, 20)}-${(p + marge).clamp(1, 20)}';
+    return (etoilesNiveau(p - marge), etoilesNiveau(p + marge));
+  }
+
+  Widget _statsSaison() {
+    final d = j.detail;
+    String parMatch(num v) => (v / d.matchs).toStringAsFixed(1).replaceAll('.', ',');
+    return carte([
+      titre(context, 'Statistiques de la saison${d.matchs < j.matchs ? ' (${d.matchs} derniers matchs)' : ''}'),
+      Wrap(spacing: 22, runSpacing: 8, children: [
+        _info('Note moyenne', j.noteMoyenne.toStringAsFixed(1)),
+        _info('Évaluation', d.evaluation.toStringAsFixed(1)),
+        _info('Minutes / match', parMatch(d.minutes)),
+        if (j.poste == Poste.gb) ...[
+          _info('Arrêts', '${d.arrets} (${pourcent(d.arrets, d.subis)})'),
+          _info('Arrêts / match', parMatch(d.arrets)),
+        ],
+        _info('Buts / tirs', '${d.buts}/${d.tirs} (${pourcent(d.buts, d.tirs)})'),
+        _info('Buts / match', parMatch(d.buts)),
+        _info('Jets de 7 m', '${d.septBut}/${d.sept}'),
+        _info('Passes décisives', '${d.passes} (${parMatch(d.passes)} / match)'),
+        _info('Pertes de balle', '${d.pertes} (${parMatch(d.pertes)} / match)'),
+        _info('Interceptions', '${d.interceptions}'),
+        _info('Tirs contrés', '${d.contres}'),
+        _info('Jaunes', '${d.jaunes}'),
+        _info('Exclusions', '${d.deux}'),
+        _info('Rouges', '${d.rouges}'),
+      ]),
+    ]);
+  }
+
+  Poste? _posteDouble; // poste où ce joueur entre en relais
+
+  // Titulaire ou relais, et part du temps de jeu, sans passer par l'onglet Tactique.
+  Widget _tempsDeJeu() {
+    final c = m.monClub;
+    final terrain = campDe(m, m.moi).terrain;
+    final monPoste = terrain.entries.where((e) => e.value == j).firstOrNull?.key;
+    final choisi = c.titulaires.contains(j.id);
+    final p = monPoste ??
+        _posteDouble ??
+        c.partage.entries.where((e) => e.value.$1 == j.id).firstOrNull?.key ??
+        (j.poste == Poste.def ? Poste.piv : j.poste);
+    final tit = terrain[p];
+    final v = c.partage[p];
+    // Relais possibles, les meilleurs à ce poste d'abord.
+    final autres = c.effectif!
+        .where((x) => x != tit && x.disponible && !x.reserve && (x.poste == Poste.gb) == (p == Poste.gb))
+        .toList()
+      ..sort((a, b) => b.noteA(p).compareTo(a.noteA(p)));
+    final libres = autres.where((x) => !terrain.values.contains(x)).toList();
+    final dbl = autres.where((x) => x.id == v?.$1).firstOrNull;
+    final titulaire = monPoste != null;
+    final partage = dbl != null && (titulaire || dbl == j);
+    final maPart = !partage ? null : titulaire ? v!.$2 : 100 - v!.$2;
+    final parts = {if (titulaire) ...[90, 80, 70, 60, 50] else ...[10, 20, 30, 40, 50], if (maPart != null) maPart}.toList()..sort();
+
+    void regler(int? part) => setState(() {
+          if (part == null) {
+            c.partage.remove(p);
+          } else if (titulaire) {
+            final d = dbl ?? libres.firstOrNull;
+            if (d != null) partagerTemps(m, p, j, d, part);
+          } else if (tit != null) {
+            partagerTemps(m, p, tit, j, 100 - part);
+          }
+        });
+
+    const petit = TextStyle(fontSize: 13, color: Colors.white70);
+    final absent = !j.disponible ? 'Blessé : il ne peut pas jouer.' : j.reserve ? 'Il joue avec la réserve.' : null;
+    return carte([
+      titre(context, 'Temps de jeu'),
+      if (j.poste != Poste.def)
+        FilterChip(
+          label: const Text('Titulaire à son poste'),
+          selected: choisi,
+          showCheckmark: true,
+          checkmarkColor: Colors.greenAccent,
+          onSelected: absent != null && !choisi
+              ? null
+              : (oui) => setState(() => oui ? nommerTitulaire(m, j) : c.titulaires.remove(j.id)),
+        ),
+      if (absent != null)
+        Text(absent, style: petit)
+      else ...[
+        if (titulaire && !choisi) const Text('Aligné par le staff pour l\'instant (choix automatique).', style: petit),
+        if (!titulaire)
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+            const Text('En relais au poste :'),
+            DropdownButton<Poste>(
+              value: p,
+              items: [
+                for (final x in ordrePostes.where((x) => (x == Poste.gb) == (j.poste == Poste.gb)))
+                  DropdownMenuItem(value: x, child: Text(nomPoste[x]!)),
+              ],
+              onChanged: (x) => setState(() => _posteDouble = x),
+            ),
+            if (tit != null) Text('avec ${tit.court}', style: petit),
+          ]),
+        const SizedBox(height: 4),
+        Text('Part du match pour ${j.court} :'),
+        Wrap(spacing: 6, runSpacing: 2, children: [
+          ChoiceChip(
+            label: const Text('Auto'),
+            selected: !partage,
+            onSelected: partage ? (_) => regler(null) : null,
+          ),
+          for (final x in parts)
+            ChoiceChip(
+              label: Text('$x %'),
+              selected: maPart == x,
+              onSelected: (titulaire ? (dbl ?? libres.firstOrNull) : tit) == null ? null : (_) => regler(x),
+            ),
+        ]),
+        if (titulaire && partage)
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+            Text('Relais (${100 - maPart!} %) :'),
+            DropdownButton<int>(
+              value: dbl.id,
+              items: [
+                for (final x in autres)
+                  DropdownMenuItem(value: x.id, child: Text('${x.court} (${abrPoste[x.poste]}, ${texteEtoiles(etoilesNiveau(x.noteA(p)))})')),
+              ],
+              onChanged: (id) => setState(() => partagerTemps(m, p, j, autres.firstWhere((x) => x.id == id), maPart)),
+            ),
+          ]),
+        if (!titulaire && partage && tit != null)
+          Text('${tit.court} joue le début de chaque mi-temps (${100 - maPart!} %), ${j.court} la fin.', style: petit),
+        if (!titulaire && dbl != null && dbl != j)
+          Text('Relais actuel à ce poste : ${dbl.court}. Choisir une part le remplace.', style: petit),
+        if (!partage) const Text('Auto : le staff fait les changements selon la fatigue.', style: petit),
+      ],
+    ]);
   }
 
   List<Widget> _actions() {
@@ -235,13 +374,6 @@ class _FicheJoueurState extends State<FicheJoueur> {
           ),
         ]),
       Wrap(spacing: 10, runSpacing: 8, children: [
-        OutlinedButton(
-          onPressed: () => setState(() {
-            c.titulaires.removeWhere((id) => c.effectif!.any((x) => x.id == id && x.poste == j.poste));
-            c.titulaires.add(j.id);
-          }),
-          child: const Text('Titulaire à son poste'),
-        ),
         OutlinedButton(
           onPressed: () => setState(() => c.capitaine = j.id),
           child: Text(c.capitaine == j.id ? 'Capitaine ✔' : 'Nommer capitaine'),

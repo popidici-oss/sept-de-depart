@@ -18,8 +18,8 @@ class _EditionJoueurState extends State<EditionJoueur> {
 
   @override
   Widget build(BuildContext context) {
-    Widget curseur(String label, int v, int mini, int maxi, ValueChanged<int> f) => Row(children: [
-          SizedBox(width: 170, child: Text(label, style: const TextStyle(fontSize: 13))),
+    Widget curseur(String label, int v, int mini, int maxi, ValueChanged<int> f, {Widget? affichage}) => Row(children: [
+          SizedBox(width: ecranEtroit(context) ? 115 : 170, child: Text(label, style: const TextStyle(fontSize: 13))),
           Expanded(
             child: Slider(
               value: v.toDouble().clamp(mini.toDouble(), maxi.toDouble()),
@@ -29,7 +29,7 @@ class _EditionJoueurState extends State<EditionJoueur> {
               onChanged: (x) => setState(() => f(x.round())),
             ),
           ),
-          SizedBox(width: 40, child: Text('$v', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold))),
+          affichage ?? SizedBox(width: 40, child: Text('$v', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold))),
         ]);
     return Scaffold(
       appBar: AppBar(
@@ -46,7 +46,7 @@ class _EditionJoueurState extends State<EditionJoueur> {
           ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.all(14), children: [
+      body: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
         carte([
           titre(context, 'Identité'),
           Wrap(spacing: 16, runSpacing: 8, children: [
@@ -86,14 +86,18 @@ class _EditionJoueurState extends State<EditionJoueur> {
           ]),
         carte([
           titre(context, 'Caché (normalement invisible)'),
-          curseur('Potentiel', j.potentiel, 1, 20, (v) => j.potentiel = v),
+          // Réglé par demi-étoiles (l'inverse de etoilesNiveau).
+          curseur('Potentiel', (etoilesNiveau(j.potentiel) * 2).round(), 1, 10, (v) => j.potentiel = (5 + v * 1.3).round(),
+              affichage: etoiles(etoilesNiveau(j.potentiel))),
           curseur('Capacité d\'apprentissage', j.apprentissage, 1, 20, (v) => j.apprentissage = v),
           curseur('Résistance aux blessures', j.robustesse, 1, 20, (v) => j.robustesse = v),
           const SizedBox(height: 6),
-          Text('Note générale à son poste : ${j.note.toStringAsFixed(1)}',
-              style: const TextStyle(fontWeight: FontWeight.bold)),
+          Row(children: [
+            const Text('Niveau à son poste : ', style: TextStyle(fontWeight: FontWeight.bold)),
+            etoilesJoueur(j.note, taille: 16),
+          ]),
         ]),
-      ]),
+      ])),
     );
   }
 }

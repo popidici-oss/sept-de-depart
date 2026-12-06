@@ -6,8 +6,11 @@ import 'package:flutter/scheduler.dart';
 import '../moteur.dart';
 import '../animation.dart';
 import '../modele/carriere.dart';
+import '../mise_a_jour.dart' show garderEcranAllume;
 import '../orientation.dart';
 import 'commun.dart';
+import 'equipe_match.dart';
+import 'stats.dart';
 import 'tableau.dart';
 
 class EcranMatch extends StatefulWidget {
@@ -49,16 +52,52 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _ticker = createTicker(_tic)..start();
+    garderEcranAllume(true);
+    moi.manuel = true;
     if (Platform.environment['SEPT_ESSAI'] == 'fin') l.toutJouer();
   }
 
   void _tic(Duration t) {
     final dt = (t - _avant).inMicroseconds / 1e6;
     _avant = t;
-    if (pause || tempsMort || causerieAvant || l.fini || l.attente) return;
+    if (pause || equipeOuverte || tempsMort || causerieAvant || l.fini || l.attente) return;
     setState(() => l.avancer(min(dt, 0.1) * vitesse));
     // L'adversaire prend parfois un temps mort quand il encaisse une série.
     _tempsMortAdverse();
+    _blessureGrave();
+  }
+
+  // ---------------------------------------------------------------- changements
+
+  bool equipeOuverte = false; // le match attend pendant qu'on regarde l'équipe
+  final _blessuresVues = <Joueur>{};
+
+  Future<void> _ouvrirEquipe({Joueur? blesse, Poste? poste}) async {
+    setState(() => equipeOuverte = true);
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => EquipeMatch(m, widget.moi,
+                blesse: blesse,
+                posteBlesse: poste,
+                annoncer: (t) => l.journal.insert(0, Annonce(t, widget.moi, important: true)))));
+    if (mounted) setState(() => equipeOuverte = false);
+  }
+
+  // Une blessure grave dans mon équipe arrête le match : il faut choisir le remplaçant.
+  void _blessureGrave() {
+    final p = l.possession;
+    final j = p?.blesse;
+    if (p == null || j == null || l.fini || p.finMatch || !moi.feuille.contains(j) || !m.serieuses.contains(j)) return;
+    if (!l.journal.take(8).any((a) => a.texte == p.texteBlessure) || !_blessuresVues.add(j)) return;
+    _ouvrirEquipe(blesse: j, poste: p.posteBlesse);
+  }
+
+  // Le staff termine le match seul.
+  void _resultatFinal() {
+    moi.manuel = false;
+    moi.imposes.clear();
+    l.toutJouer();
   }
 
   int _serie = 0;
@@ -78,6 +117,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    garderEcranAllume(false);
     _ticker.dispose();
     super.dispose();
   }
@@ -201,6 +241,12 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
               onSelectionChanged: (s) => setState(() => vitesse = s.first),
             ),
             OutlinedButton.icon(
+              onPressed: _ouvrirEquipe,
+              icon: bas ? null : const Icon(Icons.groups),
+              style: bas ? _serre : null,
+              label: const Text('Équipe'),
+            ),
+            OutlinedButton.icon(
               onPressed: moi.tempsMorts > 0
                   ? () => setState(() {
                         moi.tempsMorts--;
@@ -212,13 +258,13 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
                             important: true));
                       })
                   : null,
-              icon: const Icon(Icons.timer),
+              icon: bas ? null : const Icon(Icons.timer),
               style: bas ? _serre : null,
               label: Text('${bas ? 'T. mort' : 'Temps mort'} (${moi.tempsMorts})'),
             ),
             OutlinedButton.icon(
-              onPressed: () => setState(l.toutJouer),
-              icon: const Icon(Icons.skip_next),
+              onPressed: () => setState(_resultatFinal),
+              icon: bas ? null : const Icon(Icons.skip_next),
               style: bas ? _serre : null,
               label: Text(bas ? 'Résultat' : 'Résultat final'),
             ),
@@ -288,9 +334,6 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
 
   Widget _consignes() {
     final t = moi.tactique;
-    final st = m.stats;
-    final joueurs = moi.feuille.where((j) => st[j]!.minutes > 0).toList()
-      ..sort((a, b) => st[b]!.buts.compareTo(st[a]!.buts));
     Widget choix<T>(String label, T v, Map<T, String> noms, ValueChanged<T> f) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -313,6 +356,12 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         if (l.attente && !causerieMiTemps) SizedBox(height: 260, child: _causerie(false)),
         if (l.attente && causerieMiTemps && reaction != null)
           Text(reaction!, style: const TextStyle(color: Colors.amber)),
+        FilledButton.icon(
+          onPressed: _ouvrirEquipe,
+          icon: const Icon(Icons.groups),
+          label: const Text('Équipe et changements'),
+        ),
+        const SizedBox(height: 8),
         choix('Défense', t.defense, nomSysteme, (x) => t.defense = x),
         choix('Attaque', t.style, nomStyle, (x) => t.style = x),
         choix('Rythme', t.rythme, nomRythme, (x) => t.rythme = x),
@@ -331,36 +380,6 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         Text('Défense adverse : ${nomSysteme[m.eq(1 - widget.moi).tactique.defense]}',
             style: const TextStyle(fontSize: 12, color: Colors.white60)),
         const SizedBox(height: 10),
-        const Text('Sur le terrain :', style: TextStyle(fontWeight: FontWeight.bold)),
-        for (final p in ordrePostes)
-          Row(children: [
-            SizedBox(width: 40, child: Text(abrPoste[p]!, style: const TextStyle(fontSize: 12))),
-            Expanded(
-              child: DropdownButton<Joueur>(
-                isExpanded: true,
-                isDense: true,
-                value: moi.terrain[p],
-                items: [
-                  for (final j in moi.feuille.where((j) =>
-                      !m.blesses.contains(j) && !m.disqualifies.contains(j) &&
-                      (j == moi.terrain[p] || !moi.terrain.values.contains(j))))
-                    DropdownMenuItem(
-                        value: j,
-                        child: Text('${j.court} (${abrPoste[j.poste]}, fatigue ${(moi.fatigue[j] ?? 0).round()} %)',
-                            overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15))),
-                ],
-                onChanged: (j) => setState(() {
-                  if (j != null) moi.terrain[p] = j;
-                }),
-              ),
-            ),
-          ]),
-        const SizedBox(height: 10),
-        const Text('Tes joueurs :', style: TextStyle(fontWeight: FontWeight.bold)),
-        _ligneStats(null, 'Joueur', 'Buts', 'Fatigue'),
-        for (final j in joueurs)
-          _ligneStats(j.poste, j.court, j.poste == Poste.gb ? '${st[j]!.arrets} arr.' : '${st[j]!.buts}/${st[j]!.tirs}',
-              '${(moi.fatigue[j] ?? 0).round()} %'),
       ]),
     );
   }
@@ -402,6 +421,11 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
       padding: const EdgeInsets.all(12),
       child: ListView(children: [
         const Text('Résumé du match', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => StatsMatch(m))),
+          icon: const Icon(Icons.bar_chart),
+          label: const Text('Statistiques détaillées'),
+        ),
         Text('Mi-temps : ${m.miA} - ${m.miB}'),
         if (m.blesses.isNotEmpty) Text('Blessés : ${m.blesses.map((j) => j.court).join(', ')}', style: const TextStyle(color: Colors.redAccent)),
         const SizedBox(height: 10),

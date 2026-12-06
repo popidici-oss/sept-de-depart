@@ -22,8 +22,11 @@ class Camp {
   double maitriseDef, maitriseAtt; // automatismes collectifs (0 à 1)
   double poids; // importance du collectif à ce niveau
   double vivacite; // rythme du jeu à ce niveau (les pros jouent plus vite)
-  // Temps de jeu partagé : poste -> (titulaire, doublure, part du titulaire entre 0 et 1).
+  // Temps de jeu partagé : poste -> (titulaire, relais, part du titulaire entre 0 et 1).
   final Map<Poste, (Joueur, Joueur, double)> partage = {};
+  // Match suivi en direct : l'entraîneur décide lui-même après une blessure.
+  bool manuel = false;
+  final Set<Poste> imposes = {}; // changements imposés : le staff n'y touche plus
   // Spécialiste défensif : il entre à chaque défense à la place d'un attaquant.
   Joueur? specialiste;
   Poste? remplaceEnDefense;
@@ -98,6 +101,7 @@ class Possession {
   final Issue issue;
   final List<Joueur> passes;
   final Joueur? tireur, defenseur, exclu, blesse;
+  final Poste? posteBlesse; // poste à pourvoir après une blessure
   final Set<Joueur> absents;
   final List<Joueur> terrainA, terrainB;
   final int miTemps;
@@ -112,6 +116,7 @@ class Possession {
     required this.tireur, required this.defenseur, required this.exclu, required this.blesse,
     required this.absents, required this.terrainA, required this.terrainB, required this.miTemps,
     required this.debut, required this.fin, required this.scoreA, required this.scoreB,
+    this.posteBlesse,
     required this.texte, this.texteExclusion, this.texteBlessure, this.texteChangement,
     this.texteCarton, this.commentaires = const [],
     required this.finMiTemps, required this.finMatch,
@@ -121,6 +126,7 @@ class Possession {
 
 class Stat {
   int buts = 0, tirs = 0, arrets = 0, tirsCadresSubis = 0, exclusions = 0, pertes = 0;
+  int passesD = 0; // passes décisives
   int septM = 0, septMBut = 0, interceptions = 0, contres = 0, jaunes = 0, gestes = 0;
   double minutes = 0;
   double note(Joueur j) {
@@ -131,10 +137,18 @@ class Stat {
       n += (pc - 0.30) * 14 + arrets * 0.05;
     } else {
       n += buts * 0.35 - (tirs - buts) * 0.3 - pertes * 0.25 - exclusions * 0.3 +
-          interceptions * 0.3 + contres * 0.3;
+          interceptions * 0.3 + contres * 0.3 + passesD * 0.15;
     }
     return n.clamp(3.0, 10.0);
   }
+}
+
+StatsDetail detailDuMatch(Match m, Joueur j) {
+  final s = m.stats[j]!;
+  return StatsDetail([
+    s.minutes >= 1 ? 1 : 0, s.minutes.round(), s.buts, s.tirs, s.septM, s.septMBut, s.passesD, s.pertes,
+    s.interceptions, s.contres, s.arrets, s.tirsCadresSubis, s.jaunes, s.exclusions, m.disqualifies.contains(j) ? 1 : 0,
+  ]);
 }
 
 String minute(double t) => "${min(60, (t / 60).floor() + 1)}'";
@@ -161,9 +175,14 @@ class Match {
   final double bonusDomicile; // avantage du terrain (l'ambiance de la salle compte)
   final possessions = <Possession>[];
   final stats = <Joueur, Stat>{};
-  final blesses = <Joueur>[];
+  final blesses = <Joueur>[]; // sortis sur blessure
+  final Set<Joueur> serieuses = {}; // parmi eux, les blessures sérieuses
+  final Set<Joueur> touches = {}; // petites blessures : ils peuvent continuer, diminués
   int scoreA = 0, scoreB = 0, miA = 0, miB = 0;
   final _exclusions = <Joueur, double>{};
+  // Spécialiste défensif exclu : il occupe une place du terrain (son équipe joue bien à un de moins
+  // en attaque aussi), à rendre au joueur qu'il remplaçait quand il a purgé ses 2 minutes.
+  final _aRendre = <Joueur, (Camp, Poste, Joueur)>{};
   double _t = 0;
   int _att = 0, _mt = 1;
   bool _contre = false;
@@ -207,6 +226,36 @@ class Match {
 
   void reprendre() => pauseMiTemps = false;
 
+  // Pourquoi un joueur ne peut pas entrer ni sortir (null : il peut).
+  String? indisponible(Joueur j) => blesses.contains(j)
+      ? 'blessé, il ne peut plus jouer.'
+      : disqualifies.contains(j)
+          ? 'disqualifié.'
+          : _exclusions.containsKey(j)
+              ? 'exclu 2 minutes, impossible de le remplacer pour l\'instant.'
+              : null;
+
+  // Changement imposé par l'entraîneur : un remplacement, ou deux joueurs du terrain qui échangent
+  // leurs postes. Rend le texte à annoncer, ou null si c'est impossible.
+  String? changer(int camp, Joueur x, Joueur y) {
+    final c = eq(camp);
+    if (x == y || indisponible(x) != null || indisponible(y) != null) return null;
+    if ((x.poste == Poste.gb) != (y.poste == Poste.gb)) return null;
+    Poste? poste(Joueur j) => c.terrain.entries.where((e) => e.value == j).firstOrNull?.key;
+    final px = poste(x), py = poste(y);
+    if (px == null && py == null) return null;
+    if (px != null) {
+      c.terrain[px] = y;
+      c.imposes.add(px);
+    }
+    if (py != null) {
+      c.terrain[py] = x;
+      c.imposes.add(py);
+    }
+    if (px != null && py != null) return '${minute(_t)} ${x.court} et ${y.court} échangent leurs postes.';
+    return px != null ? '${minute(_t)} ${y.court} remplace ${x.court}.' : '${minute(_t)} ${x.court} remplace ${y.court}.';
+  }
+
   // Causerie : l'entraîneur change l'état d'esprit de ses joueurs.
   void causerie(int camp, Map<Joueur, double> facteurs) {
     facteurs.forEach((j, f) => _humeur[j] = ((_humeur[j] ?? 1) * f).clamp(0.85, 1.15));
@@ -214,7 +263,7 @@ class Match {
 
   double _k(Joueur j, int camp) {
     final fat = (eq(camp).fatigue[j] ?? 0) / 100;
-    var k = j.condition * (1 - fat * 0.25) * (_humeur[j] ?? 1) * (0.96 + 0.06 * eq(camp).cohesion);
+    var k = j.condition * (touches.contains(j) ? 0.85 : 1) * (1 - fat * 0.25) * (_humeur[j] ?? 1) * (0.96 + 0.06 * eq(camp).cohesion);
     if (_t > 2700 && (scoreA - scoreB).abs() <= 2) k *= 1 + j.infoP.pression;
     return k;
   }
@@ -224,11 +273,19 @@ class Match {
     if (termine || pauseMiTemps) return null;
     final limite = _mt == 1 ? 1800.0 : 3600.0;
     _exclusions.removeWhere((j, f) => f <= _t);
+    for (final j in _aRendre.keys.where((j) => !_exclusions.containsKey(j)).toList()) {
+      final (c, p, ancien) = _aRendre.remove(j)!;
+      if (c.terrain[p] != j) continue;
+      c.terrain.remove(p);
+      final libre = indisponible(ancien) == null && !c.terrain.values.contains(ancien);
+      c.terrain[p] = libre ? ancien : c.meilleur(p, {...blesses, ...disqualifies, ..._exclusions.keys}) ?? j;
+    }
     for (final c in [a, b]) {
       for (final e in c.terrain.entries.toList()) {
         if (disqualifies.contains(e.value) && !_exclusions.containsKey(e.value)) {
           c.terrain.remove(e.key);
-          final r2 = c.meilleur(e.key, {...blesses, ...disqualifies});
+          c.imposes.remove(e.key);
+          final r2 = c.meilleur(e.key, {...blesses, ...disqualifies, ..._exclusions.keys});
           if (r2 != null) c.terrain[e.key] = r2;
         }
       }
@@ -251,7 +308,9 @@ class Match {
   }
 
   // Fatigue et remplacements automatiques.
-  String? _rotations(Camp c, double duree, Set<Joueur> absents) {
+  String? _rotations(Camp c, double duree, Set<Joueur> absents, {required bool defend}) {
+    // Qui joue vraiment : en défense, le spécialiste remplace un attaquant.
+    final enJeu = {if (c.terrain[Poste.gb] != null) c.gardien, ...defend ? c.defenseursDeChamp({...absents, ...blesses, ...disqualifies}) : c.champ};
     final changements = <String>[];
     final rythme = c.tactique.rythme == Rythme.rapide
         ? 1.25
@@ -260,7 +319,7 @@ class Match {
             : 1.0;
     for (final j in c.feuille) {
       final f = c.fatigue[j] ?? 0;
-      if (c.terrain.values.contains(j)) {
+      if (enJeu.contains(j) && !absents.contains(j)) {
         final e = j.poste == Poste.gb ? 0.35 : 1.6 - j.v(Attr.endurance) / 20;
         c.fatigue[j] = min(100, f + duree / 60 * 2.2 * e * rythme);
         stats[j]!.minutes += duree / 60;
@@ -269,10 +328,11 @@ class Match {
       }
     }
     // Rotations programmées par l'entraîneur : le titulaire joue le début de chaque période,
-    // sa doublure la fin (par exemple 70 % / 30 %).
+    // son relais la fin (par exemple 70 % / 30 %).
     final minute = (_t % 1800) / 60;
     for (final e in c.partage.entries) {
       final p = e.key;
+      if (c.imposes.contains(p)) continue;
       final (tit, dbl, part) = e.value;
       final actuel = c.terrain[p];
       if (actuel == null || absents.contains(actuel)) continue;
@@ -286,7 +346,7 @@ class Match {
     }
     final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2]};
     for (final p in ordrePostes) {
-      if (c.partage.containsKey(p)) continue;
+      if (c.partage.containsKey(p) || c.imposes.contains(p)) continue;
       final j = c.terrain[p];
       if (j == null || absents.contains(j)) continue;
       final f = c.fatigue[j] ?? 0;
@@ -310,7 +370,7 @@ class Match {
         : (rythme == Rythme.lent ? 28 : rythme == Rythme.rapide ? 18 : 22) + r.nextDouble() * 26;
     final fin = min(t + duree / ((a.vivacite + b.vivacite) / 2), limite);
     final absents = _exclusions.keys.toSet();
-    final chg = [_rotations(A, fin - t, absents), _rotations(D, fin - t, absents)]
+    final chg = [_rotations(A, fin - t, absents, defend: false), _rotations(D, fin - t, absents, defend: true)]
         .whereType<String>()
         .join(' ; ');
     var type = contre ? TypeAttaque.contreAttaque : TypeAttaque.placee;
@@ -332,6 +392,8 @@ class Match {
     _butVide = false;
     final passes = <Joueur>[];
     Joueur? tireur, defenseur, exclu, blesse;
+    Poste? posteBlesse;
+    Joueur? passeur;
     String? texteExcl, texteBless, texteCarton, geste;
     final commentaires = <String>[];
     Issue issue;
@@ -384,9 +446,9 @@ class Match {
         passes.add(porteur);
       }
       final agressif = D.tactique.defense == Systeme.d42 || D.tactique.defense == Systeme.d321;
-      // Avertissement (carton jaune) : un par joueur, trois au plus par équipe.
+      // Avertissement (carton jaune) : un par joueur, trois au plus par équipe, jamais après une exclusion.
       if (D.jaunes < 3 && r.nextDouble() < 0.045 * severite) {
-        final candidats = defenseurs.where((j) => !_jaunes.contains(j)).toList();
+        final candidats = defenseurs.where((j) => !_jaunes.contains(j) && stats[j]!.exclusions == 0).toList();
         if (candidats.isNotEmpty) {
           final j = auHasard(candidats, (x) => (24.0 - x.v(Attr.discipline)) * (1 + x.infoP.discipline));
           _jaunes.add(j);
@@ -407,7 +469,17 @@ class Match {
         texteExcl = "${minute(t + duree * 0.4)} Exclusion 2 min : ${exclu.court} (${D.nom})";
         if (stats[exclu]!.exclusions >= 3) {
           disqualifies.add(exclu);
-          texteExcl = '$texteExcl — troisième exclusion : il est disqualifié !';
+          texteExcl = '$texteExcl — troisième exclusion : carton rouge, il est disqualifié !';
+        } else if (r.nextDouble() < 0.02) {
+          // Faute grossière : disqualification directe. L'équipe joue aussi 2 minutes à un de moins.
+          disqualifies.add(exclu);
+          texteExcl = '${minute(t + duree * 0.4)} CARTON ROUGE direct pour ${exclu.court} (${D.nom}) : '
+              '${_hasard(const ['faute dangereuse sur un joueur en suspension', 'coup au visage', 'poussette dans le dos en pleine course'])}. Son équipe joue 2 minutes à un de moins.';
+        }
+        final place = D.remplaceEnDefense, sorti = D.terrain[place];
+        if (!D.terrain.values.contains(exclu) && place != null && sorti != null) {
+          D.terrain[place] = exclu;
+          _aRendre[exclu] = (D, place, sorti);
         }
       }
       final ecart = attaquants.length + (septSix ? 1 : 0) - defenseurs.length;
@@ -503,6 +575,15 @@ class Match {
         issue = Issue.but;
         st.buts++;
         if (zone == 'sept') st.septMBut++;
+        // Passe décisive : le dernier passeur ; en contre-attaque, souvent la relance du gardien.
+        if (zone == 'ca' && r.nextDouble() < 0.7) {
+          final partenaires = attaquants.where((j) => j != tireur).toList();
+          passeur = r.nextDouble() < 0.45 || partenaires.isEmpty ? A.gardien : auHasard(partenaires, (j) => j.jeuPasse);
+        } else if (zone != 'ca' && zone != 'sept' && passes.length >= 2) {
+          final p = passes[passes.length - 2];
+          if (p != tireur && r.nextDouble() < (zone == 'loin' ? 0.45 : 0.8)) passeur = p;
+        }
+        if (passeur != null) stats[passeur]!.passesD++;
         stats[gb]!.tirsCadresSubis++;
         if (ia == 0) {
           scoreA++;
@@ -533,19 +614,31 @@ class Match {
     for (final camp in [A, D]) {
       for (final j in camp.terrain.values.toList()) {
         if (blesse != null) break;
+        if (_exclusions.containsKey(j)) continue; // il est sur le banc
         final risque = 0.00016 *
             (1.45 - j.robustesse / 20) *
             (1 + (camp.fatigue[j] ?? 0) / 100) *
             (j.perso == Personnalite.professionnel ? 0.8 : 1) *
-            j.fragilite;
+            j.fragilite *
+            (touches.contains(j) ? 25 : 1); // jouer blessé, c'est risquer l'aggravation
         if (r.nextDouble() < risque) {
           blesse = j;
+          final serieuse = touches.contains(j) || r.nextDouble() < 0.3;
+          if (!serieuse && camp.manuel) {
+            touches.add(j);
+            texteBless = '${minute(fin)} ${j.court} (${camp.nom}) est touché mais peut continuer, diminué. À toi de voir s\'il reste.';
+            break;
+          }
+          touches.remove(j);
           blesses.add(j);
+          if (serieuse) serieuses.add(j);
           final p = camp.terrain.entries.firstWhere((e) => e.value == j).key;
           camp.terrain.remove(p);
+          camp.imposes.remove(p);
+          posteBlesse = p;
           final rempl = camp.meilleur(p, {...blesses, ...disqualifies, ...absents});
           if (rempl != null) camp.terrain[p] = rempl;
-          texteBless = '${minute(fin)} ${j.court} (${camp.nom}) se blesse et doit sortir'
+          texteBless = '${minute(fin)} ${j.court} (${camp.nom}) se blesse${serieuse ? ' gravement' : ''} et doit sortir'
               '${rempl != null ? ' ; ${rempl.court} le remplace' : ''}';
         }
       }
@@ -553,6 +646,7 @@ class Match {
 
     final tc = tireur!.court;
     final m = minute(fin);
+    final sur = passeur == null ? '' : ', passe de ${passeur.court}';
     final passif = issue == Issue.perte && type == TypeAttaque.placee && rythme == Rythme.lent && r.nextDouble() < 0.35;
     final texte = passif
         ? '$m Jeu passif sifflé contre ${A.nom}'
@@ -564,8 +658,8 @@ class Match {
       (TypeAttaque.septMetres, Issue.but) => '$m Jet de 7 m transformé par $tc',
       (TypeAttaque.septMetres, Issue.arret) => '$m Jet de 7 m de $tc arrêté par ${gb.court} !',
       (TypeAttaque.septMetres, _) => '$m Jet de 7 m de $tc sur le poteau',
-      (TypeAttaque.contreAttaque, Issue.but) => '$m But en contre-attaque de $tc',
-      (_, Issue.but) => '$m But de $tc (${abrPoste[tireur.poste]})',
+      (TypeAttaque.contreAttaque, Issue.but) => '$m But en contre-attaque de $tc$sur',
+      (_, Issue.but) => '$m But de $tc (${abrPoste[tireur.poste]})$sur',
       (_, Issue.arret) => '$m Arrêt de ${gb.court} devant $tc',
       (_, Issue.aCote) => '$m Tir de $tc à côté',
       (_, Issue.contree) => '$m Tir de $tc contré par ${defenseur!.court}',
@@ -621,15 +715,16 @@ class Match {
     }
     List<Joueur> ordre(Camp c) {
       final l = [for (final p in ordrePostes) if (c.terrain[p] != null) c.terrain[p]!];
-      if (c == D && c.specialiste != null && c.remplaceEnDefense != null && defenseurs.contains(c.specialiste)) {
-        final i = l.indexOf(c.terrain[c.remplaceEnDefense!]!);
+      final sorti = c.terrain[c.remplaceEnDefense];
+      if (c == D && c.specialiste != null && sorti != null && !l.contains(c.specialiste) && defenseurs.contains(c.specialiste)) {
+        final i = l.indexOf(sorti);
         if (i >= 0) l[i] = c.specialiste!;
       }
       return l;
     }
     final pos = Possession(
       att: ia, type: type, issue: issue, passes: passes, tireur: tireur, defenseur: defenseur,
-      exclu: exclu, blesse: blesse, absents: absents, terrainA: ordre(a), terrainB: ordre(b),
+      exclu: exclu, blesse: blesse, posteBlesse: posteBlesse, absents: absents, terrainA: ordre(a), terrainB: ordre(b),
       miTemps: mt, debut: t, fin: fin, scoreA: scoreA, scoreB: scoreB, texte: texte,
       texteExclusion: texteExcl, texteBlessure: texteBless, texteCarton: texteCarton,
       commentaires: commentaires,

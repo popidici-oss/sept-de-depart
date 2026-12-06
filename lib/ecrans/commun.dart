@@ -96,14 +96,27 @@ Widget iconeMoral(int moral) => Tooltip(
       ),
     );
 
-Widget etoiles(double n, {double taille = 15, Color couleur = Colors.amber}) {
-  // Une note sur 20 devient 0 à 5 étoiles (demi-étoiles comprises).
-  final e = (n / 4).clamp(0.0, 5.0);
-  return Row(mainAxisSize: MainAxisSize.min, children: [
-    for (var i = 0; i < 5; i++)
-      Icon(e >= i + 0.75 ? Icons.star : e >= i + 0.25 ? Icons.star_half : Icons.star_border,
-          size: taille, color: couleur),
-  ]);
+// De 0 à 5 étoiles, par demi-étoiles. Avec [max], les étoiles pâles montrent l'incertitude :
+// le joueur vaut au moins [e] étoiles et au plus [max].
+Widget etoiles(double e, {double? max, double taille = 13}) {
+  IconData icone(double v, int i) => v >= i + 1 ? Icons.star : v >= i + 0.5 ? Icons.star_half : Icons.star_border;
+  return Semantics(
+    label: max == null || max == e ? '$e étoiles sur 5' : 'entre $e et $max étoiles sur 5',
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      for (var i = 0; i < 5; i++)
+        Stack(children: [
+          Icon(icone(max ?? e, i), size: taille, color: (max ?? e) > i ? const Color(0xFF8FA3B5) : Colors.white12),
+          if (e > i) Icon(e >= i + 1 ? Icons.star : Icons.star_half, size: taille, color: Colors.amber),
+        ]),
+    ]),
+  );
+}
+
+// Le niveau d'un joueur en étoiles ; [flou] : ce que les recruteurs ignorent encore.
+Widget etoilesJoueur(num note, {int flou = 0, double taille = 13}) {
+  if (flou == 0) return etoiles(etoilesNiveau(note), taille: taille);
+  final e = (flou * 1.5).round();
+  return etoiles(etoilesNiveau(note.round() - e), max: etoilesNiveau(note.round() + e), taille: taille);
 }
 
 // Écran de téléphone, debout (étroit) ou couché (bas).
