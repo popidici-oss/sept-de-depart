@@ -3,7 +3,12 @@ on:
   workflow_dispatch:
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    # Ubuntu 22.04 et une compilation pour processeurs anciens (sans AVX2) :
+    # le PC de l'utilisateur doit pouvoir lancer le jeu.
+    runs-on: ubuntu-22.04
+    env:
+      CFLAGS: -march=x86-64 -mtune=generic
+      CXXFLAGS: -march=x86-64 -mtune=generic
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
