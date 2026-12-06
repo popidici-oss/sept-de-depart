@@ -209,6 +209,8 @@ class Joueur {
   int carriereMatchs = 0, carriereButs = 0;
   bool veutStaff = false; // retraité intéressé par un poste dans un staff
   bool emploi = false; // le club lui a trouvé un emploi (via un partenaire)
+  bool aVendre = false; // placé sur la liste des transferts
+  bool reserve = false; // joue avec l'équipe réserve
 
   Joueur({
     required this.id,
@@ -291,7 +293,7 @@ class Joueur {
         'f': forme, 'm': moral, 'b': blessure?.versJson(), 'sal': salaire, 'fc': finContrat,
         'pf': [for (final x in progresFins) double.parse(x.toStringAsFixed(3))],
         'st': [matchs, buts, arrets, exclusions, sommeNotes, carriereMatchs, carriereButs],
-        'vs': veutStaff, 'em': emploi,
+        'vs': veutStaff, 'em': emploi, 'av': aVendre, 'res': reserve,
       };
 
   static Joueur depuisJson(Map<String, dynamic> j) {
@@ -305,7 +307,9 @@ class Joueur {
       ..forme = j['f']
       ..moral = j['m']
       ..veutStaff = j['vs'] ?? false
-      ..emploi = j['em'] ?? false;
+      ..emploi = j['em'] ?? false
+      ..aVendre = j['av'] ?? false
+      ..reserve = j['res'] ?? false;
     if (j['b'] != null) x.blessure = Blessure(j['b'][0], j['b'][1]);
     final st = j['st'] as List;
     x.matchs = st[0];

@@ -5,6 +5,7 @@ import '../modele/joueur.dart';
 import '../modele/club.dart';
 import '../modele/monde.dart';
 import '../modele/transferts.dart';
+import '../modele/carriere.dart';
 import 'commun.dart';
 
 class FicheJoueur extends StatefulWidget {
@@ -122,7 +123,36 @@ class _FicheJoueurState extends State<FicheJoueur> {
         ),
       ];
     }
+    final tuteurs = c.effectif!
+        .where((t) => t.id != j.id && t.age >= 27 && (t.v(Attr.leadership) >= 12 || t.perso == Personnalite.leader || t.perso == Personnalite.professionnel))
+        .toList();
     return [
+      if (j.reserve) const Text('Il joue avec la réserve : il n\'est pas retenu pour les matchs de l\'équipe première.',
+          style: TextStyle(color: Colors.amber)),
+      if (j.aVendre) const Text('Sur la liste des transferts : les clubs intéressés feront des offres.',
+          style: TextStyle(color: Colors.amber)),
+      if (j.age <= 21)
+        Row(children: [
+          const Text('Tuteur : '),
+          Expanded(
+            child: DropdownButton<int?>(
+              isExpanded: true,
+              value: tuteurs.any((t) => t.id == c.tuteurs[j.id]) ? c.tuteurs[j.id] : null,
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Aucun')),
+                for (final t in tuteurs)
+                  DropdownMenuItem(value: t.id, child: Text('${t.complet} (${t.age} ans, ${t.infoP.nom.toLowerCase()})')),
+              ],
+              onChanged: (v) => setState(() {
+                if (v == null) {
+                  c.tuteurs.remove(j.id);
+                } else {
+                  c.tuteurs[j.id] = v;
+                }
+              }),
+            ),
+          ),
+        ]),
       Wrap(spacing: 10, runSpacing: 8, children: [
         OutlinedButton(
           onPressed: () => setState(() {
@@ -142,6 +172,18 @@ class _FicheJoueurState extends State<FicheJoueur> {
           ),
         if (j.salaire > 0)
           OutlinedButton(onPressed: _prolonger, child: const Text('Prolonger le contrat')),
+        OutlinedButton(
+          onPressed: () => setState(() => j.aVendre = !j.aVendre),
+          child: Text(j.aVendre ? 'Retirer de la liste des transferts' : 'Mettre sur la liste des transferts'),
+        ),
+        OutlinedButton(
+          onPressed: () => setState(() {
+            j.reserve = !j.reserve;
+            if (j.reserve) c.titulaires.remove(j.id);
+          }),
+          child: Text(j.reserve ? 'Rappeler en équipe première' : 'Envoyer en réserve'),
+        ),
+        if (j.age <= 23) OutlinedButton(onPressed: _preter, child: const Text('Prêter pour la saison')),
         TextButton(
           onPressed: () async {
             if (await confirmer(context, 'Libérer ${j.complet} ?', 'Il quittera le club immédiatement.', 'Libérer')) {
@@ -153,6 +195,26 @@ class _FicheJoueurState extends State<FicheJoueur> {
         ),
       ]),
     ];
+  }
+
+  Future<void> _preter() async {
+    final clubs = clubsPourPret(m);
+    final choix = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('Prêter ${j.complet} à…'),
+        children: [
+          for (final cl in clubs)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, cl),
+              child: Text('${m.clubs[cl].nom} (niveau ${m.niveauClub(cl)})'),
+            ),
+        ],
+      ),
+    );
+    if (choix == null || !mounted) return;
+    preter(m, j, choix);
+    Navigator.pop(context);
   }
 
   Future<void> _prolonger() async {

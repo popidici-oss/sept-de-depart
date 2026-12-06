@@ -42,8 +42,14 @@ void offresDesAutres(Monde m, Random r) {
     if (m.offres.any((o) => o.joueur == j.id)) continue;
     // Un joueur nettement au-dessus du niveau du club attire les convoitises.
     final ecart = j.note - noteDuNiveau(monNiv);
-    if (ecart < 1.5 || r.nextDouble() > 0.04 * ecart) continue;
-    final cibleNiv = max(1, monNiv - 1 - r.nextInt(2));
+    if (j.aVendre) {
+      if (r.nextDouble() > 0.2) continue;
+    } else if (ecart < 1.5 || r.nextDouble() > 0.04 * ecart) {
+      continue;
+    }
+    final cibleNiv = j.aVendre
+        ? (monNiv + (ecart > 0 ? -1 : 1) * r.nextInt(2)).clamp(1, 13)
+        : max(1, monNiv - 1 - r.nextInt(2));
     final candidats = <int>[];
     for (var e = 0; e < m.equipes.length; e++) {
       if (m.equipes[e].numero != 1 || m.equipes[e].club == m.moi) continue;
@@ -55,7 +61,7 @@ void offresDesAutres(Monde m, Random r) {
     }
     if (candidats.isEmpty) continue;
     final acheteur = candidats[r.nextInt(candidats.length)];
-    final indem = cibleNiv <= 4 ? max(500, j.valeur(cibleNiv)) : 150;
+    final indem = cibleNiv <= 4 ? max(500, (j.valeur(cibleNiv) * (j.aVendre ? 0.8 : 1)).round()) : 150;
     m.offres.add(Offre(j.id, acheteur, indem));
     m.message('Offre pour ${j.complet}',
         '${m.clubs[acheteur].nom} (niveau $cibleNiv) veut recruter ${j.complet} et propose ${indem} €. '

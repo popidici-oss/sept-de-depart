@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../moteur.dart';
 import '../animation.dart';
+import '../modele/carriere.dart';
 import 'commun.dart';
 
 class EcranMatch extends StatefulWidget {
@@ -36,6 +37,9 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
   double vitesse = 2;
   bool pause = false;
   bool tempsMort = false;
+  bool causerieAvant = true; // la causerie d'avant-match n'est pas encore faite
+  bool causerieMiTemps = false; // déjà faite ?
+  String? reaction;
 
   Camp get moi => m.eq(widget.moi);
 
@@ -49,7 +53,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
   void _tic(Duration t) {
     final dt = (t - _avant).inMicroseconds / 1e6;
     _avant = t;
-    if (pause || tempsMort || l.fini || l.attente) return;
+    if (pause || tempsMort || causerieAvant || l.fini || l.attente) return;
     setState(() => l.avancer(min(dt, 0.1) * vitesse));
     // L'adversaire prend parfois un temps mort quand il encaisse une série.
     _tempsMortAdverse();
@@ -87,9 +91,11 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
     final etroit = MediaQuery.of(context).size.width < 800;
     final panneau = l.fini
         ? _resume()
-        : (l.attente || tempsMort)
-            ? _consignes()
-            : _journal(ca, cb);
+        : causerieAvant
+            ? _causerie(true)
+            : (l.attente || tempsMort)
+                ? _consignes()
+                : _journal(ca, cb);
     final terrain = Container(
       color: const Color(0xFF1B3A1F),
       padding: const EdgeInsets.all(6),
@@ -146,6 +152,11 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
               onPressed: () => Navigator.pop(context, m),
               icon: const Icon(Icons.arrow_forward),
               label: const Text('Continuer'),
+            )
+          else if (causerieAvant)
+            OutlinedButton(
+              onPressed: () => setState(() => causerieAvant = false),
+              child: const Text('Pas de causerie : coup d\'envoi !'),
             )
           else if (l.attente || tempsMort)
             FilledButton.icon(
@@ -219,6 +230,40 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         ),
       );
 
+  Widget _causerie(bool avant) {
+    final ecart = widget.moi == 0 ? l.scoreA - l.scoreB : l.scoreB - l.scoreA;
+    return Container(
+      color: const Color(0xFF15181C),
+      padding: const EdgeInsets.all(12),
+      child: ListView(children: [
+        Text(avant ? 'Causerie d\'avant-match' : 'Causerie de mi-temps',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        const Text('Ce que tu dis aux joueurs agit selon leur personnalité.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+        const SizedBox(height: 8),
+        for (final t in Ton.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: OutlinedButton(
+              onPressed: () => setState(() {
+                final (f, txt) = causerie(moi, t, ecart);
+                m.causerie(widget.moi, f);
+                reaction = txt;
+                l.journal.insert(0, Annonce('Causerie : $txt', -1, important: true));
+                if (avant) {
+                  causerieAvant = false;
+                } else {
+                  causerieMiTemps = true;
+                }
+              }),
+              child: Text(nomTon[t]!),
+            ),
+          ),
+      ]),
+    );
+  }
+
   Widget _consignes() {
     final t = moi.tactique;
     final st = m.stats;
@@ -243,9 +288,20 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         Text(l.attente ? 'Mi-temps' : 'Temps mort', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         Text('${m.a.nom} ${l.scoreA} - ${l.scoreB} ${m.b.nom}'),
         const SizedBox(height: 10),
+        if (l.attente && !causerieMiTemps) SizedBox(height: 260, child: _causerie(false)),
+        if (l.attente && causerieMiTemps && reaction != null)
+          Text(reaction!, style: const TextStyle(color: Colors.amber)),
         choix('Défense', t.defense, nomSysteme, (x) => t.defense = x),
         choix('Attaque', t.style, nomStyle, (x) => t.style = x),
         choix('Rythme', t.rythme, nomRythme, (x) => t.rythme = x),
+        choix('7 contre 6', t.septSix, nomSeptSix, (x) => t.septSix = x),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Défense individuelle'),
+          value: t.individuelle,
+          onChanged: (v) => setState(() => t.individuelle = v),
+        ),
         const SizedBox(height: 8),
         Text('Défense adverse : ${nomSysteme[m.eq(1 - widget.moi).tactique.defense]}',
             style: const TextStyle(fontSize: 12, color: Colors.white60)),

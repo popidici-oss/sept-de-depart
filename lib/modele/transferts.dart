@@ -145,6 +145,7 @@ void signer(Monde m, Joueur j, Proposition p) {
   }
   j.numero = n;
   c.effectif!.add(j);
+  c.cohesion = (c.cohesion - 8).clamp(0, 100);
   m.message('Arrivée : ${j.complet}',
       '${j.complet} (${nomPoste[j.poste]}, ${j.age} ans) rejoint le club'
       '${j.emploi ? ' ; un de vos partenaires lui offre un emploi' : ''}.');

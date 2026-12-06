@@ -28,6 +28,9 @@ class Club {
   final Map<int, Attr> travailIndiv = {}; // id du joueur -> caractéristique travaillée
   int? capitaine, tireur7m;
   List<int> titulaires = []; // ids choisis par l'entraîneur (sinon composition automatique)
+  int cohesion = 70; // 0 à 100 : les recrues doivent s'intégrer
+  int? prixPlace; // null = prix conseillé
+  final Map<int, int> tuteurs = {}; // id du jeune -> id de son tuteur
   final List<String> palmares = [];
   // Construction en cours : installation, palier visé, semaines restantes.
   (int, int, int)? chantier;
@@ -56,6 +59,7 @@ class Club {
         'tac': tactique.versJson(), 'th': theme.index, 'int': intensite.index,
         'ti': travailIndiv.map((k, v) => MapEntry('$k', v.index)),
         'cap': capitaine, 't7': tireur7m, 'tit': titulaires, 'pal': palmares,
+        'coh': cohesion, 'prix': prixPlace, 'tut': tuteurs.map((k, v) => MapEntry('$k', v)),
         'ch': chantier == null ? null : [chantier!.$1, chantier!.$2, chantier!.$3],
         'nom': nom,
       };
@@ -76,6 +80,9 @@ class Club {
     capitaine = j['cap'];
     tireur7m = j['t7'];
     titulaires = List<int>.from(j['tit']);
+    cohesion = j['coh'] ?? 70;
+    prixPlace = j['prix'];
+    ((j['tut'] ?? {}) as Map).forEach((k, v) => tuteurs[int.parse(k)] = v);
     palmares.addAll(List<String>.from(j['pal']));
     if (j['ch'] != null) chantier = (j['ch'][0], j['ch'][1], j['ch'][2]);
     nom = j['nom'] ?? nom;
@@ -133,12 +140,18 @@ class Monde {
   final List<Club> clubs;
   final List<EquipeJeu> equipes;
   final List<Division> divisions;
-  final int moi; // indice de mon club
+  int moi; // indice de mon club (on peut changer de club en cours de carrière)
   final int graine;
   int saison; // année de début de saison (2026 = saison 2026-2027)
   int semaine = 0; // 0 = avant-saison ; 1, 2… = journées
   int confiance = 55; // confiance du président (0 à 100)
   String objectif = '';
+  int reputationCoach = 20; // ma réputation d'entraîneur (0 à 100)
+  int amicaux = 0; // matchs amicaux joués cette avant-saison
+  bool rallongeDemandee = false;
+  final List<(int, int)> prets = []; // (id du joueur prêté, club d'accueil)
+  final List<String> actualites = [];
+  final List<int> offresEmploi = []; // clubs qui me proposent un poste
   bool limoge = false;
   final List<Joueur> libres = []; // joueurs sans club
   final List<Membre> staffLibre = [];

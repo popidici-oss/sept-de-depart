@@ -197,15 +197,27 @@ const nomRythme = {
   Rythme.rapide: 'Rapide (contre-attaques, plus de pertes)',
 };
 
+enum SeptSix { jamais, inferiorite, mene, toujours }
+
+const nomSeptSix = {
+  SeptSix.jamais: 'Jamais',
+  SeptSix.inferiorite: 'Quand on est en infériorité numérique',
+  SeptSix.mene: 'Quand on est mené en fin de match',
+  SeptSix.toujours: 'Toujours (très risqué)',
+};
+
 class Tactique {
   Systeme defense;
   Style style;
   Rythme rythme;
-  Tactique([this.defense = Systeme.d60, this.style = Style.equilibre, this.rythme = Rythme.normal]);
-  Tactique copie() => Tactique(defense, style, rythme);
-  List<int> versJson() => [defense.index, style.index, rythme.index];
-  static Tactique depuisJson(List j) =>
-      Tactique(Systeme.values[j[0]], Style.values[j[1]], Rythme.values[j[2]]);
+  SeptSix septSix;
+  bool individuelle; // défense individuelle sur le meilleur attaquant adverse
+  Tactique([this.defense = Systeme.d60, this.style = Style.equilibre, this.rythme = Rythme.normal,
+      this.septSix = SeptSix.jamais, this.individuelle = false]);
+  Tactique copie() => Tactique(defense, style, rythme, septSix, individuelle);
+  List<int> versJson() => [defense.index, style.index, rythme.index, septSix.index, individuelle ? 1 : 0];
+  static Tactique depuisJson(List j) => Tactique(Systeme.values[j[0]], Style.values[j[1]],
+      Rythme.values[j[2]], SeptSix.values[j.length > 3 ? j[3] : 0], j.length > 4 && j[4] == 1);
 }
 
 enum Seance { equilibre, physique, technique, tir, defense, gardiens, tactique, recuperation }

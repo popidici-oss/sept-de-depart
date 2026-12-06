@@ -9,6 +9,7 @@ import '../modele/monde.dart';
 import '../modele/vie.dart';
 import '../modele/transferts.dart';
 import '../modele/extras.dart';
+import '../modele/carriere.dart';
 import 'commun.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
@@ -102,12 +103,26 @@ class _BureauState extends State<Bureau> {
 
   Widget _accueil() {
     if (m.limoge) {
-      return Center(
-        child: carte([
-          titre(context, 'Fin de l\'aventure'),
-          const Text('Le président vous a remercié. Lancez une nouvelle partie depuis l\'écran d\'accueil.'),
+      return ListView(children: [
+        carte([
+          titre(context, 'Vous avez été remercié'),
+          Text(m.offresEmploi.isEmpty
+              ? 'Aucun club ne vous propose de poste pour l\'instant. Vous pouvez lancer une nouvelle partie depuis l\'écran d\'accueil.'
+              : 'Ces clubs vous proposent de rebondir :'),
+          for (final cl in m.offresEmploi)
+            ListTile(
+              title: Text(m.clubs[cl].nom),
+              subtitle: Text('Niveau ${m.niveauClub(cl)}'),
+              trailing: FilledButton(
+                onPressed: () => setState(() {
+                  changerDeClub(m, cl);
+                  sauver();
+                }),
+                child: const Text('Accepter'),
+              ),
+            ),
         ]),
-      );
+      ]);
     }
     final rc = m.monMatchDeLaSemaine();
     final prochaine = m.semaine + 1;
@@ -149,7 +164,21 @@ class _BureauState extends State<Bureau> {
               label: Text(m.semaine == 0 ? 'Commencer la saison' : 'Semaine suivante'),
             ),
         ]),
-        if (rc != null) const SizedBox.shrink(),
+        if (aVenir != null) ...[
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: () => information(context, 'Rapport sur l\'adversaire',
+                rapportAdversaire(m, aVenir!.dom == m.monEquipe ? aVenir.ext : aVenir.dom)),
+            icon: const Icon(Icons.assignment, size: 18),
+            label: Text(c.staffDe(Role.adjoint) != null ? 'Rapport de l\'adjoint' : 'Observer l\'adversaire'),
+          ),
+        ],
+        if (!m.saisonFinie && m.semaine > 0)
+          TextButton.icon(
+            onPressed: occupe ? null : _vacances,
+            icon: const Icon(Icons.beach_access, size: 18),
+            label: const Text('Simuler jusqu\'à la fin de la saison'),
+          ),
       ]),
       carte([
         titre(context, 'Le président'),
@@ -169,9 +198,28 @@ class _BureauState extends State<Bureau> {
         ]),
         const SizedBox(height: 6),
         Text('Trésorerie : ${euros(c.solde)}'),
+        Text('Ta réputation d\'entraîneur : ${m.reputationCoach}/100'),
+        TextButton(
+          onPressed: m.rallongeDemandee
+              ? null
+              : () async {
+                  final t = demanderRallonge(m, Jeu.r);
+                  setState(() {});
+                  sauver();
+                  await information(context, 'Le président', t);
+                },
+          child: const Text('Demander une rallonge budgétaire'),
+        ),
       ]),
+      if (m.semaine == 0) _preparation(),
       if (m.offres.isNotEmpty) _offres(),
+      if (m.offresEmploi.isNotEmpty) _offresEmploi(),
       _miniClassement(),
+      if (m.actualites.isNotEmpty)
+        carte([
+          titre(context, 'Actualités'),
+          for (final a in m.actualites.take(8)) Text(a, style: const TextStyle(fontSize: 12)),
+        ]),
     ]);
     final droite = carte([
       titre(context, 'Messages${nonLus > 0 ? ' ($nonLus non lus)' : ''}'),
@@ -224,6 +272,70 @@ class _BureauState extends State<Bureau> {
         Expanded(child: eq(r.ext)),
       ]),
     ]);
+  }
+
+  Widget _preparation() {
+    final adv = adversairesAmicaux(m);
+    return carte([
+      titre(context, 'Préparation de la saison'),
+      Text('Matchs amicaux joués : ${m.amicaux}/3. Ils soudent le groupe (cohésion ${c.cohesion} %).',
+          style: const TextStyle(fontSize: 12)),
+      if (m.amicaux < 3)
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final e in adv)
+            OutlinedButton(
+              onPressed: () async {
+                final t = jouerAmical(m, e, Jeu.r);
+                setState(() {});
+                sauver();
+                await information(context, 'Match amical', t);
+              },
+              child: Text('Contre ${m.nomEquipe(e)}'),
+            ),
+        ]),
+    ]);
+  }
+
+  Widget _offresEmploi() => carte([
+        titre(context, 'Des clubs veulent vous engager'),
+        for (final cl in [...m.offresEmploi])
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(m.clubs[cl].nom),
+            subtitle: Text('Niveau ${m.niveauClub(cl)}'),
+            trailing: Wrap(spacing: 6, children: [
+              TextButton(
+                  onPressed: () => setState(() {
+                        m.offresEmploi.remove(cl);
+                        sauver();
+                      }),
+                  child: const Text('Refuser')),
+              FilledButton(
+                onPressed: () async {
+                  if (await confirmer(context, 'Changer de club ?', 'Vous quitterez ${c.nom} pour ${m.clubs[cl].nom}.', 'Oui')) {
+                    setState(() => changerDeClub(m, cl));
+                    sauver();
+                  }
+                },
+                child: const Text('Accepter'),
+              ),
+            ]),
+          ),
+      ]);
+
+  Future<void> _vacances() async {
+    if (!await confirmer(context, 'Simuler la fin de saison ?',
+        'Tous les matchs restants seront joués automatiquement, avec tes consignes actuelles.', 'Simuler')) {
+      return;
+    }
+    setState(() => occupe = true);
+    await Future.delayed(const Duration(milliseconds: 30));
+    while (!m.saisonFinie) {
+      semaineSuivante(m, Jeu.r);
+    }
+    await sauver();
+    if (mounted) setState(() => occupe = false);
   }
 
   Widget _offres() {
@@ -445,6 +557,18 @@ class _BureauState extends State<Bureau> {
         choix('Défense', t.defense, nomSysteme, (v) => t.defense = v, aideSysteme[t.defense]),
         choix('Attaque', t.style, nomStyle, (v) => t.style = v),
         choix('Rythme', t.rythme, nomRythme, (v) => t.rythme = v),
+        choix('Jouer à 7 contre 6 (sans gardien)', t.septSix, nomSeptSix, (v) => t.septSix = v,
+            'Un joueur de champ remplace le gardien en attaque : plus de solutions, mais le but est vide si on perd le ballon.'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Défense individuelle sur le meilleur tireur adverse'),
+          subtitle: const Text('Le muselle, mais laisse un peu plus d\'espace aux autres.', style: TextStyle(fontSize: 12)),
+          value: t.individuelle,
+          onChanged: (v) => setState(() {
+            t.individuelle = v;
+            sauver();
+          }),
+        ),
       ]),
       carte([
         titre(context, 'Le sept de départ'),
@@ -676,6 +800,16 @@ class _BureauState extends State<Bureau> {
         Text('Spectateurs à domicile : environ ${spectateurs(m)} (salle de ${capaciteSalle[c.palier(Inst.salle)]} places), '
             'à ${prixPlace(niv)} € la place'),
         Text('Réputation du club : ${c.reputation}/100'),
+        const SizedBox(height: 8),
+        Text('Prix de la place : ${c.prixPlace ?? prixPlace(niv)} € (conseillé : ${prixPlace(niv)} €)'),
+        Slider(
+          value: (c.prixPlace ?? prixPlace(niv)).toDouble(),
+          min: 0,
+          max: prixPlace(niv) * 3.0,
+          divisions: prixPlace(niv) * 3,
+          onChanged: (v) => setState(() => c.prixPlace = v.round()),
+          onChangeEnd: (_) => sauver(),
+        ),
       ]),
       carte([
         titre(context, 'Partenaires'),

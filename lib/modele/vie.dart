@@ -6,13 +6,14 @@ import 'club.dart';
 import 'monde.dart';
 import 'creation.dart';
 import 'extras.dart';
+import 'carriere.dart';
 import '../moteur.dart' show Match, Camp;
 
 // ------------------------------------------------------------------ feuille de match
 
 // Les joueurs disponibles d'un club, les meilleurs d'abord, dans la limite de la feuille.
 List<Joueur> feuilleDe(Monde m, int c) {
-  final eff = m.effectifDe(c).where((j) => j.disponible).toList();
+  final eff = m.effectifDe(c).where((j) => j.disponible && !j.reserve).toList();
   final club = m.clubs[c];
   final taille = tailleFeuille(m.niveauClub(c));
   final choisis = <Joueur>[];
@@ -44,7 +45,8 @@ Camp campDe(Monde m, int c) {
   final f = feuilleDe(m, c);
   final tit = [for (final id in club.titulaires) ...f.where((j) => j.id == id)];
   final t7 = f.where((j) => j.id == club.tireur7m).firstOrNull;
-  return Camp(club.nom, couleurClub(club), f, club.tactique.copie(), titulaires: tit, tireur7m: t7);
+  return Camp(club.nom, couleurClub(club), f, club.tactique.copie(),
+      titulaires: tit, tireur7m: t7, cohesion: c == m.moi ? club.cohesion / 100 : 0.7);
 }
 
 // L'équipe qui joue : l'effectif du club pour l'équipe première ; pour une réserve,
@@ -207,6 +209,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
     if (autre.idx != m.moi && autre.effectif != null) _blessuresEtForme(m, autre, r);
   }
   tourDeCoupe(m, r);
+  vieDeGroupe(m, r);
   offresDesAutres(m, r);
   _financesSemaine(m, r);
   _chantier(m);
@@ -270,7 +273,7 @@ void _blessuresEtForme(Monde m, Club c, Random r, {bool monClub = false}) {
     // Moral : le temps de jeu compte (selon la personnalité).
     if (monClub && m.semaine > 4) {
       final attendu = j.note >= _noteTitulaire(eff, j.poste) - 0.5;
-      final joue = j.matchs >= (m.semaine - 1) * 0.5;
+      final joue = j.reserve || j.matchs >= (m.semaine - 1) * 0.5;
       if (attendu && !joue) j.moral = max(0, j.moral - (3 * j.infoP.moralBanc).round());
       if (joue) j.moral = min(100, j.moral + 1);
     }
@@ -308,7 +311,7 @@ int spectateurs(Monde m) {
   final niv = m.niveauClub(m.moi);
   final base = const {1: 4000, 2: 1800, 3: 900, 4: 500, 5: 300, 6: 180, 7: 130, 8: 100}[niv] ?? 60;
   final attrait = (0.6 + c.reputation / 100) * (1 + 0.1 * c.palier(Inst.parking));
-  return min(capaciteSalle[c.palier(Inst.salle)], (base * attrait).round());
+  return min(capaciteSalle[c.palier(Inst.salle)], (base * attrait * effetPrix(m)).round());
 }
 
 int prixPlace(int niveau) => niveau <= 2 ? 15 : niveau <= 5 ? 8 : niveau <= 8 ? 5 : 3;
@@ -318,7 +321,7 @@ void _recettesMatch(Monde m, bool domicile, Random r) {
   final c = m.monClub;
   final niv = m.niveauClub(m.moi);
   final s = spectateurs(m);
-  final recette = s * prixPlace(niv) + s * (1 + c.palier(Inst.buvette)) * 0.8;
+  final recette = s * (c.prixPlace ?? prixPlace(niv)) + s * (1 + c.palier(Inst.buvette)) * 0.8;
   c.solde += recette;
 }
 
@@ -362,9 +365,12 @@ Bilan finDeSaison(Monde m, Random r) {
   }
   noterHistorique(m);
   staffFinDeSaison(m, r);
+  bilan.lignes.addAll(trophees(m));
+  retourDesPrets(m, bilan.lignes);
   // 2. Montées et descentes.
   _monteesDescentes(m, r);
   final niveauApres = m.niveauClub(m.moi);
+  carriereFinDeSaison(m, monRang, cl.length, niveauApres < niveauAvant, niveauApres > niveauAvant, r);
   if (niveauApres < niveauAvant) {
     bilan.lignes.add('MONTÉE ! La saison prochaine : ${m.divisionDe(m.monEquipe).nom}.');
     m.monClub.palmares.add('${m.saison}-${m.saison + 1} : montée en ${m.divisionDe(m.monEquipe).nom}');
@@ -439,12 +445,17 @@ Bilan finDeSaison(Monde m, Random r) {
   m.nouveauxCalendriers(r);
   m.coupe = nouvelleCoupe(m);
   m.offres.clear();
+  m.amicaux = 0;
+  m.rallongeDemandee = false;
   for (final e in m.pouleDe(m.monEquipe).equipes) {
     m.effectifDe(m.equipes[e].club);
   }
+  mercatoDesAutres(m, r);
   if (m.confiance < 8) {
     m.limoge = true;
-    bilan.lignes.add('Le président a perdu confiance : vous êtes remercié.');
+    offresApresLimogeage(m, r);
+    bilan.lignes.add('Le président a perdu confiance : vous êtes remercié. '
+        'D\'autres clubs vous proposent un poste (voir l\'accueil).');
   }
   m.objectif = objectifSaison(m);
   m.message('Nouvelle saison ${m.saison}-${m.saison + 1}',
