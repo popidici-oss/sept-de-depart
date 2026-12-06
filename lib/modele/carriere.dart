@@ -398,3 +398,21 @@ void repondre(Monde m, (String, int, int) rep) {
   }
   m.confiance = (m.confiance + rep.$3).clamp(0, 100);
 }
+
+// ------------------------------------------------------------------ sélections nationales
+
+// Deux trêves internationales par saison : les meilleurs joueurs pros sont appelés.
+void treveInternationale(Monde m) {
+  final n = m.nbJournees;
+  if (m.semaine != n ~/ 3 && m.semaine != (2 * n) ~/ 3) return;
+  final appeles = m.effectifDe(m.moi).where((j) => j.disponible && j.note >= 15.5 && j.age >= 19).toList();
+  if (appeles.isEmpty) return;
+  for (final j in appeles) {
+    j.moral = min(100, j.moral + 10);
+    j.forme = max(40, j.forme - 12);
+  }
+  m.monClub.reputation = min(100, m.monClub.reputation + appeles.length);
+  m.message('Trêve internationale',
+      '${appeles.map((j) => j.complet).join(', ')} ${appeles.length > 1 ? 'sont appelés' : 'est appelé'} '
+      'en sélection nationale. Une fierté pour le club… mais ils reviendront fatigués.');
+}

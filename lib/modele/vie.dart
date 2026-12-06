@@ -212,6 +212,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
   tourDeCoupe(m, r);
   vieDeGroupe(m, r);
   avancerMission(m);
+  treveInternationale(m);
   offresDesAutres(m, r);
   _financesSemaine(m, r);
   _chantier(m);
