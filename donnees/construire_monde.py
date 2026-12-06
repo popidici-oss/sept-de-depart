@@ -233,7 +233,17 @@ for d in monde_div:
         if d["ligue"]:
             cl["ligues"][d["ligue"]] += 1
         cl["niveaux"].append(d["niveau"])
-        equipes[e["id"]] = {"club": e["club"], "res": reserve(e["nom"]), "brut": e["nom"]}
+        equipes[e["id"]] = {"club": e["club"], "res": reserve(e["nom"]), "brut": e["nom"], "niv": d["niveau"]}
+
+# Un club = une seule équipe première : les autres équipes deviennent ses réserves (2, 3…),
+# numérotées de la plus haute division à la plus basse.
+par_club = defaultdict(list)
+for eid, e in equipes.items():
+    par_club[e["club"]].append(eid)
+for ids in par_club.values():
+    ids.sort(key=lambda i: (equipes[i]["niv"], equipes[i]["res"]))
+    for n, i in enumerate(ids, 1):
+        equipes[i]["res"] = n
 
 for cl in clubs.values():
     # Le nom de l'équipe qui joue le plus haut (souvent le plus complet).
