@@ -484,9 +484,9 @@ set prochainIdJoueur(int v) => _prochainId = v;
 
 // Crée un joueur dont la note tourne autour de « niveau » (1 à 20).
 Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
-    {int? age, Set<String>? nomsPris, int? numero, int niveauDivision = 9}) {
+    {int? age, Set<String>? nomsPris, int? numero, int niveauDivision = 9, String pays = 'FRA'}) {
   final ag = age ?? (18 + r.nextInt(17));
-  final nat = tirerNation(r, niveauDivision);
+  final nat = tirerNation(r, niveauDivision, pays);
   // Gabarit typique du poste, puis écart propre au joueur.
   final (tMoy, pMoy) = gabarit[p]!;
   double gauss() => sqrt(-2 * log(max(1e-9, r.nextDouble()))) * cos(2 * pi * r.nextDouble());
@@ -577,8 +577,28 @@ const gabarit = {
   Poste.def: (195, 102),
 };
 
-// Plus le niveau est élevé, plus il y a de joueurs étrangers.
-String tirerNation(Random r, int niveauDivision) {
+// Nationalités par championnat : une majorité de joueurs du pays, puis les nations qu'on
+// retrouve réellement dans ces championnats (plus d'étrangers en haut de la pyramide).
+const _etrangersDe = {
+  'FRA': ['ESP', 'CRO', 'SRB', 'DEN', 'NOR', 'TUN', 'EGY', 'BRA', 'POR', 'MNE', 'SLO', 'ISL', 'ALG', 'SWE', 'MKD', 'HUN'],
+  'GER': ['DEN', 'SWE', 'NOR', 'ISL', 'CRO', 'SLO', 'AUT', 'NED', 'SUI', 'POL', 'ESP', 'FRA', 'SRB', 'HUN'],
+  'ESP': ['ARG', 'BRA', 'POR', 'CUB', 'URU', 'FRA', 'SRB', 'MNE', 'EGY', 'CRO'],
+  'AUTRE': ['DEN', 'SWE', 'NOR', 'CRO', 'SRB', 'SLO', 'ESP', 'FRA', 'GER', 'HUN', 'POL', 'POR', 'MKD', 'ISL', 'BRA'],
+};
+// Chez les amateurs français : surtout des joueurs venus de pays voisins ou proches.
+const _etrangersAmateurs = ['POR', 'ALG', 'TUN', 'MAR', 'ESP', 'BEL', 'ITA', 'SEN'];
+
+String tirerNation(Random r, int niveauDivision, [String pays = 'FRA']) {
+  if (pays != 'FRA') {
+    final local = pays == 'GER'
+        ? (niveauDivision <= 1 ? 0.6 : 0.75)
+        : pays == 'ESP'
+            ? (niveauDivision <= 1 ? 0.7 : 0.82)
+            : 0.7;
+    if (r.nextDouble() < local) return nations.containsKey(pays) ? pays : 'FRA';
+    final l = (_etrangersDe[pays] ?? _etrangersDe['AUTRE']!).where((x) => x != pays).toList();
+    return l[r.nextInt(l.length)];
+  }
   final pEtranger = switch (niveauDivision) {
     1 => 0.38,
     2 => 0.25,
@@ -588,15 +608,19 @@ String tirerNation(Random r, int niveauDivision) {
     _ => 0.025,
   };
   if (r.nextDouble() >= pEtranger) return 'FRA';
-  final l = nations.keys.where((k) => k != 'FRA').toList();
+  final l = niveauDivision <= 5 ? _etrangersDe['FRA']! : _etrangersAmateurs;
   return l[r.nextInt(l.length)];
 }
 
 // Pays : nom, prénoms, noms (des noms courants, inventés pour le jeu).
 const nations = <String, (String, List<String>, List<String>)>{
   'FRA': ('France', [], []),
-  'ESP': ('Espagne', ['Álvaro', 'Jorge', 'Daniel', 'Adrià', 'Iker', 'Raúl', 'Sergio'],
-      ['García', 'Fernández', 'Martínez', 'López', 'Sánchez', 'Romero', 'Navarro', 'Ortega']),
+  'ESP': ('Espagne', ['Álvaro', 'Jorge', 'Daniel', 'Adrià', 'Iker', 'Raúl', 'Sergio', 'Pablo', 'Javier', 'Carlos',
+        'Unai', 'Aitor', 'Rubén', 'Víctor', 'Marc', 'Pol', 'Agustín', 'Ian', 'Gonzalo', 'Ángel'],
+      ['García', 'Fernández', 'Martínez', 'López', 'Sánchez', 'Romero', 'Navarro', 'Ortega', 'González', 'Rodríguez',
+        'Pérez', 'Gómez', 'Díaz', 'Moreno', 'Muñoz', 'Álvarez', 'Ruiz', 'Jiménez', 'Hernández', 'Torres', 'Domínguez',
+        'Vázquez', 'Ramos', 'Gil', 'Serrano', 'Blanco', 'Molina', 'Castro', 'Ortiz', 'Rubio', 'Marín', 'Sanz', 'Iglesias',
+        'Garrido', 'Cortés', 'Lozano', 'Guerrero', 'Cano', 'Prieto', 'Méndez', 'Calvo', 'Gallego', 'Vidal', 'León']),
   'DEN': ('Danemark', ['Mads', 'Magnus', 'Rasmus', 'Mikkel', 'Emil', 'Kasper', 'Jonas'],
       ['Jensen', 'Nielsen', 'Hansen', 'Pedersen', 'Andersen', 'Larsen', 'Sørensen']),
   'NOR': ('Norvège', ['Sander', 'Kristian', 'Harald', 'Eivind', 'Magnus', 'Tobias'],
@@ -611,8 +635,12 @@ const nations = <String, (String, List<String>, List<String>)>{
       ['Novak', 'Kranjc', 'Zupan', 'Potočnik', 'Kovač']),
   'HUN': ('Hongrie', ['Bence', 'Máté', 'Dániel', 'Zoltán', 'Ádám'],
       ['Nagy', 'Kovács', 'Szabó', 'Tóth', 'Varga', 'Horváth']),
-  'GER': ('Allemagne', ['Lukas', 'Jannik', 'Felix', 'Tim', 'Niklas', 'Paul'],
-      ['Schmidt', 'Weber', 'Wagner', 'Becker', 'Hoffmann', 'Schäfer']),
+  'GER': ('Allemagne', ['Lukas', 'Jannik', 'Felix', 'Tim', 'Niklas', 'Paul', 'Jonas', 'Leon', 'Finn', 'Moritz',
+        'Max', 'Julian', 'Philipp', 'Jan', 'Tobias', 'Fabian', 'Kai', 'Nils', 'Simon', 'Hendrik'],
+      ['Schmidt', 'Weber', 'Wagner', 'Becker', 'Hoffmann', 'Schäfer', 'Müller', 'Schneider', 'Fischer', 'Meyer',
+        'Koch', 'Bauer', 'Richter', 'Klein', 'Wolf', 'Schröder', 'Neumann', 'Schwarz', 'Zimmermann', 'Braun',
+        'Krüger', 'Hofmann', 'Hartmann', 'Lange', 'Schmitt', 'Werner', 'Krause', 'Meier', 'Lehmann', 'Schulz',
+        'Köhler', 'Herrmann', 'König', 'Walter', 'Mayer', 'Huber', 'Kaiser', 'Fuchs', 'Peters', 'Lang', 'Möller']),
   'ISL': ('Islande', ['Gísli', 'Ómar', 'Aron', 'Bjarki', 'Viggó'],
       ['Jónsson', 'Gunnarsson', 'Sigurðsson', 'Kristjánsson', 'Pálsson']),
   'POR': ('Portugal', ['João', 'Miguel', 'Rui', 'Tiago', 'Pedro'],
@@ -633,6 +661,26 @@ const nations = <String, (String, List<String>, List<String>)>{
       ['Müller', 'Meier', 'Brunner', 'Gerber', 'Keller']),
   'MNE': ('Monténégro', ['Vuk', 'Milos', 'Branko', 'Stefan'],
       ['Vujović', 'Radović', 'Popović', 'Lazović']),
+  'AUT': ('Autriche', ['Florian', 'Lukas', 'Sebastian', 'Tobias', 'Nikola'],
+      ['Gruber', 'Huber', 'Bauer', 'Wagner', 'Pichler', 'Steiner', 'Moser']),
+  'NED': ('Pays-Bas', ['Daan', 'Bram', 'Luuk', 'Kay', 'Rutger', 'Jasper'],
+      ['de Jong', 'Jansen', 'de Vries', 'van Dijk', 'Bakker', 'Visser', 'Smit', 'Mulder']),
+  'ARG': ('Argentine', ['Federico', 'Matías', 'Diego', 'Santiago', 'Lucas', 'Pablo'],
+      ['Simonet', 'Vieyra', 'Pizarro', 'Moreno', 'Carou', 'Ferraro', 'Bertolini']),
+  'CUB': ('Cuba', ['Yoel', 'Rafael', 'Ángel', 'Yunior', 'Osmany'],
+      ['Hernández', 'Pérez', 'Cuesta', 'Duvergel', 'Carballo']),
+  'URU': ('Uruguay', ['Facundo', 'Martín', 'Agustín', 'Joaquín'],
+      ['Silva', 'Rodríguez', 'Pereira', 'Méndez']),
+  'MAR': ('Maroc', ['Youssef', 'Amine', 'Hamza', 'Anas', 'Mehdi', 'Reda'],
+      ['El Amrani', 'Benjelloun', 'Alaoui', 'Bennani', 'Tazi', 'Idrissi']),
+  'ITA': ('Italie', ['Marco', 'Luca', 'Matteo', 'Andrea', 'Davide'],
+      ['Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano']),
+  'SEN': ('Sénégal', ['Moussa', 'Ousmane', 'Mamadou', 'Ibrahima'],
+      ['Diop', 'Ndiaye', 'Sow', 'Fall', 'Diallo']),
+  'MKD': ('Macédoine du Nord', ['Filip', 'Kiril', 'Goce', 'Stojanče'],
+      ['Lazarov', 'Markovski', 'Stoilov', 'Ristovski', 'Kuzmanovski']),
+  'ROU': ('Roumanie', ['Andrei', 'Ionuț', 'Alexandru', 'Mihai'],
+      ['Popescu', 'Ionescu', 'Dumitru', 'Stan', 'Constantin']),
 };
 
 Personnalite _tirerPerso(Random r) {

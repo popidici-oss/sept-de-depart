@@ -10,6 +10,7 @@ import 'club.dart';
 import 'extras.dart';
 import 'amateurs.dart';
 import 'supporters.dart';
+import 'europe.dart';
 
 class Club {
   final int idx;
@@ -18,6 +19,8 @@ class Club {
   final int ligue, comite;
   final double lat, lon;
   final int graine;
+  String pays = 'FRA'; // championnat du club
+  double bonusForce = 0; // grands clubs européens
   int reputation; // 0 à 100
   double solde = 0; // trésorerie (euros)
   final List<Sponsor> sponsors = [];
@@ -131,6 +134,7 @@ class Division {
   final String nom;
   final int ligue, comite;
   final List<Poule> poules;
+  String pays = 'FRA';
   Division(this.niveau, this.nom, this.ligue, this.comite, this.poules);
 }
 
@@ -173,6 +177,7 @@ class Monde {
   final List<Joueur> jeunesProposes = []; // -18 ans qui peuvent monter en seniors
   Supporters supporters = Supporters();
   final List<Conflit> conflits = [];
+  final List<CoupeEurope> europe = [];
   (int, int)? mission; // recruteur en mission : (ligue, semaines restantes)
   bool limoge = false;
   final List<Joueur> libres = []; // joueurs sans club
@@ -219,7 +224,9 @@ class Monde {
     return q.numero == 1 ? clubs[q.club].nom : '${clubs[q.club].nom} ${q.numero}';
   }
 
-  String nomZone(Division d) => d.comite >= 0
+  String nomZone(Division d) => d.pays != 'FRA'
+      ? (nations[d.pays]?.$1 ?? d.pays)
+      : d.comite >= 0
       ? nomsComites[d.comite]
       : d.ligue >= 0
           ? nomsLigues[d.ligue]
@@ -240,7 +247,15 @@ class Monde {
     res.add(place[e]!);
     for (var d = 0; d < divisions.length; d++) {
       final div = divisions[d];
-      if (div.niveau >= monNiv || div.poules.isEmpty) continue;
+      if (div.poules.isEmpty) continue;
+      // Les élites européennes sont toujours jouées (résultats rapides) : coupes d'Europe, recrutement.
+      if (div.niveau <= 2) {
+        for (var p = 0; p < div.poules.length; p++) {
+          res.add((d, p));
+        }
+        continue;
+      }
+      if (div.niveau >= monNiv || div.pays != club.pays) continue;
       // Les divisions au-dessus sur mon chemin : nationales, celles de ma ligue, de mon comité.
       final surMonChemin = div.niveau <= 5 ||
           (div.comite < 0 && div.ligue == club.ligue) ||
@@ -429,7 +444,7 @@ List<Joueur> genererEffectif(Random r, double base, int niveau, int saison, Club
     while (!numeros.add(num)) {
       num = 2 + r.nextInt(40);
     }
-    final j = creerJoueur(r, p, niv, saison, nomsPris: pris, numero: num, niveauDivision: niveau);
+    final j = creerJoueur(r, p, niv, saison, nomsPris: pris, numero: num, niveauDivision: niveau, pays: club?.pays ?? 'FRA');
     j.salaire = salaireJoueur(j, niveau, r);
     res.add(j);
   }

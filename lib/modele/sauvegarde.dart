@@ -8,6 +8,7 @@ import 'monde.dart';
 import 'extras.dart';
 import 'amateurs.dart';
 import 'supporters.dart';
+import 'europe.dart';
 
 Map<String, dynamic> versJson(Monde m) => {
       'v': 1,
@@ -43,7 +44,8 @@ Map<String, dynamic> versJson(Monde m) => {
       'annonces': [for (final a in m.annonces) a.versJson()],
       'jeunes': [for (final j in m.jeunesProposes) j.versJson()],
       'sup': m.supporters.versJson(),
-      'conf': [for (final k in m.conflits) k.versJson()], 'mission': m.mission == null ? null : [m.mission!.$1, m.mission!.$2],
+      'conf': [for (final k in m.conflits) k.versJson()],
+      'eur': [for (final c in m.europe) c.versJson()], 'mission': m.mission == null ? null : [m.mission!.$1, m.mission!.$2],
     };
 
 Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
@@ -59,6 +61,10 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
     final c = fixe['clubs'][i];
     final club = Club(i, c[0], c[1], c[2], c[3], (c[4] as num).toDouble(),
         (c[5] as num).toDouble(), 0, 0);
+    if ((c as List).length > 6) {
+      club.pays = c[6];
+      club.bonusForce = (c[7] as num).toDouble();
+    }
     clubs.add(club);
   }
   // La graine de chaque club est retrouvée comme à la création.
@@ -79,7 +85,7 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
       ];
       poules.add(pl);
     }
-    divisions.add(Division(x['niveau'], x['nom'], x['ligue'], x['comite'], poules));
+    divisions.add(Division(x['niveau'], x['nom'], x['ligue'], x['comite'], poules)..pays = x['pays'] ?? 'FRA');
   }
   final m = Monde(nomsLigues, nomsComites, _avecGraines(clubs, s), equipes, divisions, s['moi'],
       s['graine'], s['saison']);
@@ -110,6 +116,7 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.jeunesProposes.addAll([for (final j in s['jeunes'] ?? []) Joueur.depuisJson(j)]);
   m.supporters = Supporters.depuisJson(s['sup']);
   m.conflits.addAll([for (final k in s['conf'] ?? []) Conflit(k[0], k[1], k[2], k[3])]);
+  m.europe.addAll([for (final c in s['eur'] ?? []) CoupeEurope.depuisJson(c)]);
   if (s['mission'] != null) m.mission = (s['mission'][0], s['mission'][1]);
   return m;
 }
@@ -121,6 +128,8 @@ List<Club> _avecGraines(List<Club> clubs, Map<String, dynamic> s) {
     for (var i = 0; i < clubs.length; i++)
       Club(i, clubs[i].nom, clubs[i].ville, clubs[i].ligue, clubs[i].comite, clubs[i].lat,
           clubs[i].lon, graines[i], 0)
+        ..pays = clubs[i].pays
+        ..bonusForce = clubs[i].bonusForce
   ];
 }
 

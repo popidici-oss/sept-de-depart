@@ -365,6 +365,8 @@ monde = {
                   for d in sortie_div],
 }
 import os
+import etranger
+etranger.ajouter(monde)
 os.makedirs("../assets", exist_ok=True)
 json.dump(monde, open("../assets/monde.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 

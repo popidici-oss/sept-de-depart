@@ -181,7 +181,8 @@ Reponse prolonger(Monde m, Joueur j, int salaire, int annees) {
 // Recherche de joueurs : les libres, et les effectifs des clubs d'une zone
 // (fabriqués à la volée, sans être sauvegardés tant qu'on ne les touche pas).
 List<(Joueur, Club?)> rechercher(Monde m,
-    {Poste? poste, int? ligue, int? niveauMax, int? ageMax, double? noteMin, bool libresSeulement = false}) {
+    {Poste? poste, int? ligue, int? niveauMax, int? ageMax, double? noteMin, bool libresSeulement = false,
+    bool? etrangers}) {
   final res = <(Joueur, Club?)>[];
   bool garde(Joueur j) =>
       (poste == null || j.poste == poste) &&
@@ -194,6 +195,7 @@ List<(Joueur, Club?)> rechercher(Monde m,
     for (final c in m.clubs) {
       if (c.idx == m.moi) continue;
       if (ligue != null && c.ligue != ligue) continue;
+      if (etrangers != null && (c.pays != 'FRA') != etrangers) continue;
       final niv = m.niveauClub(c.idx);
       if (niveauMax != null && niv < niveauMax) continue;
       final eff = c.effectif ?? _apercu(m, c);

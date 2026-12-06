@@ -6,6 +6,7 @@ import 'monde.dart';
 import 'extras.dart';
 import 'amateurs.dart';
 import 'supporters.dart';
+import 'europe.dart';
 
 // Monde « léger » : seulement la pyramide, pour l'écran de choix du club.
 Monde creerMondeLeger(Map<String, dynamic> d) => _structure(d, 0, 0, Random(0));
@@ -22,11 +23,18 @@ Monde _structure(Map<String, dynamic> d, int moi, int graine, Random r) {
   final equipes = <EquipeJeu>[
     for (final e in d['equipes']) EquipeJeu(e[0], e[1], 0),
   ];
+  for (var i = 0; i < clubs.length; i++) {
+    final c = d['clubs'][i] as List;
+    if (c.length > 6) {
+      clubs[i].pays = c[6];
+      clubs[i].bonusForce = (c[7] as num).toDouble();
+    }
+  }
   final divisions = <Division>[
     for (final x in d['divisions'])
       Division(x['niveau'], x['nom'], x['ligue'], x['comite'], [
         for (final p in x['poules']) Poule(p['nom'], List<int>.from(p['e'])),
-      ]),
+      ])..pays = x['pays'] ?? 'FRA',
   ];
   final saison = int.parse(RegExp(r'(\d{4})').firstMatch(d['saison'])!.group(1)!);
   return Monde(nomsLigues, nomsComites, clubs, equipes, divisions, moi, graine, saison);
@@ -41,7 +49,7 @@ Monde creerMonde(Map<String, dynamic> d, int moi, int graine) {
   final ecartClub = [for (var i = 0; i < clubs.length; i++) (r.nextDouble() - 0.5) * 1.4];
   for (var e = 0; e < equipes.length; e++) {
     final niv = m.niveauDe(e);
-    equipes[e].force = noteDuNiveau(niv) + ecartClub[equipes[e].club];
+    equipes[e].force = noteDuNiveau(niv) + ecartClub[equipes[e].club] + clubs[equipes[e].club].bonusForce;
   }
   for (final c in clubs) {
     final niv = m.niveauClub(c.idx);
@@ -50,6 +58,7 @@ Monde creerMonde(Map<String, dynamic> d, int moi, int graine) {
   }
   m.nouveauxCalendriers(r);
   m.coupe = nouvelleCoupe(m);
+  qualifierEurope(m, r);
 
   // Mon club et les clubs de ma poule : effectifs fabriqués tout de suite.
   for (final e in m.pouleDe(m.monEquipe).equipes) {

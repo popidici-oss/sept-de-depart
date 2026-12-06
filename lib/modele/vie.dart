@@ -10,6 +10,7 @@ import 'carriere.dart';
 import 'transferts.dart';
 import 'amateurs.dart';
 import 'supporters.dart';
+import 'europe.dart';
 import '../moteur.dart' show Match, Camp;
 
 // ------------------------------------------------------------------ feuille de match
@@ -289,6 +290,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
     if (autre.idx != m.moi && autre.effectif != null) _blessuresEtForme(m, autre, r);
   }
   tourDeCoupe(m, r);
+  toursEurope(m, r);
   conflitsDeLaSemaine(m, r);
   vieDeGroupe(m, r);
   avancerMission(m);
@@ -448,6 +450,7 @@ Bilan finDeSaison(Monde m, Random r) {
     m.monClub.palmares.add('${m.saison}-${m.saison + 1} : champion de ${m.divisionDe(m.monEquipe).nom}');
   }
   noterHistorique(m);
+  qualifierEurope(m, r); // d'après les classements, avant les montées et descentes
   staffFinDeSaison(m, r);
   supportersFinDeSaison(m, monRang, cl.length, bilan.lignes);
   bilan.lignes.addAll(trophees(m));
@@ -614,7 +617,7 @@ int? parent(Monde m, int d) {
   int? meilleur;
   for (var i = 0; i < m.divisions.length; i++) {
     final y = m.divisions[i];
-    if (y.niveau >= x.niveau) continue;
+    if (y.niveau >= x.niveau || y.pays != x.pays) continue;
     final ok = x.niveau <= 5
         ? y.niveau <= 5
         : x.comite >= 0
@@ -632,7 +635,7 @@ int? enfantPour(Monde m, int d, int equipe) {
   int? res;
   for (var i = 0; i < m.divisions.length; i++) {
     final y = m.divisions[i];
-    if (y.niveau <= x.niveau) continue;
+    if (y.niveau <= x.niveau || y.pays != x.pays) continue;
     final ok = y.niveau <= 5
         ? x.niveau <= 5
         : y.comite >= 0

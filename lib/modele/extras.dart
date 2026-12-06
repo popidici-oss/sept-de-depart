@@ -120,7 +120,8 @@ class Coupe {
 
 Coupe nouvelleCoupe(Monde m) => Coupe([
       for (var e = 0; e < m.equipes.length; e++)
-        if (m.equipes[e].numero == 1 && m.place.containsKey(e) && m.active(m.place[e]!.$1, m.place[e]!.$2)) e
+        if (m.equipes[e].numero == 1 && m.place.containsKey(e) && m.active(m.place[e]!.$1, m.place[e]!.$2) &&
+            m.clubs[m.equipes[e].club].pays == m.monClub.pays) e
     ]);
 
 // Semaines de coupe, réparties sur la saison.
@@ -224,7 +225,7 @@ void staffFinDeSaison(Monde m, Random r) {
 // ------------------------------------------------------------------ historique
 
 void noterHistorique(Monde m) {
-  for (final d in m.divisions.where((d) => d.niveau <= 3)) {
+  for (final d in m.divisions.where((d) => d.niveau <= (d.pays == 'FRA' ? 3 : 1))) {
     for (final p in d.poules) {
       final cl = m.classement(p);
       if (cl.isEmpty) continue;

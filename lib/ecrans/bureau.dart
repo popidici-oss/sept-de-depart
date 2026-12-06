@@ -12,6 +12,7 @@ import '../modele/extras.dart';
 import '../modele/carriere.dart';
 import '../modele/amateurs.dart';
 import '../modele/supporters.dart';
+import '../modele/europe.dart';
 import 'commun.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
@@ -1191,6 +1192,7 @@ class _BureauState extends State<Bureau> {
             style: const TextStyle(fontSize: 12, color: Colors.white54)),
       ]),
       _coupe(),
+      for (final ce in m.europe) _coupeEurope(ce),
       if (buteurs.isNotEmpty)
         carte([
           titre(context, 'Meilleurs buteurs'),
@@ -1221,6 +1223,24 @@ class _BureauState extends State<Bureau> {
         Text('Dernier tour :', style: const TextStyle(fontWeight: FontWeight.bold)),
         for (final x in cp.tours.last) _ligneResultat(x),
       ],
+    ]);
+  }
+
+  Widget _coupeEurope(CoupeEurope ce) {
+    final dedans = ce.restants.contains(m.monEquipe);
+    final mesMatchs = [for (final t in ce.tours) ...t.where((x) => x.concerne(m.monEquipe))];
+    return carte([
+      titre(context, ce.nom),
+      Text(ce.restants.length == 1
+          ? 'Vainqueur : ${m.nomEquipe(ce.restants.first)}'
+          : '${ce.restants.length} équipes encore en course${dedans ? ', dont la tienne !' : '.'}'),
+      for (final x in mesMatchs) _ligneResultat(x),
+      if (ce.tours.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        const Text('Dernier tour :', style: TextStyle(fontWeight: FontWeight.bold)),
+        for (final x in ce.tours.last) _ligneResultat(x),
+      ] else
+        Text('Engagés : ${ce.restants.map((e) => m.nomEquipe(e)).join(', ')}', style: const TextStyle(fontSize: 12)),
     ]);
   }
 
@@ -1283,6 +1303,7 @@ class _RecrutementState extends State<Recrutement> {
         ligue: zone == 1 || zone == 2 ? c.ligue : null,
         ageMax: ageMax,
         libresSeulement: zone == 0,
+        etrangers: zone == 5 ? true : (zone == 3 ? false : null),
         niveauMax: zone == 3 ? max(1, m.niveauClub(m.moi) - 3) : null);
     if (zone == 2) res = res.where((x) => x.$2 == null || x.$2!.comite == c.comite).toList();
     res.sort((a, b) => b.$1.note.compareTo(a.$1.note));
@@ -1362,6 +1383,7 @@ class _RecrutementState extends State<Recrutement> {
             DropdownMenuItem(value: 2, child: Text('Clubs de mon comité')),
             DropdownMenuItem(value: 3, child: Text('Toute la France (niveau proche)')),
             DropdownMenuItem(value: 4, child: Text('Ma liste de suivi')),
+            DropdownMenuItem(value: 5, child: Text('Championnats étrangers (pros)')),
           ],
           onChanged: (v) => setState(() => zone = v!),
         ),

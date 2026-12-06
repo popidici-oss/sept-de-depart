@@ -1,4 +1,4 @@
-145 championnats seniors masculins ; 142 divisions ; 2652 équipes en poule ; 1464 clubs
+145 championnats seniors masculins ; 142 divisions ; 2777 équipes en poule ; 1464 clubs
  1 Division 1 Élite                                                                       1 poules, 16 équipes
  2 Division 2 Pro                                                                         1 poules, 16 équipes
  3 Nationale 1                                                                            4 poules, 50 équipes
@@ -141,3 +141,18 @@
 12 Départementale 4                              Ile-De-France / Seine-Et-Marne           2 poules, 18 équipes
 12 Honneur départemental                         Nouvelle-Aquitaine / Gironde             1 poules, 12 équipes
 13 Promotion départementale                      Nouvelle-Aquitaine / Gironde             1 poules, 14 équipes
+ 1 1re division allemande                                                                 1 poules, 18 équipes
+ 2 2e division allemande                                                                  1 poules, 20 équipes
+ 1 1re division espagnole                                                                 1 poules, 16 équipes
+ 2 2e division espagnole                                                                  1 poules, 16 équipes
+ 1 Championnat de Hongrie                                                                 1 poules, 6 équipes
+ 1 Championnat de Pologne                                                                 1 poules, 6 équipes
+ 1 Championnat de Danemark                                                                1 poules, 6 équipes
+ 1 Championnat de Portugal                                                                1 poules, 6 équipes
+ 1 Championnat de Norvège                                                                 1 poules, 6 équipes
+ 1 Championnat de Suède                                                                   1 poules, 6 équipes
+ 1 Championnat de Croatie                                                                 1 poules, 4 équipes
+ 1 Championnat de Macédoine du Nord                                                       1 poules, 3 équipes
+ 1 Championnat de Slovénie                                                                1 poules, 4 équipes
+ 1 Championnat de Suisse                                                                  1 poules, 4 équipes
+ 1 Championnat de Roumanie                                                                1 poules, 4 équipes
