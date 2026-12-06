@@ -13,6 +13,32 @@ from collections import Counter, defaultdict
 
 D = json.load(open("ffhb_seniors_masculins.json", encoding="utf-8"))
 S = json.load(open("structures.json", encoding="utf-8"))
+import departements
+_comps, INVENTES = departements.competitions_inventees()
+D["competitions"] += _comps
+for _s in S["departemental"]:
+    if _s["libelle"] in departements.POSITIONS:
+        _s["latitude"], _s["longitude"] = departements.POSITIONS[_s["libelle"]]
+
+
+def nom_equipe_propre(n):
+    """Noms d'équipes du Nord, de la Vienne et d'Occitanie : « SG 3 MARCQ HB (FG) » -> « MARCQ HB »."""
+    n = re.sub(r"[_\s]+", " ", n.upper().replace("’", "")).strip()
+    n = re.sub(r"\(FG\)", "", n)
+    n = re.sub(r"^(SENIORS?|SG|SB|SM)\s*-?\s*([A-C1-4]\b)?\s*-?\s*", "", n)
+    n = re.sub(r"\s*(-\s*)?\b(SG|SM|S)\d\b.*$", "", n)
+    n = re.sub(r"\s*\+16.*$|\s+SENIORS?$|\s+SG$|\s*-\s*\d$", "", n)
+    return n.strip(" -")
+
+
+for _c in D["competitions"]:
+    _t = _c["titre"] = re.sub(r"\s+", " ", _c["titre"] or "")
+    if re.search(r"\+16 ANS M (PRE|EXC)|PLUS DE 16 M - \dDT|DIVISION M - VIENNE", _t):
+        for _e in _c["equipes"]:
+            _res = re.search(r"(\d)\D*$", re.sub(r"\+16.*|\dDT|\(FG\)", "", _e["nom"]))
+            _e["nom"] = nom_equipe_propre(_e["nom"])
+            if _res and not re.search(r"\d$", _e["nom"]):
+                _e["nom"] += " " + _res.group(1)
 
 OUTRE_MER = ("MARTINIQUE", "REUNION", "MAYOTTE", "CALEDONIE", "GUADELOUPE", "GUYANE",
              "LIGUE REGIONALE DE HANDBALL", "POLYNESIE", "TAHITI")
@@ -25,7 +51,7 @@ FEMININ = re.compile(r"\+16 ?F\b|\bF ?\+16|\bDTF\b|\bSF\b|FEMIN|\bF ?-? ?1\d|-1\
 JEUNES = re.compile(r"-\s?1\d|\bU ?\d{1,2}\b|\bM ?1\d\b|(?<![+\d])\b1\dM\b|(?<!\+)(?<!PLUS DE )\b1\d ?ANS|"
                     r"MOINS|C-DEPU|\b1\d ELITE|\bU9\b|20\d\d-20\d\d [MF]\b|\b201\d\b|-\d\d?[MFG]\b|M11")
 MASC = re.compile(r"MASC|GARCON|\bSM\b|\bSH\b|DTM|D\dM|\+16 ?M|M ?\+16|P16 ?M|SENIOR|PRDM|\bEDM\b|"
-                  r"STARLIGUE|PROLIGUE|NATIONALE [123] MASC|D\d ?MASC|\bD\dM\d\d|PRENATIONALE M$|\bSH\b")
+                  r"\+16 ANS M (?:PRE|EXC)|PLUS DE 16 M\b|DIVISION M - |STARLIGUE|PROLIGUE|NATIONALE [123] MASC|D\d ?MASC|\bD\dM\d\d|PRENATIONALE M$|\bSH\b")
 
 
 def senior_masculin(c):
@@ -68,7 +94,7 @@ def rang_departemental(t):
     if "PROMOTION" in t2:
         return 3.5
     for motif in (r"\b(\d) ?(?:ERE|RE|EME|E|IEME|ME|ER)\b", r"\b(\d) ?IEME", r"DIV(?:ISION)? ?(\d)",
-                  r"\bD ?(\d)", r"\bDT ?(\d)", r"\b(\d)DTM", r"DEPARTEMENTAL ?(\d)",
+                  r"\bD ?(\d)", r"\bDT ?(\d)", r"\b(\d)DTM?\b", r"DEPARTEMENTAL ?(\d)",
                   r"NIVEAU (\d)"):
         m = re.search(motif, t2)
         if m:
@@ -245,6 +271,31 @@ for ids in par_club.values():
     for n, i in enumerate(ids, 1):
         equipes[i]["res"] = n
 
+# Comité de chaque club : numéro FFHB, sinon championnat senior, sinon ses jeunes et ses coupes,
+# sinon ses voisins de numérotation (les numéros se suivent par département).
+vus = defaultdict(Counter)
+for c in D["competitions"]:
+    if c["type"] == "departemental" and c["sous_titre"] in comites:
+        for e in c["equipes"]:
+            vus[e["club"]][c["sous_titre"]] += 1
+connus = sorted((int(i), n.most_common(1)[0][0]) for i, n in vus.items() if i and i.isdigit() and int(i) < 3600)
+
+
+def comite_de(cl):
+    i = cl["id"]
+    if departements.comite_du_club(i):
+        return departements.comite_du_club(i)
+    for compte in (cl["comites"], vus[i]):
+        if compte:
+            return compte.most_common(1)[0][0]
+    if i.isdigit() and int(i) < 3600:
+        avant = [c for n, c in connus if n < int(i)][-1:]
+        apres = [c for n, c in connus if n > int(i)][:1]
+        if avant and avant == apres:
+            return avant[0]
+    return None
+
+
 for cl in clubs.values():
     # Le nom de l'équipe qui joue le plus haut (souvent le plus complet).
     meilleur = min(cl["noms"], key=lambda x: (x[0], reserve(x[1]), len(x[1])))[1]
@@ -256,13 +307,19 @@ for cl in clubs.values():
         cl["ville"] = ville
     else:
         cl["nom"] = beau(base)
-    comite = cl["comites"].most_common(1)[0][0] if cl["comites"] else None
+    comite = comite_de(cl)
     ligue = (cl["ligues"].most_common(1)[0][0] if cl["ligues"]
              else (comites[comite].get("ligueLibelle") if comite else None))
+    if cl["id"] == "1925":  # Hennebont-Lochrist
+        ligue = next(l for l in ligues if "BRETAGNE" in l)
+    cl["nom"] = re.sub(r"Handbal$", "Handball", cl["nom"].strip(" -"))
     cl["comite"], cl["ligue"] = comite, ligue
     src = comites.get(comite) or ligues.get(ligue)
     cl["lat"] = float(src["latitude"]) if src and src.get("latitude") else None
     cl["lon"] = float(src["longitude"]) if src and src.get("longitude") else None
+
+    if cl["id"] in INVENTES:
+        cl.update(INVENTES[cl["id"]])
 
 # Clubs sans position (clubs nationaux sans réserve connue) : moyenne de leur poule.
 sortie_div = []
@@ -287,7 +344,9 @@ for (niveau, ligue, comite), ds in sorted(fusion.items(), key=lambda x: (x[0][0]
         nom = NOMS_NAT[niveau]
     elif comite is None:
         r = rang_regional(t0)
-        if "REGIONALE " in t0 and re.search(r"REGIONALE [123]\b", t0):
+        if "PREREGIONALE" in t0:
+            nom = "Pré-régionale " + str(r - 3)
+        elif "REGIONALE " in t0 and re.search(r"REGIONALE [123]\b", t0):
             nom = "Régionale " + re.search(r"REGIONALE ([123])\b", t0).group(1)
         else:
             nom = {1: "Prénationale", 2: "Excellence régionale", 3: "Honneur régional",

@@ -1,4 +1,4 @@
-145 championnats seniors masculins ; 142 divisions ; 2777 équipes en poule ; 1464 clubs
+160 championnats seniors masculins ; 157 divisions ; 3048 équipes en poule ; 1643 clubs
  1 Division 1 Élite                                                                       1 poules, 16 équipes
  2 Division 2 Pro                                                                         1 poules, 16 équipes
  3 Nationale 1                                                                            4 poules, 50 équipes
@@ -15,6 +15,7 @@
  6 Prénationale                                  Hauts-De-France                          1 poules, 12 équipes
  6 Régionale 1                                   Ile-De-France                            2 poules, 16 équipes
  6 Prénationale                                  Nouvelle-Aquitaine                       2 poules, 24 équipes
+ 6 Prénationale                                  Occitanie                                2 poules, 24 équipes
  6 Prénationale                                  Region Sud                               2 poules, 24 équipes
  7 Excellence régionale                          Auvergne-Rhone-Alpes                     3 poules, 36 équipes
  7 Excellence régionale                          Bourgogne Franche-Comte                  2 poules, 24 équipes
@@ -26,6 +27,7 @@
  7 Excellence régionale                          Hauts-De-France                          2 poules, 24 équipes
  7 Régionale 2                                   Ile-De-France                            2 poules, 24 équipes
  7 Excellence régionale                          Nouvelle-Aquitaine                       3 poules, 36 équipes
+ 7 Excellence régionale                          Occitanie                                3 poules, 36 équipes
  7 Excellence régionale                          Region Sud                               2 poules, 23 équipes
  8 Honneur régional                              Auvergne-Rhone-Alpes                     4 poules, 48 équipes
  8 Honneur régional                              Bourgogne Franche-Comte                  3 poules, 36 équipes
@@ -37,6 +39,7 @@
  8 Honneur régional                              Hauts-De-France                          3 poules, 36 équipes
  8 Régionale 3                                   Ile-De-France                            4 poules, 48 équipes
  8 Honneur régional                              Nouvelle-Aquitaine                       4 poules, 44 équipes
+ 8 Pré-régionale 1                               Occitanie                                4 poules, 39 équipes
  8 Honneur régional                              Region Sud                               2 poules, 23 équipes
  9 1re division territoriale                     Auvergne-Rhone-Alpes                     6 poules, 69 équipes
  9 1re division territoriale                     Bourgogne Franche-Comte                  6 poules, 55 équipes
@@ -52,11 +55,13 @@
  9 Départementale 1                              Pays de la Loire / Vendee                1 poules, 12 équipes
  9 Départementale 1                              Pays de la Loire / Maine et Loire        1 poules, 10 équipes
  9 Départementale 1                              Centre-Val de Loire / Eure et Loir       1 poules, 7 équipes
+ 9 Départementale 1                              Centre-Val de Loire / Indre              1 poules, 10 équipes
  9 Départementale 1                              Centre-Val de Loire / Cher               1 poules, 14 équipes
  9 Départementale 1                              Centre-Val de Loire / Loir et Cher       1 poules, 7 équipes
  9 Départementale 1                              Centre-Val de Loire / Loiret             1 poules, 8 équipes
  9 Départementale 1                              Centre-Val de Loire / Indre et Loire     1 poules, 8 équipes
  9 Départementale 1                              Grand Est / Haute Marne                  1 poules, 9 équipes
+ 9 Départementale 1                              Grand Est / Aube                         1 poules, 10 équipes
  9 Départementale 1                              Grand Est / Meuse                        1 poules, 12 équipes
  9 Départementale 1                              Grand Est / Meurthe et Moselle           2 poules, 17 équipes
  9 Départementale 1                              Grand Est / Moselle                      1 poules, 10 équipes
@@ -69,7 +74,9 @@
  9 Excellence départementale                     Hauts-De-France / Oise                   1 poules, 12 équipes
  9 Excellence départementale                     Hauts-De-France / Somme                  1 poules, 12 équipes
  9 Départementale 1                              Hauts-De-France / Pas de Calais          1 poules, 12 équipes
+ 9 Départementale 1                              Hauts-De-France / Nord                   2 poules, 16 équipes
  9 Départementale 1                              Ile-De-France / Essonne                  1 poules, 12 équipes
+ 9 Départementale 1                              Ile-De-France / Paris                    1 poules, 12 équipes
  9 Départementale 1                              Ile-De-France / Seine-Et-Marne           1 poules, 12 équipes
  9 Départementale 1                              Ile-De-France / Seine-Saint-Denis        1 poules, 12 équipes
  9 Départementale 1                              Ile-De-France / Hauts-De-Seine           1 poules, 17 équipes
@@ -80,12 +87,17 @@
  9 Pré-régionale                                 Nouvelle-Aquitaine / Haute Vienne        1 poules, 10 équipes
  9 Départementale 1                              Nouvelle-Aquitaine / Charente            1 poules, 8 équipes
  9 Excellence départementale                     Nouvelle-Aquitaine / Charente-Maritime   2 poules, 21 équipes
+ 9 Départementale 1                              Nouvelle-Aquitaine / Vienne              1 poules, 10 équipes
  9 Pré-régionale                                 Nouvelle-Aquitaine / Deux-Sevres         1 poules, 12 équipes
  9 Départementale 1                              Nouvelle-Aquitaine / Landes              1 poules, 8 équipes
  9 Pré-régionale                                 Nouvelle-Aquitaine / Pyrenees Atlantique 1 poules, 11 équipes
  9 Pré-régionale                                 Nouvelle-Aquitaine / Dordogne / Perigord 1 poules, 14 équipes
+ 9 Départementale 1                              Nouvelle-Aquitaine / Lot et Garonne      1 poules, 10 équipes
+ 9 Pré-régionale 2                               Occitanie                                5 poules, 62 équipes
+ 9 Départementale 1                              Region Sud / Alpes de Haute Provence     1 poules, 8 équipes
  9 Départementale 1                              Region Sud / Alpes Maritimes             1 poules, 15 équipes
  9 Départementale 1                              Region Sud / Bouches du Rhone            2 poules, 21 équipes
+ 9 Départementale 1                              Region Sud / Hautes Alpes                1 poules, 8 équipes
  9 Départementale 1                              Region Sud / Var                         2 poules, 16 équipes
  9 Départementale 1                              Region Sud / Vaucluse                    1 poules, 8 équipes
 10 2e division territoriale                      Auvergne-Rhone-Alpes                     7 poules, 82 équipes
@@ -106,6 +118,7 @@
 10 Honneur départemental                         Hauts-De-France / Oise                   1 poules, 11 équipes
 10 Honneur départemental                         Hauts-De-France / Somme                  1 poules, 12 équipes
 10 Départementale 2                              Hauts-De-France / Pas de Calais          1 poules, 8 équipes
+10 Départementale 2                              Hauts-De-France / Nord                   1 poules, 9 équipes
 10 Départementale 2                              Ile-De-France / Essonne                  1 poules, 10 équipes
 10 Départementale 2                              Ile-De-France / Seine-Et-Marne           1 poules, 12 équipes
 10 Départementale 2                              Ile-De-France / Seine-Saint-Denis        1 poules, 11 équipes
@@ -116,6 +129,7 @@
 10 Excellence départementale                     Nouvelle-Aquitaine / Gironde             1 poules, 12 équipes
 10 Départementale 1                              Nouvelle-Aquitaine / Haute Vienne        1 poules, 12 équipes
 10 Départementale 2                              Nouvelle-Aquitaine / Charente            1 poules, 11 équipes
+10 Départementale 2                              Nouvelle-Aquitaine / Vienne              1 poules, 7 équipes
 10 Excellence départementale                     Nouvelle-Aquitaine / Deux-Sevres         1 poules, 11 équipes
 10 Brassage départemental                        Nouvelle-Aquitaine / Pyrenees Atlantique 1 poules, 14 équipes
 10 Départementale 2                              Region Sud / Bouches du Rhone            1 poules, 15 équipes
@@ -129,6 +143,7 @@
 11 Départementale 3                              Grand Est / Moselle                      1 poules, 11 équipes
 11 Départementale 3                              Grand Est / Bas-Rhin                     2 poules, 22 équipes
 11 Départementale 3                              Grand Est / Haut-Rhin                    1 poules, 15 équipes
+11 Départementale 3                              Hauts-De-France / Nord                   1 poules, 10 équipes
 11 Départementale 3                              Ile-De-France / Essonne                  1 poules, 10 équipes
 11 Départementale 3                              Ile-De-France / Seine-Et-Marne           1 poules, 12 équipes
 11 Départementale 3                              Ile-De-France / Hauts-De-Seine           1 poules, 10 équipes
