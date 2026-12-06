@@ -1,4 +1,4 @@
-name: Fabriquer le jeu (Linux)
+name: Fabriquer le jeu (Linux et Android)
 on:
   workflow_dispatch:
 jobs:
@@ -8,7 +8,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.50.0"
           channel: stable
+          cache: true
       - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev
       - run: flutter build linux --release
       - run: cd build/linux/x64/release && tar czf ../../../../sept-de-depart-linux.tar.gz bundle
@@ -16,3 +18,31 @@ jobs:
         with:
           name: sept-de-depart-linux
           path: sept-de-depart-linux.tar.gz
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - name: Clé de signature (la même que l'appli d'échecs)
+        env:
+          CLE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$CLE" ]; then echo "Pas de clé enregistrée : clé temporaire de GitHub."; exit 0; fi
+          mkdir -p ~/.android
+          echo "$CLE" | base64 -d > ~/.android/debug.keystore
+          test -s ~/.android/debug.keystore
+      - run: flutter build apk --release
+      - run: mv build/app/outputs/flutter-apk/app-release.apk sept-de-depart.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sept-de-depart-android
+          path: sept-de-depart.apk
