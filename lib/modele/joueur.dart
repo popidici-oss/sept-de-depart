@@ -1,12 +1,79 @@
 // Les joueurs : caractéristiques détaillées, personnalité, forme, moral, blessures, contrat.
 import 'dart:math';
 
-// Niveau d'un joueur (note interne sur 20) en étoiles, de 0,5 à 5 par demi-étoiles. Même échelle
-// partout : environ 2 en départementale, 4,5 dans l'élite.
-double etoilesNiveau(num note) => ((note - 5) / 2.6 * 2).round().clamp(1, 10) / 2;
+// Niveau d'un joueur (note interne sur 20) en étoiles, de 0,5 à 15 par demi-étoiles : de 0 à 5 en
+// bronze (départemental, régional), de 5 à 10 en argent (national), de 10 à 15 en or (élite).
+// Même échelle partout.
+double etoilesNiveau(num note) {
+  final e = note < 10.5 ? (note - 4) / 1.3 : note < 14 ? 5 + (note - 10.5) / 0.7 : 10 + (note - 14) / 0.9;
+  return (e * 2).round().clamp(1, 30) / 2;
+}
+
 // Compétence d'un membre du staff (sur 20) en étoiles.
-double etoilesStaff(num competence) => (competence / 4 * 2).round().clamp(1, 10) / 2;
-String texteEtoiles(double e) => '${'★' * e.floor()}${e % 1 >= 0.5 ? '½' : ''}';
+double etoilesStaff(num competence) => (competence * 1.5).round().clamp(1, 30) / 2;
+
+// 0 : bronze, 1 : argent, 2 : or.
+int metalEtoiles(double e) => e <= 5 ? 0 : e <= 10 ? 1 : 2;
+const nomMetal = ['bronze', 'argent', 'or'];
+String texteEtoiles(double e) {
+  final n = e - 5 * metalEtoiles(e);
+  return '${n < 1 ? '' : n.floor()}${n % 1 >= 0.5 ? '½' : ''}★ ${nomMetal[metalEtoiles(e)]}';
+}
+
+// Vitesse de progrès d'une qualité, de -1 (baisse) à 3 (très rapide), selon les points gagnés par semaine.
+int niveauProgres(double parSemaine) =>
+    parSemaine < -0.01 ? -1 : parSemaine < 0.02 ? 0 : parSemaine < 0.05 ? 1 : parSemaine < 0.1 ? 2 : 3;
+
+// ------------------------------------------------------------------ parler à un joueur
+
+enum Discours { feliciter, recadrer }
+
+// Comment un joueur réagit quand l'entraîneur lui parle seul à seul : de -1 (très mal) à 1 (très
+// bien). [note] : sa note du match (0 s'il n'a pas joué).
+(double, String) reactionDiscours(Joueur j, Discours d, double note) {
+  final bon = note >= 6.8, mauvais = note > 0 && note < 5.8;
+  final p = j.perso;
+  final n = j.court;
+  if (d == Discours.feliciter) {
+    if (bon) return p == Personnalite.mercenaire ? (0.5, '$n apprécie, mais préférerait une prime.') : (1, '$n est fier que tu aies remarqué son match.');
+    if (mauvais) {
+      return switch (p) {
+        Personnalite.fragile => (0.5, '$n avait besoin d\'être rassuré : il relève la tête.'),
+        Personnalite.talentueux => (-0.6, '$n se dit qu\'il peut continuer à se la couler douce.'),
+        Personnalite.professionnel || Personnalite.competiteur => (-0.4, '$n sait qu\'il a été mauvais : tes compliments sonnent faux.'),
+        _ => (-0.2, '$n ne comprend pas bien pourquoi tu le félicites.'),
+      };
+    }
+    return p == Personnalite.fragile ? (0.8, '$n reprend confiance.') : (0.4, '$n te remercie.');
+  }
+  if (bon) {
+    return p == Personnalite.teteBrulee ? (-1, '$n explose : il était bon et tu l\'engueules !') : (-0.8, '$n trouve ça injuste : il a été bon.');
+  }
+  final e = switch (p) {
+    Personnalite.bosseur || Personnalite.professionnel || Personnalite.competiteur || Personnalite.leader => 0.9,
+    Personnalite.talentueux => 0.7,
+    Personnalite.discret || Personnalite.fidele => 0.4,
+    Personnalite.mercenaire => 0.0,
+    Personnalite.teteBrulee => -0.4,
+    Personnalite.fragile => -0.9,
+  };
+  // Sans vrai reproche à lui faire, la remontrance passe moins bien.
+  final x = mauvais ? e : e * 0.6 - 0.35;
+  return (
+    x,
+    x > 0.5
+        ? '$n encaisse et promet de réagir.'
+        : x > 0.1
+            ? '$n a compris le message.'
+            : x > -0.1
+                ? '$n hausse les épaules.'
+                : p == Personnalite.fragile
+                    ? '$n perd ses moyens, il est abattu.'
+                    : p == Personnalite.teteBrulee
+                        ? '$n s\'énerve et te répond.'
+                        : '$n ne voit pas ce que tu lui reproches.'
+  );
+}
 
 enum Poste { gb, aig, arg, dc, ard, aid, piv, def }
 
@@ -235,7 +302,7 @@ const zoneDeBlessure = [0, 1, 2, 3, 4, 1, 3, 1, 5, 2, 3, 5, 6, 6];
 class StatsDetail {
   // Dans l'ordre de la sauvegarde : n'ajouter qu'à la fin.
   final List<int> v;
-  StatsDetail([List<int>? l]) : v = List.filled(15, 0) {
+  StatsDetail([List<int>? l]) : v = List.filled(17, 0) {
     for (var i = 0; l != null && i < l.length && i < v.length; i++) {
       v[i] = l[i];
     }
@@ -255,6 +322,8 @@ class StatsDetail {
   int get jaunes => v[12];
   int get deux => v[13];
   int get rouges => v[14];
+  int get sept7Subis => v[15]; // gardien : jets de 7 m cadrés, et arrêtés
+  int get sept7Arretes => v[16];
 
   void ajouter(StatsDetail d) {
     for (var i = 0; i < v.length; i++) {
@@ -294,6 +363,11 @@ class Joueur {
   Personnalite perso;
   int forme = 100; // fraîcheur physique
   int moral = 70;
+  double derniereNote = 0; // note de son dernier match (0 : il n'a pas encore joué)
+  int discussion = 0; // semaine de la dernière discussion avec l'entraîneur (saison × 100 + semaine)
+  List<int>? repere; // ses qualités au début de la saison (joueurs de mon club)
+  int gain(Attr x) => repere == null ? 0 : v(x) - repere![x.index];
+  double elan = 0; // effet de cette discussion sur le prochain match
   Blessure? blessure;
   int salaire; // euros par mois
   int finContrat; // dernière saison du contrat
@@ -428,6 +502,7 @@ class Joueur {
     exclusions = 0;
     sommeNotes = 0;
     detail = StatsDetail();
+    repere = null;
   }
 
   Map<String, dynamic> versJson() => {
@@ -441,6 +516,10 @@ class Joueur {
         'lat': lateralite.index, 'pa': postesAppris.map((k, v) => MapEntry('${k.index}', v)), 'di': desinteret?.index,
         if (zonesBlessees.any((z) => z > 0)) 'zb': zonesBlessees,
         if (detail.matchs > 0) 'sd': detail.v,
+        if (derniereNote > 0) 'dn': derniereNote,
+        if (discussion > 0) 'dl': discussion,
+        if (elan != 0) 'el': elan,
+        if (repere != null) 'rp': repere,
       };
 
   static Joueur depuisJson(Map<String, dynamic> j) {
@@ -453,6 +532,10 @@ class Joueur {
     )
       ..forme = j['f']
       ..moral = j['m']
+      ..derniereNote = ((j['dn'] ?? 0) as num).toDouble()
+      ..discussion = j['dl'] ?? 0
+      ..repere = j['rp'] == null || (j['rp'] as List).length != Attr.values.length ? null : List<int>.from(j['rp'])
+      ..elan = ((j['el'] ?? 0) as num).toDouble()
       ..nation = j['nat'] ?? 'FRA'
       ..naissance = j['nai'] ?? 0
       ..taille = j['ta'] ?? 185

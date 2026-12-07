@@ -86,8 +86,7 @@ class _EditionJoueurState extends State<EditionJoueur> {
           ]),
         carte([
           titre(context, 'Caché (normalement invisible)'),
-          // Réglé par demi-étoiles (l'inverse de etoilesNiveau).
-          curseur('Potentiel', (etoilesNiveau(j.potentiel) * 2).round(), 1, 10, (v) => j.potentiel = (5 + v * 1.3).round(),
+          curseur('Potentiel', j.potentiel, 4, 20, (v) => j.potentiel = v,
               affichage: etoiles(etoilesNiveau(j.potentiel))),
           curseur('Capacité d\'apprentissage', j.apprentissage, 1, 20, (v) => j.apprentissage = v),
           curseur('Résistance aux blessures', j.robustesse, 1, 20, (v) => j.robustesse = v),

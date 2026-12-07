@@ -43,7 +43,11 @@ class Club {
         null => 0,
       };
   final Map<int, Attr> travailIndiv = {}; // id du joueur -> caractéristique travaillée
-  int? capitaine, tireur7m;
+  int? capitaine;
+  // Jets de 7 m : ids dans l'ordre, avec le nombre d'échecs (tireurs) ou de buts encaissés (gardiens)
+  // avant de passer au suivant ; 0 : jamais. Liste vide : le staff choisit.
+  List<(int, int)> tireurs7 = [], gardiens7 = [];
+  bool suite7 = false; // compter seulement les échecs d'affilée
   List<int> titulaires = []; // ids choisis par l'entraîneur (sinon composition automatique)
   int cohesion = 70; // 0 à 100 : les recrues doivent s'intégrer
   int? prixPlace; // null = prix conseillé
@@ -80,7 +84,7 @@ class Club {
         'eff': effectif == null ? null : [for (final j in effectif!) j.versJson()],
         'tac': tactique.versJson(), 'th': theme.index, 'int': intensite.index,
         'ti': travailIndiv.map((k, v) => MapEntry('$k', v.index)),
-        'cap': capitaine, 't7': tireur7m, 'tit': titulaires, 'pal': palmares,
+        'cap': capitaine, 't7s': [for (final x in tireurs7) [x.$1, x.$2]], 'g7s': [for (final x in gardiens7) [x.$1, x.$2]], 's7': suite7, 'tit': titulaires, 'pal': palmares,
         if (seances.isNotEmpty) 'se': [for (final s in seances) s.index],
         if (programmes.isNotEmpty) 'pi': programmes.map((k, v) => MapEntry('$k', v.index)),
         'coh': cohesion, 'prix': prixPlace,
@@ -107,7 +111,9 @@ class Club {
     seances = [for (final s in j['se'] ?? []) Seance.values[s]];
     ((j['pi'] ?? {}) as Map).forEach((k, v) => programmes[int.parse(k)] = Programme.values[v]);
     capitaine = j['cap'];
-    tireur7m = j['t7'];
+    tireurs7 = [for (final x in j['t7s'] ?? [if (j['t7'] != null) [j['t7'], 0]]) (x[0] as int, x[1] as int)]; // 't7' : jusqu'à la v15
+    gardiens7 = [for (final x in j['g7s'] ?? []) (x[0] as int, x[1] as int)];
+    suite7 = j['s7'] ?? false;
     titulaires = List<int>.from(j['tit']);
     cohesion = j['coh'] ?? 70;
     ((j['fp'] ?? {}) as Map).forEach((k, v) => formationPoste[int.parse(k)] = Poste.values[v]);

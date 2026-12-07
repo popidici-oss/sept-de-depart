@@ -23,6 +23,7 @@ import 'tableau.dart';
 import 'fiche_joueur.dart';
 import 'ecran_match.dart';
 import 'edition.dart';
+import 'sept_metres.dart';
 
 class Bureau extends StatefulWidget {
   const Bureau({super.key});
@@ -865,23 +866,13 @@ class _BureauState extends State<Bureau> {
             ),
           ),
         ]),
-        ligneReglage(context, 'Tireur de 7 m', [
-          Expanded(
-            child: DropdownButton<int?>(
-              isExpanded: true,
-              value: eff.any((j) => j.id == c.tireur7m) ? c.tireur7m : null,
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Automatique (le meilleur)')),
-                for (final j in eff.where((j) => j.poste != Poste.gb))
-                  DropdownMenuItem(value: j.id, child: Text('${j.complet} (7 m ${j.v(Attr.septMetres)}, sang-froid ${j.v(Attr.sangFroid)})')),
-              ],
-              onChanged: (v) => setState(() {
-                c.tireur7m = v;
-                sauver();
-              }),
-            ),
-          ),
-        ]),
+      ]),
+      carte([
+        titre(context, 'Jets de 7 m'),
+        Reglage7m(c, eff, () {
+          setState(() {});
+          sauver();
+        }),
       ]),
     ]);
   }
@@ -960,6 +951,7 @@ class _BureauState extends State<Bureau> {
         titre(context, 'Entraînement individuel'),
         const Text('Un programme complet, ou une seule qualité travaillée à fond. Les jeunes et les bosseurs progressent '
             'le plus vite ; après 30 ans, on entretient surtout.', style: petit),
+        const Text(legendeFleches, style: petit),
         const SizedBox(height: 4),
         Wrap(spacing: 6, children: [
           OutlinedButton(
@@ -1005,12 +997,31 @@ class _BureauState extends State<Bureau> {
               onChanged: (v) => programme(j, v),
             );
             final info = prog == null ? null : infoProgramme[prog]!;
+            final progres = progresParSemaine(c, j);
+            final seul = c.travailIndiv[j.id];
+            final vises = [if (seul != null) seul, ...?info?.$2].where(progres.containsKey).toList();
+            final autres = progres.keys.where((a) => !vises.contains(a) && j.gain(a) != 0);
+            double net(Attr a) => progres[a]!.$1 - progres[a]!.$2;
+            Widget effet(String t, Widget f, int gain) => Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('$t ', style: const TextStyle(fontSize: 12)),
+                  f,
+                  gainSaison(gain),
+                ]);
             return Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (ecranEtroit(context)) ...[nom, choix] else Row(children: [Expanded(child: nom), const SizedBox(width: 8), Expanded(child: choix)]),
-                if (info != null)
-                  Text(info.$3.isNotEmpty ? info.$3 : 'Travaille : ${info.$2.map((a) => nomAttr[a]!.toLowerCase()).join(', ')}.', style: petit),
+                if (info != null && info.$3.isNotEmpty) Text(info.$3, style: petit),
+                Wrap(spacing: 12, runSpacing: 2, children: [
+                  for (final a in vises) effet('${nomAttr[a]!} ${j.v(a)}', fleches(net(a)), j.gain(a)),
+                  effet(vises.isEmpty ? 'Ensemble' : 'Le reste',
+                      fleches(progres.keys.where((a) => !vises.contains(a)).fold(0.0, (s, a) => s + net(a)) / max(1, progres.length - vises.length)), 0),
+                  // Points gagnés ou perdus ailleurs depuis le début de la saison.
+                  if (autres.length <= 3)
+                    for (final a in autres) effet(nomAttr[a]!, const SizedBox.shrink(), j.gain(a))
+                  else
+                    effet('${autres.length} autres qualités', const SizedBox.shrink(), autres.fold(0, (s, a) => s + j.gain(a))),
+                ]),
               ]),
             );
           }),

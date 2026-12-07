@@ -170,7 +170,7 @@ List<Colonne<Joueur>> colonnesEffectif(
             if (j.blessure != null) const Icon(Icons.healing, size: 14, color: Colors.redAccent),
           ]), cle: (j) => j.nom, decroissant: false, souple: true),
       Colonne('Âge', 'Âge', 32, 4, (j) => texteCellule('${j.age}'), cle: (j) => j.age, decroissant: false),
-      Colonne('Niveau', 'Niveau du joueur, sur 5 étoiles', 70, 0, (j) => Center(child: etoilesJoueur(j.note, taille: 12.5)), cle: (j) => j.note),
+      Colonne('Niveau', 'Niveau du joueur. $legendeEtoiles', 70, 0, (j) => Center(child: etoilesJoueur(j.note, taille: 12.5)), cle: (j) => j.note),
       Colonne('Forme', 'État de forme', large ? 78 : 42, 0, (j) => celluleForme(j.forme, barre: large), cle: (j) => j.forme),
       Colonne('Moral', 'Moral', 36, 0, (j) => Center(child: iconeMoral(j.moral)), cle: (j) => j.moral),
       Colonne('Moy.', 'Note moyenne des matchs de la saison, sur 10', 38, 0, (j) => celluleMoyenne(j.noteMoyenne, j.matchs > 0),

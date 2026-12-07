@@ -1,6 +1,8 @@
 // L'équipe pendant le match : les joueurs sur le terrain et le banc, avec leurs statistiques et
-// leur forme du moment. On touche un joueur puis un autre pour les échanger.
+// leur forme du moment. On touche un joueur puis un autre pour les échanger. Le match continue
+// pendant ce temps ; le changement se fait à la prochaine attaque placée.
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../moteur.dart';
 import '../orientation.dart';
 import '../theme.dart';
@@ -14,12 +16,36 @@ class EquipeMatch extends StatefulWidget {
   final Joueur? blesse; // blessure grave : il faut choisir son remplaçant
   final Poste? posteBlesse;
   final void Function(String) annoncer;
-  const EquipeMatch(this.m, this.camp, {super.key, required this.annoncer, this.blesse, this.posteBlesse});
+  final VoidCallback? regler7m; // ouvre les listes pour les jets de 7 m
+  final void Function(double)? avancer; // fait continuer le match pendant que cet écran est ouvert
+  final bool Function()? arrete; // mi-temps ou temps mort : changements immédiats
+  final String Function()? entete; // score et chronomètre
+  final bool Function()? enPause;
+  final VoidCallback? basculerPause;
+  const EquipeMatch(this.m, this.camp, {super.key, required this.annoncer, this.regler7m, this.avancer, this.arrete, this.entete, this.enPause, this.basculerPause, this.blesse, this.posteBlesse});
   @override
   State<EquipeMatch> createState() => _EquipeMatchState();
 }
 
-class _EquipeMatchState extends State<EquipeMatch> {
+class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  Duration _avant = Duration.zero;
+  bool get _immediat => widget.blesse != null || (widget.arrete?.call() ?? true);
+
+  void _tic(Duration t) {
+    final dt = (t - _avant).inMicroseconds / 1e6;
+    _avant = t;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    widget.avancer?.call(dt);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
   Joueur? choisi;
   Match get m => widget.m;
   Camp get c => m.eq(widget.camp);
@@ -27,6 +53,8 @@ class _EquipeMatchState extends State<EquipeMatch> {
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_tic);
+    if (widget.avancer != null) _ticker.start();
     // Après une blessure, le remplaçant proposé par le staff est déjà sélectionné.
     if (widget.posteBlesse != null) choisi = c.terrain[widget.posteBlesse];
   }
@@ -44,18 +72,36 @@ class _EquipeMatchState extends State<EquipeMatch> {
       setState(() => choisi = a == j ? null : j);
       return;
     }
-    final texte = m.changer(widget.camp, a, j);
-    if (texte == null) {
-      _info('Un gardien ne peut être remplacé que par un gardien.');
+    if (_immediat) {
+      final texte = m.changer(widget.camp, a, j);
+      if (texte == null) {
+        _info('Un gardien ne peut être remplacé que par un gardien.');
+        return;
+      }
+      c.enAttente.removeWhere((p) => {p.$1, p.$2}.intersection({a, j}).isNotEmpty);
+      widget.annoncer(texte);
+    } else if (!m.demander(widget.camp, a, j)) {
+      _info(m.indisponible(a) != null ? '${a.court} : ${m.indisponible(a)}' : 'Un gardien ne peut être remplacé que par un gardien.');
       return;
     }
-    widget.annoncer(texte);
     setState(() => choisi = null);
   }
 
   void _info(String t) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), duration: const Duration(seconds: 2)));
+
+  // Un mot à un seul joueur, une fois par mi-temps.
+  void _parler(Joueur j, Discours d) {
+    final texte = m.parler(j, d);
+    if (texte == null) {
+      _info('Tu as déjà parlé à ${j.court} pendant cette mi-temps.');
+      return;
+    }
+    widget.annoncer('${d == Discours.feliciter ? 'Félicitations' : 'Remontée de bretelles'} : $texte');
+    _info(texte);
+    setState(() {});
+  }
 
   Widget _ligne(int i, Joueur j, Poste poste, bool surTerrain, [Poste? vise]) {
     final s = m.stats[j]!;
@@ -72,7 +118,8 @@ class _EquipeMatchState extends State<EquipeMatch> {
             Expanded(
               child: Row(children: [
                 Flexible(child: texteCellule(j.court, gras: true, align: TextAlign.left, couleur: raison != null ? Colors.white38 : null)),
-                if (surTerrain && c.imposes.contains(poste)) const Icon(Icons.lock, size: 12, color: Colors.amber),
+                if (c.enAttente.any((p) => p.$1 == j || p.$2 == j)) const Icon(Icons.swap_horiz, size: 16, color: Colors.lightBlueAccent)
+                else if (surTerrain && c.imposes.contains(poste)) const Icon(Icons.lock, size: 12, color: Colors.amber),
                 if (s.jaunes > 0) Container(width: 8, height: 11, margin: const EdgeInsets.only(left: 4), color: Colors.yellow),
                 if (s.exclusions > 0) Text(" 2'×${s.exclusions}", style: const TextStyle(fontSize: 11, color: Colors.redAccent)),
                 if (m.touches.contains(j) || m.blesses.contains(j))
@@ -88,7 +135,7 @@ class _EquipeMatchState extends State<EquipeMatch> {
                 width: 46,
                 child: raison != null
                     ? texteCellule(m.blesses.contains(j) ? 'Blessé' : m.disqualifies.contains(j) ? 'Disq.' : '2 min', couleur: Colors.redAccent)
-                    : celluleMoyenne(s.note(j), s.minutes >= 3)),
+                    : celluleMoyenne(s.note(j), s.note(j) > 0)),
           ]),
         ),
       ),
@@ -125,8 +172,13 @@ class _EquipeMatchState extends State<EquipeMatch> {
         appBar: AppBar(
           toolbarHeight: 38,
           automaticallyImplyLeading: false,
-          title: Text(b != null ? 'Blessure grave : ${b.court}' : 'Ton équipe'),
+          title: Text(b != null ? 'Blessure grave : ${b.court}' : widget.entete?.call() ?? 'Ton équipe'),
           actions: [
+            if (b == null && !_immediat && widget.enPause != null)
+              IconButton(
+                  tooltip: widget.enPause!() ? 'Reprendre le jeu' : 'Pause',
+                  onPressed: () => setState(widget.basculerPause!),
+                  icon: Icon(widget.enPause!() ? Icons.play_arrow : Icons.pause)),
             if (c.imposes.isNotEmpty && b == null)
               TextButton(onPressed: () => setState(c.imposes.clear), child: Text(ecranEtroit(context) ? 'Staff auto' : 'Rendre la main au staff')),
             if (b == null)
@@ -135,7 +187,7 @@ class _EquipeMatchState extends State<EquipeMatch> {
             const BoutonRotation(),
             FilledButton(
               onPressed: () => Navigator.pop(context),
-              child: Text(b == null ? 'Reprendre' : remplacant == null ? 'Continuer' : 'Valider ${remplacant.court}'),
+              child: Text(b == null ? 'Retour' : remplacant == null ? 'Continuer' : 'Valider ${remplacant.court}'),
             ),
             const SizedBox(width: 8),
           ],
@@ -149,12 +201,31 @@ class _EquipeMatchState extends State<EquipeMatch> {
                     ? remplacant == null
                         ? '${b.court} doit sortir et il n\'y a plus de remplaçant.'
                         : '${b.court} doit sortir. Le staff propose ${remplacant.court} : valide, ou touche un autre joueur du banc.'
+                    : choisi == null && c.enAttente.isNotEmpty
+                        ? 'À ta prochaine attaque (hors contre-attaque) : ${c.enAttente.map((p) => '${p.$1.court} / ${p.$2.court}').join(', ')}. Redemande-le pour annuler.'
                     : choisi == null
-                        ? 'Touche un joueur, puis celui avec qui l\'échanger. Cadenas : changement imposé, le staff n\'y touche plus.'
+                        ? 'Touche un joueur pour lui parler ou l\'échanger avec un autre. Cadenas : changement imposé, le staff n\'y touche plus.'
                         : '${choisi!.court}${pVise != null ? ' (${nomPoste[pVise]!.toLowerCase()})' : ''} : touche maintenant le joueur à échanger.',
                 style: TextStyle(fontSize: 13, color: b != null ? Colors.orangeAccent : Colors.white70),
               ),
             ),
+            if (b == null)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, right: 8, bottom: 3),
+                child: Wrap(spacing: 6, runSpacing: 4, children: [
+                  if (choisi != null)
+                    for (final (d, t) in const [(Discours.feliciter, 'Féliciter'), (Discours.recadrer, 'Remonter les bretelles')])
+                      OutlinedButton(
+                          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                          onPressed: m.peutParler(choisi!) ? () => _parler(choisi!, d) : null,
+                          child: Text(t))
+                  else if (widget.regler7m != null)
+                    OutlinedButton(
+                        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                        onPressed: widget.regler7m,
+                        child: const Text('Tireurs et gardiens de 7 m')),
+                ]),
+              ),
             Expanded(
               child: ecranEtroit(context)
                   ? ListView(children: [...gauche, const SizedBox(height: 6), ...droite])

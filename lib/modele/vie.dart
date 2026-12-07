@@ -21,8 +21,11 @@ List<Joueur> feuilleDe(Monde m, int c) {
   final club = m.clubs[c];
   final taille = tailleFeuille(m.niveauClub(c));
   final choisis = <Joueur>[];
-  // D'abord les titulaires choisis par l'entraîneur et leurs relais désignés, puis deux joueurs par poste, puis le reste.
-  for (final id in [...club.titulaires, for (final v in club.partage.values) v.$1]) {
+  // D'abord les titulaires choisis par l'entraîneur, leurs relais et les premiers spécialistes des 7 m, puis deux joueurs par poste, puis le reste.
+  final specialistes7 = [
+    for (final l in [club.tireurs7, club.gardiens7]) ...l.map((x) => x.$1).where((id) => eff.any((j) => j.id == id)).take(1)
+  ];
+  for (final id in [...club.titulaires, for (final v in club.partage.values) v.$1, ...specialistes7]) {
     final j = eff.where((x) => x.id == id).firstOrNull;
     if (j != null && !choisis.contains(j)) choisis.add(j);
   }
@@ -73,21 +76,45 @@ void partagerTemps(Monde m, Poste p, Joueur titulaire, Joueur relais, int partTi
   c.partage[p] = (relais.id, partTitulaire);
 }
 
+// Donne à l'équipe du jour les listes de tireurs et de gardiens pour les jets de 7 m.
+void regler7m(Camp camp, Club club) {
+  List<(Joueur, int)> l(List<(int, int)> ids) => [for (final (id, n) in ids) for (final j in camp.feuille) if (j.id == id) (j, n)];
+  camp.tireurs7 = l(club.tireurs7);
+  camp.gardiens7 = l(club.gardiens7);
+  camp.suite7 = club.suite7;
+}
+
+// L'entraîneur parle à un joueur entre deux matchs (une fois par semaine). Rend sa réaction.
+bool peutParler(Monde m, Joueur j) => j.discussion != m.saison * 100 + m.semaine;
+String parlerA(Monde m, Joueur j, Discours d) {
+  var (e, texte) = reactionDiscours(j, d, j.derniereNote);
+  final cle = m.saison * 100 + m.semaine;
+  // À force de lui parler sans arrêt, les mots portent moins.
+  if (e > 0 && cle - j.discussion < 3) {
+    e /= 2;
+    texte += ' Mais à force d\'en parler, l\'effet s\'use.';
+  }
+  j.discussion = cle;
+  j.elan = e * 0.03;
+  j.moral = (j.moral + e * (d == Discours.recadrer && e > 0 ? 3 : 8)).round().clamp(0, 100);
+  return texte;
+}
+
 Camp campDe(Monde m, int c) {
   final club = m.clubs[c];
   final f = feuilleDe(m, c);
   final tit = [for (final id in club.titulaires) ...f.where((j) => j.id == id)];
-  final t7 = f.where((j) => j.id == club.tireur7m).firstOrNull;
   final niv = m.niveauClub(c);
   final base = maitriseDeBase(niv, club.graine);
   // Séances vidéo : un petit plus collectif en match.
   final video = min(2, club.seances.where((s) => s == Seance.video).length) * 0.04;
   final camp = Camp(club.nom, couleurClub(club), f, club.tactique.copie(),
-      titulaires: tit, tireur7m: t7, cohesion: c == m.moi ? club.cohesion / 100 : 0.7,
+      titulaires: tit, cohesion: c == m.moi ? club.cohesion / 100 : 0.7,
       maitriseDef: (club.autoDef[club.tactique.defense] ?? base) / 100 + video,
       maitriseAtt: (club.autoAtt[club.tactique.style] ?? base) / 100 + video,
       poids: poidsCollectif(niv),
       vivacite: niv <= 2 ? 1.1 : niv <= 5 ? 1.03 : 1.0);
+  regler7m(camp, club);
   club.partage.forEach((p, v) {
     final tit = camp.terrain[p];
     final dbl = f.where((j) => j.id == v.$1).firstOrNull;
@@ -115,14 +142,17 @@ void enregistrerMatch(Monde m, Match match, Random r) {
   for (final camp in [match.a, match.b]) {
     for (final j in camp.feuille) {
       final s = match.stats[j]!;
-      if (s.minutes < 1) continue;
+      if (!s.aJoue) continue;
+      j.elan = 0;
       j.matchs++;
       j.carriereMatchs++;
       j.buts += s.buts;
       j.carriereButs += s.buts;
       j.arrets += s.arrets;
       j.exclusions += s.exclusions;
-      j.sommeNotes += s.note(j);
+      final note = s.note(j);
+      j.sommeNotes += note == 0 ? 6 : note; // entré trop peu de temps : note neutre
+      if (note > 0) j.derniereNote = note;
       j.detail.ajouter(detailDuMatch(match, j));
       final perte = (s.minutes / 60) * (22 - j.v(Attr.endurance) * 0.5);
       j.forme = max(20, j.forme - perte.round());
@@ -206,6 +236,29 @@ double _effetSeance(Seance s, Attr a) => switch (s) {
 void entrainer(Club c, Random r, {double semaines = 1, double bonus = 1}) {
   final eff = c.effectif;
   if (eff == null) return;
+  for (final j in eff) {
+    if (semaines < 5) j.repere ??= [...j.a];
+    if (!j.disponible) continue;
+    final progres = progresParSemaine(c, j);
+    progres.forEach((a, x) {
+      final i = a.index;
+      j.progresFins[i] += (x.$1 * bonus - x.$2) * semaines;
+      while (j.progresFins[i] >= 1 && j.a[i] < 20) {
+        j.a[i]++;
+        j.progresFins[i] -= 1;
+      }
+      while (j.progresFins[i] <= -1 && j.a[i] > 1) {
+        j.a[i]--;
+        j.progresFins[i] += 1;
+      }
+      j.progresFins[i] = j.progresFins[i].clamp(-1.0, 1.0);
+    });
+  }
+}
+
+// Ce que l'entraînement actuel apporte à un joueur en une semaine, qualité par qualité :
+// (points gagnés, points perdus avec l'âge).
+Map<Attr, (double, double)> progresParSemaine(Club c, Joueur j) {
   final intensite = switch (c.intensite) {
     Intensite.legere => 0.7,
     Intensite.normale => 1.0,
@@ -216,49 +269,38 @@ void entrainer(Club c, Random r, {double semaines = 1, double bonus = 1}) {
   final seances = c.semaineType;
   // Une semaine variée fait un peu mieux progresser ; répéter la même séance lasse.
   final variete = seances.length < 2 ? 1.0 : 0.92 + 0.16 * (seances.toSet().length - 1) / (seances.length - 1);
-  for (final j in eff) {
-    if (!j.disponible) continue;
-    final base = 0.045 * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression * semaines * bonus;
-    final plafond = j.note >= j.potentiel;
-    final boude = c.partBoudee(j);
-    final prog = c.programmes[j.id];
-    for (final a in Attr.values) {
-      if (attrsGardien.contains(a) != (j.poste == Poste.gb) && attrsGardien.contains(a)) continue;
-      var g = base;
-      g *= seances.fold(0.0, (s, x) => s + _effetSeance(x, a)) / seances.length * variete;
-      if (c.travailIndiv[j.id] == a) g *= 2.5;
-      if (prog != null) {
-        final vises = infoProgramme[prog]!.$2;
-        if (vises.contains(a)) g *= vises.length <= 2 ? 2.0 : 1.7;
-        if (prog == Programme.doubleSeance) g *= 1.35;
-        if (prog == Programme.prevention) g *= 0.85;
-        if (prog == Programme.allege) g *= 0.6;
-      }
-      // Le joueur traîne des pieds quand on travaille ce qu'il n'aime pas.
-      g *= 1 - 0.6 * boude;
-      g *= attrsGardien.contains(a) ? 0.7 + gbCoach * 0.8 : 0.75 + adj * 0.5;
-      if (_physiques.contains(a)) g *= 1 + prep * 0.4 + muscu * 0.3;
-      g *= intensite;
-      if (plafond) g *= 0.08;
-      // Déclin avec l'âge : le physique d'abord, plus tard pour les gardiens.
-      var perte = 0.0;
-      final seuil = j.poste == Poste.gb ? 32 : 29;
-      if (j.age > seuil && (_physiques.contains(a) || attrsGardien.contains(a))) {
-        perte = 0.006 * pow(j.age - seuil, 1.4) * semaines * (1 - prep * 0.3);
-      }
-      final i = a.index;
-      j.progresFins[i] += g - perte;
-      while (j.progresFins[i] >= 1 && j.a[i] < 20) {
-        j.a[i]++;
-        j.progresFins[i] -= 1;
-      }
-      while (j.progresFins[i] <= -1 && j.a[i] > 1) {
-        j.a[i]--;
-        j.progresFins[i] += 1;
-      }
-      j.progresFins[i] = j.progresFins[i].clamp(-1.0, 1.0);
+  final base = 0.045 * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression;
+  final plafond = j.note >= j.potentiel;
+  final boude = c.partBoudee(j);
+  final prog = c.programmes[j.id];
+  final res = <Attr, (double, double)>{};
+  for (final a in Attr.values) {
+    if (attrsGardien.contains(a) != (j.poste == Poste.gb) && attrsGardien.contains(a)) continue;
+    var g = base;
+    g *= seances.fold(0.0, (s, x) => s + _effetSeance(x, a)) / seances.length * variete;
+    if (c.travailIndiv[j.id] == a) g *= 2.5;
+    if (prog != null) {
+      final vises = infoProgramme[prog]!.$2;
+      if (vises.contains(a)) g *= vises.length <= 2 ? 2.0 : 1.7;
+      if (prog == Programme.doubleSeance) g *= 1.35;
+      if (prog == Programme.prevention) g *= 0.85;
+      if (prog == Programme.allege) g *= 0.6;
     }
+    // Le joueur traîne des pieds quand on travaille ce qu'il n'aime pas.
+    g *= 1 - 0.6 * boude;
+    g *= attrsGardien.contains(a) ? 0.7 + gbCoach * 0.8 : 0.75 + adj * 0.5;
+    if (_physiques.contains(a)) g *= 1 + prep * 0.4 + muscu * 0.3;
+    g *= intensite;
+    if (plafond) g *= 0.08;
+    // Déclin avec l'âge : le physique d'abord, plus tard pour les gardiens.
+    var perte = 0.0;
+    final seuil = j.poste == Poste.gb ? 32 : 29;
+    if (j.age > seuil && (_physiques.contains(a) || attrsGardien.contains(a))) {
+      perte = 0.006 * pow(j.age - seuil, 1.4) * (1 - prep * 0.3);
+    }
+    res[a] = (g, perte);
   }
+  return res;
 }
 
 // ------------------------------------------------------------------ préparation de reprise

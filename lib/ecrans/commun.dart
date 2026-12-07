@@ -96,21 +96,69 @@ Widget iconeMoral(int moral) => Tooltip(
       ),
     );
 
-// De 0 à 5 étoiles, par demi-étoiles. Avec [max], les étoiles pâles montrent l'incertitude :
-// le joueur vaut au moins [e] étoiles et au plus [max].
+const couleursMetal = [Color(0xFFC0703A), Color(0xFFD3DEE8), Color(0xFFFFC400)];
+const legendeEtoiles = 'Étoiles : bronze (départemental, régional), puis argent (national), puis or (élite). '
+    'L\'argent recouvre peu à peu le bronze, puis l\'or recouvre l\'argent.';
+
+// Cinq étoiles qui se remplissent en bronze, puis en argent, puis en or (valeur de 0 à 15, par
+// demi-étoiles). Avec [max], les contours gris montrent l'incertitude : au moins [e], au plus [max].
 Widget etoiles(double e, {double? max, double taille = 13}) {
-  IconData icone(double v, int i) => v >= i + 1 ? Icons.star : v >= i + 0.5 ? Icons.star_half : Icons.star_border;
+  // Couche (bronze, argent, or) la plus haute qui touche l'étoile i, ou -1.
+  int couche(double v, int i) => v > 10 + i ? 2 : v > 5 + i ? 1 : v > i ? 0 : -1;
+  Widget etoile(int i) {
+    final n = couche(e, i), h = couche(max ?? e, i);
+    final pleine = n >= 0 && e >= n * 5 + i + 1;
+    return Stack(children: [
+      if (n < 0) Icon(Icons.star_border, size: taille, color: Colors.white12),
+      if (n == 0 && !pleine) Icon(Icons.star_border, size: taille, color: couleursMetal[0]),
+      if (n > 0 && !pleine) Icon(Icons.star, size: taille, color: couleursMetal[n - 1]),
+      if (n >= 0)
+        pleine
+            ? Icon(Icons.star, size: taille, color: couleursMetal[n])
+            : ClipRect(clipper: const _MoitieGauche(), child: Icon(Icons.star, size: taille, color: couleursMetal[n])),
+      if (h > n) Icon(Icons.star_border, size: taille, color: const Color(0xFF8FA3B5)),
+    ]);
+  }
+
   return Semantics(
-    label: max == null || max == e ? '$e étoiles sur 5' : 'entre $e et $max étoiles sur 5',
+    label: max == null || max == e ? texteEtoiles(e) : 'entre ${texteEtoiles(e)} et ${texteEtoiles(max)}',
+    child: Row(mainAxisSize: MainAxisSize.min, children: [for (var i = 0; i < 5; i++) etoile(i)]),
+  );
+}
+
+class _MoitieGauche extends CustomClipper<Rect> {
+  const _MoitieGauche();
+  @override
+  Rect getClip(Size s) => Rect.fromLTWH(0, 0, s.width / 2, s.height);
+  @override
+  bool shouldReclip(_) => false;
+}
+
+// Ce que donne l'entraînement actuel sur une qualité : de trois flèches vertes (très vite) à une
+// flèche rouge (elle baisse). [parSemaine] : points gagnés chaque semaine.
+Widget fleches(double parSemaine, {double taille = 13}) {
+  final n = niveauProgres(parSemaine);
+  final lent = n == 0 && parSemaine >= 0.006;
+  final semaines = parSemaine.abs() < 0.005 ? null : (1 / parSemaine.abs()).round();
+  return Tooltip(
+    message: n == 0 && !lent ? 'Stable' : '${n >= 0 ? '+1' : '-1'} en ${semaines == null ? 'très longtemps' : pluriel(semaines, 'semaine')} environ',
     child: Row(mainAxisSize: MainAxisSize.min, children: [
-      for (var i = 0; i < 5; i++)
-        Stack(children: [
-          Icon(icone(max ?? e, i), size: taille, color: (max ?? e) > i ? const Color(0xFF8FA3B5) : Colors.white12),
-          if (e > i) Icon(e >= i + 1 ? Icons.star : Icons.star_half, size: taille, color: Colors.amber),
-        ]),
+      if (n == 0) Icon(lent ? Icons.north_east : Icons.remove, size: taille, color: lent ? const Color(0xFF9CCC9C) : Colors.white38),
+      if (n < 0) Icon(Icons.arrow_downward, size: taille, color: Colors.redAccent),
+      for (var i = 0; i < n; i++)
+        Align(widthFactor: 0.7, child: Icon(Icons.arrow_upward, size: taille, color: Colors.greenAccent)),
     ]),
   );
 }
+
+const legendeFleches = 'Flèches : effet de l\'entraînement actuel (3 flèches vertes : progrès très rapide ; flèche penchée : '
+    'progrès lent ; tiret : il ne progresse plus, à cause de l\'âge ou parce qu\'il a atteint son maximum ; rouge : en baisse). +1 : point gagné depuis le début de la saison.';
+
+// Points gagnés ou perdus depuis le début de la saison.
+Widget gainSaison(int g) => g == 0
+    ? const SizedBox.shrink()
+    : Text(' ${g > 0 ? '+' : ''}$g',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: g > 0 ? Colors.greenAccent : Colors.redAccent));
 
 // Le niveau d'un joueur en étoiles ; [flou] : ce que les recruteurs ignorent encore.
 Widget etoilesJoueur(num note, {int flou = 0, double taille = 13}) {

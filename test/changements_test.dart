@@ -6,8 +6,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sept_de_depart/modele/creation.dart';
 import 'package:sept_de_depart/modele/joueur.dart';
 import 'package:sept_de_depart/modele/vie.dart';
+import 'package:sept_de_depart/moteur.dart' show TypeAttaque;
 
 void main() {
+  test('Changement demandé en plein jeu : à la prochaine attaque placée', () {
+    final fixe = jsonDecode(File('assets/monde.json').readAsStringSync());
+    final l = creerMondeLeger(fixe);
+    final eq = l.divisions.firstWhere((d) => d.niveau == 8).poules.first.equipes;
+    final m = creerMonde(fixe, l.equipes[eq.first].club, 7);
+    var faits = 0, contres = 0;
+    for (var g = 0; g < 150; g++) {
+      final x = preparerMatch(m, eq[0], eq[1 + g % 9], Random(g));
+      for (var i = 0; i < 5 + g % 20; i++) {
+        x.suivante();
+      }
+      final sort = x.a.terrain[Poste.aig]!;
+      final entre = x.a.feuille.where((j) => j.poste == Poste.aig && j != sort).firstOrNull;
+      if (entre == null || !x.demander(0, sort, entre)) continue;
+      x.demander(0, sort, entre); // annulé
+      expect(x.a.enAttente, isEmpty);
+      x.demander(0, sort, entre);
+      while (x.a.enAttente.isNotEmpty && !x.termine) {
+        expect(x.a.terrain[Poste.aig] == entre, isFalse);
+        x.reprendre();
+        final p = x.suivante()!;
+        if (x.blesses.contains(sort) || x.blesses.contains(entre) || x.disqualifies.contains(sort)) break;
+        if (x.a.enAttente.isEmpty) {
+          expect(p.att, 0);
+          expect(p.type, isNot(TypeAttaque.contreAttaque));
+          expect(x.a.terrain[Poste.aig], entre);
+          expect(p.texteChangement, contains('${entre.court} remplace ${sort.court}'));
+          faits++;
+        } else if (p.att == 0) {
+          if (p.type == TypeAttaque.contreAttaque) contres++;
+        }
+      }
+    }
+    // ignore: avoid_print
+    print('$faits changements faits, $contres contre-attaques laissées passer');
+    expect(faits, greaterThan(100));
+    expect(contres, greaterThan(0));
+  });
+
   test('Changements et blessures', () {
     final fixe = jsonDecode(File('assets/monde.json').readAsStringSync());
     final l = creerMondeLeger(fixe);

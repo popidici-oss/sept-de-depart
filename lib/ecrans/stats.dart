@@ -18,12 +18,17 @@ class LigneStats {
         note = j.noteMoyenne;
   LigneStats.match(this.j, Match m)
       : d = detailDuMatch(m, j),
-        matchs = m.stats[j]!.minutes >= 1 ? 1 : 0,
+        matchs = m.stats[j]!.aJoue ? 1 : 0,
         buts = m.stats[j]!.buts,
         note = m.stats[j]!.note(j);
 }
 
 String pourcent(int a, int b) => b == 0 ? '-' : '${(100 * a / b).round()}%';
+String texte7m(Joueur j, StatsDetail d) {
+  final (a, b) = j.poste == Poste.gb ? (d.sept7Arretes, d.sept7Subis) : (d.septBut, d.sept);
+  return b == 0 ? '-' : '$a/$b';
+}
+
 double _part(int a, int b) => b == 0 ? -1 : a / b;
 
 List<Colonne<LigneStats>> colonnesStats({required bool saison}) {
@@ -47,8 +52,8 @@ List<Colonne<LigneStats>> colonnesStats({required bool saison}) {
         cle: (x) => x.d.evaluation),
     Colonne('Buts', 'Buts', 36, 0, (x) => texteCellule('${x.buts}', gras: x.buts > 0), cle: (x) => x.buts),
     Colonne('Tir%', 'Réussite au tir', 42, 0, (x) => texteCellule(pourcent(x.d.buts, x.d.tirs)), cle: (x) => _part(x.d.buts, x.d.tirs)),
-    Colonne('7 m', 'Jets de 7 m réussis / tirés', 40, 0, (x) => texteCellule(x.d.sept == 0 ? '-' : '${x.d.septBut}/${x.d.sept}'),
-        cle: (x) => x.d.septBut),
+    Colonne('7 m', 'Jets de 7 m réussis / tirés (gardien : arrêtés / cadrés)', 40, 0, (x) => texteCellule(texte7m(x.j, x.d)),
+        cle: (x) => x.j.poste == Poste.gb ? x.d.sept7Arretes : x.d.septBut),
     nb('P.D.', 'Passes décisives', (d) => d.passes),
     nb('Pert', 'Pertes de balle', (d) => d.pertes),
     nb('Int', 'Interceptions', (d) => d.interceptions, 30),

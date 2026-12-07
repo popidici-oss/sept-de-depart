@@ -66,6 +66,8 @@ class _FicheJoueurState extends State<FicheJoueur> {
             if (j.parcours != null) _info('Parcours', j.parcours!),
             _info('Latéralité', nomLateralite[j.lateralite]!),
           ]),
+          const SizedBox(height: 6),
+          const Text(legendeEtoiles, style: TextStyle(fontSize: 11, color: Colors.white54)),
           if (connaitPerso) ...[
             const SizedBox(height: 6),
             Text(j.infoP.description, style: const TextStyle(fontSize: 12, color: Colors.white70)),
@@ -107,6 +109,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
         if (chezMoi) _tempsDeJeu(),
         if (j.detail.matchs > 0) _statsSaison(),
         LayoutBuilder(builder: (_, bc) {
+          final progres = chezMoi ? progresParSemaine(m.monClub, j) : const <Attr, (double, double)>{};
           final groupes = Groupe.values.where((g) => g != Groupe.gardien || j.poste == Poste.gb).toList();
           final colonnes = bc.maxWidth > 1000 ? groupes.length : bc.maxWidth > 600 ? 3 : 2;
           return Wrap(children: [
@@ -118,6 +121,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
                   for (final a in Attr.values.where((a) => groupeDe(a) == g))
                     Row(children: [
                       Expanded(child: Text(nomAttr[a]!, style: const TextStyle(fontSize: 13))),
+                      if (progres[a] != null) ...[fleches(progres[a]!.$1 - progres[a]!.$2), gainSaison(j.gain(a)), const SizedBox(width: 5)],
                       Text(valeur(j.v(a), f),
                           style: TextStyle(fontWeight: FontWeight.bold, color: f == 0 ? couleurValeur(j.v(a)) : null)),
                     ]),
@@ -125,6 +129,11 @@ class _FicheJoueurState extends State<FicheJoueur> {
               ),
           ]);
         }),
+        if (chezMoi)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Text(legendeFleches, style: TextStyle(fontSize: 11, color: Colors.white54)),
+          ),
         carte([
           titre(context, 'Niveau à chaque poste'),
           Wrap(spacing: 16, runSpacing: 4, children: [
@@ -201,7 +210,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
         ],
         _info('Buts / tirs', '${d.buts}/${d.tirs} (${pourcent(d.buts, d.tirs)})'),
         _info('Buts / match', parMatch(d.buts)),
-        _info('Jets de 7 m', '${d.septBut}/${d.sept}'),
+        _info(j.poste == Poste.gb ? 'Jets de 7 m arrêtés' : 'Jets de 7 m', texte7m(j, d)),
         _info('Passes décisives', '${d.passes} (${parMatch(d.passes)} / match)'),
         _info('Pertes de balle', '${d.pertes} (${parMatch(d.pertes)} / match)'),
         _info('Interceptions', '${d.interceptions}'),
@@ -346,7 +355,11 @@ class _FicheJoueurState extends State<FicheJoueur> {
     final tuteurs = c.effectif!
         .where((t) => t.id != j.id && t.age >= 27 && (t.v(Attr.leadership) >= 12 || t.perso == Personnalite.leader || t.perso == Personnalite.professionnel))
         .toList();
+    final liste7 = j.poste == Poste.gb ? c.gardiens7 : c.tireurs7;
+    liste7.removeWhere((x) => !c.effectif!.any((y) => y.id == x.$1)); // partis du club
+    final rang7 = liste7.indexWhere((x) => x.$1 == j.id);
     return [
+      _discussion(),
       if (j.reserve) const Text('Il joue avec la réserve : il n\'est pas retenu pour les matchs de l\'équipe première.',
           style: TextStyle(color: Colors.amber)),
       if (j.aVendre) const Text('Sur la liste des transferts : les clubs intéressés feront des offres.',
@@ -378,11 +391,10 @@ class _FicheJoueurState extends State<FicheJoueur> {
           onPressed: () => setState(() => c.capitaine = j.id),
           child: Text(c.capitaine == j.id ? 'Capitaine ✔' : 'Nommer capitaine'),
         ),
-        if (j.poste != Poste.gb)
-          OutlinedButton(
-            onPressed: () => setState(() => c.tireur7m = j.id),
-            child: Text(c.tireur7m == j.id ? 'Tireur de 7 m ✔' : 'Tireur de 7 m'),
-          ),
+        OutlinedButton(
+          onPressed: () => setState(() => rang7 >= 0 ? liste7.removeAt(rang7) : liste7.add((j.id, 2))),
+          child: Text('${j.poste == Poste.gb ? 'Gardien' : 'Tireur'} de 7 m${rang7 >= 0 ? ' n° ${rang7 + 1} ✔' : ''}'),
+        ),
         if (j.salaire > 0)
           OutlinedButton(onPressed: _prolonger, child: const Text('Prolonger le contrat')),
         OutlinedButton(
@@ -408,6 +420,39 @@ class _FicheJoueurState extends State<FicheJoueur> {
         ),
       ]),
     ];
+  }
+
+  String? _reaction; // ce que le joueur vient de répondre
+
+  // Parler au joueur seul à seul, une fois par semaine.
+  Widget _discussion() {
+    final libre = peutParler(m, j);
+    Widget bouton(Discours d, IconData icone, String t) => OutlinedButton.icon(
+          onPressed: libre
+              ? () => setState(() => _reaction = parlerA(m, j, d))
+              : null,
+          icon: Icon(icone, size: 18),
+          label: Text(t),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Lui parler seul à seul', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Wrap(spacing: 10, runSpacing: 6, children: [
+          bouton(Discours.feliciter, Icons.thumb_up, 'Féliciter'),
+          bouton(Discours.recadrer, Icons.campaign, 'Remonter les bretelles'),
+        ]),
+        const SizedBox(height: 4),
+        Text(
+            _reaction ??
+                (libre
+                    ? '${j.derniereNote > 0 ? 'Son dernier match : ${j.derniereNote.toStringAsFixed(1).replaceAll('.', ',')}/10. ' : ''}'
+                        'Il réagit selon sa personnalité et son dernier match.'
+                    : 'Tu lui as déjà parlé cette semaine.'),
+            style: TextStyle(fontSize: 12, color: _reaction != null ? Colors.amber : Colors.white60)),
+      ]),
+    );
   }
 
   Future<void> _preter() async {

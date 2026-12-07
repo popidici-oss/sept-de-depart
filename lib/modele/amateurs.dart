@@ -258,7 +258,8 @@ void mutationsProfessionnelles(Monde m, Random r) {
     eff.remove(j);
     c.titulaires.remove(j.id);
     if (c.capitaine == j.id) c.capitaine = null;
-    if (c.tireur7m == j.id) c.tireur7m = null;
+    c.tireurs7.removeWhere((x) => x.$1 == j.id);
+    c.gardiens7.removeWhere((x) => x.$1 == j.id);
     if (dest.effectif != null) dest.effectif!.add(j..reserve = false);
     m.message('Mutation professionnelle : ${j.complet}',
         'L\'employeur de ${j.complet} le mute à ${distanceKm(dest.lat, dest.lon, c.lat, c.lon).round()} km, '

@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../moteur.dart';
 import '../animation.dart';
+import '../etat.dart';
 import '../modele/carriere.dart';
+import '../modele/vie.dart' show regler7m;
 import '../mise_a_jour.dart' show garderEcranAllume;
 import '../orientation.dart';
 import 'commun.dart';
 import 'equipe_match.dart';
+import 'sept_metres.dart';
 import 'stats.dart';
 import 'tableau.dart';
 
@@ -60,7 +63,12 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
   void _tic(Duration t) {
     final dt = (t - _avant).inMicroseconds / 1e6;
     _avant = t;
-    if (pause || equipeOuverte || tempsMort || causerieAvant || l.fini || l.attente) return;
+    if (!equipeOuverte) _avancer(dt);
+  }
+
+  // Appelé aussi par l'écran Équipe : le match continue pendant qu'on prépare un changement.
+  void _avancer(double dt) {
+    if (pause || _arrete || l.fini) return;
     setState(() => l.avancer(min(dt, 0.1) * vitesse));
     // L'adversaire prend parfois un temps mort quand il encaisse une série.
     _tempsMortAdverse();
@@ -69,19 +77,33 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
 
   // ---------------------------------------------------------------- changements
 
-  bool equipeOuverte = false; // le match attend pendant qu'on regarde l'équipe
+  int _pagesEquipe = 0;
+  bool get equipeOuverte => _pagesEquipe > 0;
+  bool get _arrete => tempsMort || causerieAvant || l.attente; // les changements se font tout de suite
   final _blessuresVues = <Joueur>{};
 
   Future<void> _ouvrirEquipe({Joueur? blesse, Poste? poste}) async {
-    setState(() => equipeOuverte = true);
+    setState(() => _pagesEquipe++);
     await Navigator.push(
         context,
         MaterialPageRoute(
             builder: (_) => EquipeMatch(m, widget.moi,
                 blesse: blesse,
                 posteBlesse: poste,
+                regler7m: _regler7m,
+                avancer: blesse == null ? _avancer : null,
+                arrete: () => _arrete,
+                entete: () => '${l.scoreA} - ${l.scoreB} · $_horloge',
+                enPause: () => pause,
+                basculerPause: () => setState(() => pause = !pause),
                 annoncer: (t) => l.journal.insert(0, Annonce(t, widget.moi, important: true)))));
-    if (mounted) setState(() => equipeOuverte = false);
+    if (mounted) setState(() => _pagesEquipe--);
+  }
+
+  Future<void> _regler7m() async {
+    final club = Jeu.monde!.monClub;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => Ecran7m(club, moi.feuille, m)));
+    regler7m(moi, club);
   }
 
   // Une blessure grave dans mon équipe arrête le match : il faut choisir le remplaçant.
@@ -90,6 +112,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
     final j = p?.blesse;
     if (p == null || j == null || l.fini || p.finMatch || !moi.feuille.contains(j) || !m.serieuses.contains(j)) return;
     if (!l.journal.take(8).any((a) => a.texte == p.texteBlessure) || !_blessuresVues.add(j)) return;
+    if (equipeOuverte) Navigator.pop(context); // l'écran Équipe laisse la place au choix du remplaçant
     _ouvrirEquipe(blesse: j, poste: p.posteBlesse);
   }
 

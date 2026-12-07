@@ -115,6 +115,8 @@ void main() {
         }
       }
       final m = Jeu.monde!;
+      m.monClub.tireurs7 = [for (final j in m.effectifDe(m.moi).where((j) => j.poste != Poste.gb).take(3)) (j.id, 2)];
+      m.monClub.gardiens7 = [for (final j in m.effectifDe(m.moi).where((j) => j.poste == Poste.gb).take(2)) (j.id, 1)];
       await t.pumpWidget(appli(FicheJoueur(m.effectifDe(m.moi).first)));
       await photo('fiche');
       // Temps de jeu réglé depuis la fiche : titulaire, relais, puis échange des rôles.
@@ -160,9 +162,6 @@ void main() {
       await t.scrollUntilVisible(find.text('Niveau à son poste : '), 300, scrollable: find.byType(Scrollable).first);
       await t.pump();
       await photo('edition');
-      for (var e = 1; e <= 10; e++) {
-        expect(etoilesNiveau((5 + e * 1.3).round()), e / 2);
-      }
       final poule = m.divisions.expand((d) => d.poules).firstWhere((p) => p.equipes.contains(m.monEquipe));
       final match = preparerMatch(m, m.monEquipe, poule.equipes.firstWhere((e) => e != m.monEquipe), Random(4));
       await t.pumpWidget(appli(EcranMatch(match, 0, m.monClub.tactique)));
@@ -178,11 +177,26 @@ void main() {
       await photo('equipe0');
       final sort = match.a.terrain[Poste.aig]!;
       final entre = match.a.feuille.firstWhere((j) => j.poste == Poste.aig && j != sort && match.indisponible(j) == null);
+      await toucher(find.text('Tireurs et gardiens de 7 m'));
+      await t.pump(const Duration(milliseconds: 400));
+      await photo('sept');
+      await t.pageBack();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
       await toucher(find.text(sort.court).last);
       await photo('equipe');
+      await toucher(find.text('Féliciter'));
+      expect(match.peutParler(sort), isFalse);
       await toucher(find.text(entre.court).last);
+      expect(match.a.enAttente.length, 1);
+      await photo('equipe2');
+      // Le match continue pendant que l'écran est ouvert, et le changement finit par se faire.
+      for (var i = 0; i < 900 && match.a.enAttente.isNotEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 90));
+      }
+      expect(match.a.enAttente, isEmpty);
       expect(match.a.terrain[Poste.aig], entre);
-      await toucher(find.text('Reprendre'));
+      await toucher(find.text('Retour'));
       await t.pump(const Duration(milliseconds: 400));
       await t.tap(find.textContaining('mort (').first);
       await t.pump();
