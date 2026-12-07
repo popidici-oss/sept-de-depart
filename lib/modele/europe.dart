@@ -2,6 +2,8 @@
 // les champions des autres pays. Phase de poules (4 poules de 4, matchs aller et retour),
 // puis quarts et demies en aller-retour, finale sur terrain neutre.
 import 'dart:math';
+import '../moteur.dart' show Match;
+import 'coupes.dart';
 import 'monde.dart';
 import 'vie.dart';
 
@@ -149,10 +151,12 @@ String nomTourEurope(int restants) => restants <= 2
             ? 'quart de finale'
             : 'huitième de finale';
 
+Match? _dernier; // mon dernier match, pour la séance de jets de 7 m
+
 // Un match de coupe d'Europe : détaillé si mon équipe joue, rapide sinon.
 (int, int) _jouer(Monde m, int d, int e, Random r, {bool neutre = false}) {
   if (d == m.monEquipe || e == m.monEquipe) {
-    final match = preparerMatch(m, d, e, r, neutre: neutre)..simuler();
+    final match = _dernier = matchDeCoupe(m, d, e, r, neutre: neutre);
     enregistrerMatch(m, match, r);
     return (match.scoreA, match.scoreB);
   }
@@ -246,13 +250,19 @@ void _mancheEliminatoire(Monde m, CoupeEurope c, int ic, Random r) {
     final d = l[0], e = l[1];
     final (bd, be) = _jouer(m, d, e, r, neutre: true);
     var g = bd > be ? d : bd < be ? e : -1;
+    var recit = 'jets de 7 m';
+    if (g < 0 && (d == moi || e == moi)) {
+      final (a, texte) = seance7(m, _dernier!, r);
+      g = a ? d : e;
+      recit = texte;
+    }
     if (g < 0) g = r.nextDouble() < 0.5 + (m.forceReelle(d) - m.forceReelle(e)) * 0.04 ? d : e;
     c.tours.add([Rencontre(d, e, bd, be)]);
     c.tour++;
     c.restants = [g];
     if (d == moi || e == moi) {
       m.message('${c.nom} (finale) : ${g == moi ? 'VICTOIRE !' : 'défaite'}',
-          '${m.nomEquipe(d)} $bd - $be ${m.nomEquipe(e)}${bd == be ? ' (jets de 7 m)' : ''}.');
+          '${m.nomEquipe(d)} $bd - $be ${m.nomEquipe(e)}${bd == be ? ' ($recit)' : ''}.');
     }
     m.message(c.nom, '${m.nomEquipe(g)} remporte la ${c.nom} !');
     m.historique.add('${m.saison}-${m.saison + 1} : ${c.nom} remportée par ${m.nomEquipe(g)}');
@@ -289,13 +299,18 @@ void _mancheEliminatoire(Monde m, CoupeEurope c, int ic, Random r) {
     final totDom = a.bd! + be, totExt = a.be! + bd; // équipe qui recevait à l'aller / l'autre
     var g = totDom > totExt ? a.dom : totDom < totExt ? a.ext : -1;
     final sept = g < 0;
-    if (sept) g = r.nextDouble() < 0.5 + (m.forceReelle(a.dom) - m.forceReelle(a.ext)) * 0.04 ? a.dom : a.ext;
+    var recit = 'décision aux jets de 7 m';
+    if (sept && rc.concerne(moi)) {
+      final (x, texte) = seance7(m, _dernier!, r);
+      g = x ? rc.dom : rc.ext;
+      recit = texte;
+    } else if (sept) g = r.nextDouble() < 0.5 + (m.forceReelle(a.dom) - m.forceReelle(a.ext)) * 0.04 ? a.dom : a.ext;
     qualifies.add(g);
     if (rc.concerne(moi)) {
       final gagne = g == moi;
       m.message('${c.nom} ($nomTour retour) : ${gagne ? 'qualifiés !' : 'éliminés'}',
           '${m.nomEquipe(rc.dom)} $bd - $be ${m.nomEquipe(rc.ext)} (cumul ${m.nomEquipe(a.dom)} $totDom - $totExt ${m.nomEquipe(a.ext)})'
-          '${sept ? ', décision aux jets de 7 m' : ''}.');
+          '${sept ? ', $recit' : ''}.');
       if (gagne) {
         m.monClub.solde += (ic == 0 ? 60000 : 25000) * (c.tour + 1);
         m.monClub.reputation = min(100, m.monClub.reputation + 2);
@@ -309,18 +324,13 @@ void _mancheEliminatoire(Monde m, CoupeEurope c, int ic, Random r) {
   c.restants = qualifies;
 }
 
-void toursEurope(Monde m, Random r) {
-  for (var i = 0; i < m.europe.length; i++) {
-    final c = m.europe[i];
-    final dates = semainesEurope(m, i);
-    // Plusieurs dates peuvent tomber la même semaine si la saison est courte.
-    while (c.restants.length >= 2 && c.etape < dates.length && dates[c.etape] <= m.semaine) {
-      if (c.enPoules) {
-        _journeePoules(m, c, i, r);
-      } else {
-        _mancheEliminatoire(m, c, i, r);
-      }
-      c.etape++;
-    }
+// Une seule date d'une coupe (plusieurs peuvent tomber la même semaine si la saison est courte).
+void etapeEurope(Monde m, int i, Random r) {
+  final c = m.europe[i];
+  if (c.enPoules) {
+    _journeePoules(m, c, i, r);
+  } else {
+    _mancheEliminatoire(m, c, i, r);
   }
+  c.etape++;
 }

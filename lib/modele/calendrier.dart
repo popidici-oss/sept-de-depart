@@ -29,7 +29,7 @@ List<Treve> trevesDe(Monde m) {
   return [
     if (n >= 12) Treve('Trêve de la Toussaint', n ~/ 4, 2),
     Treve('Trêve de Noël', n ~/ 2, 3),
-    if (n >= 12) Treve('Trêve de printemps', 3 * n ~/ 4, 2),
+    if (n >= 12) Treve('Trêve d\'hiver', 3 * n ~/ 4, 2),
   ];
 }
 
@@ -67,8 +67,10 @@ List<MatchCalendrier> monCalendrier(Monde m) {
           final suite = c.restants.contains(moi) || c.tours.skip(i + 1).any((t) => t.any((x) => x.concerne(moi)));
           res.add(MatchCalendrier(semaines[i], Competition.coupe, nom, r, gagne: r.bd == r.be ? suite : null));
         }
-      } else if (i == c.tour && c.restants.length >= 2 && c.restants.contains(moi) && semaines[i] > m.semaine) {
-        res.add(MatchCalendrier(semaines[i], Competition.coupe, nom, null));
+      } else if (i == c.tour && c.restants.length >= 2 && c.restants.contains(moi) && (semaines[i] > m.semaine || m.coupesEnAttente && semaines[i] == m.semaine)) {
+        final tire = semaines[i] == m.semaine ? c.tirage : null;
+        final k = tire?.indexWhere((x) => x.concerne(moi)) ?? -1;
+        res.add(MatchCalendrier(semaines[i], Competition.coupe, nom, k < 0 ? null : tire![k]));
       }
       n = (n + 1) ~/ 2;
     }

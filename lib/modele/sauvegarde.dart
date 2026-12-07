@@ -10,6 +10,8 @@ import 'amateurs.dart';
 import 'supporters.dart';
 import 'europe.dart';
 import 'retours.dart';
+import 'departs.dart';
+import 'memoire.dart';
 
 Map<String, dynamic> versJson(Monde m) => {
       'v': 1,
@@ -40,7 +42,8 @@ Map<String, dynamic> versJson(Monde m) => {
       'coupe': m.coupe?.versJson(),
       'histo': m.historique,
       'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee, 'prepa': m.prepa, 'acs': m.amicalCetteSemaine,
-      'ret': true, 'trv': m.treve, 'stg': m.stageFait,
+      'ret': true, 'trv': m.treve, 'stg': m.stageFait, 'cea': m.coupesEnAttente,
+      'dep': [for (final d in m.departs) d.versJson()], 'tdp': m.toursDeparts,
       'prets': [for (final p in m.prets) [p.$1, p.$2]], 'actu': m.actualites, 'oe': m.offresEmploi,
       'suivis': m.suivis.toList(),
       'annonces': [for (final a in m.annonces) a.versJson()],
@@ -101,7 +104,7 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   }
   m.libres.addAll([for (final j in s['libres']) Joueur.depuisJson(j)]);
   m.staffLibre.addAll([for (final x in s['staff']) Membre.depuisJson(x)]);
-  m.messages.addAll([for (final x in s['msg']) Message(x[0], x[1], x[2], x[3], x[4])]);
+  m.messages.addAll([for (final x in s['msg']) Message(x[0], x[1], x[2], x[3], x[4], x.length > 5 ? x[5] : null)]);
   m.offres.addAll([for (final o in s['offres'] ?? []) Offre(o[0], o[1], o[2])]);
   if (s['coupe'] != null) m.coupe = Coupe.depuisJson(s['coupe']);
   m.historique.addAll(List<String>.from(s['histo'] ?? []));
@@ -111,6 +114,10 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.amicalCetteSemaine = s['acs'] ?? false;
   m.treve = s['trv'] ?? 0;
   m.stageFait = s['stg'] ?? false;
+  m.coupesEnAttente = s['cea'] ?? false;
+  m.departs.addAll([for (final d in s['dep'] ?? []) Depart.depuisJson(d)]);
+  m.toursDeparts = s['tdp'] ?? 0;
+  if (s['tdp'] == null) amorcerMemoire(m); // partie d'avant la version 20
   m.rallongeDemandee = s['ral'] ?? false;
   m.prets.addAll([for (final p in s['prets'] ?? []) (p[0] as int, p[1] as int)]);
   m.actualites.addAll(List<String>.from(s['actu'] ?? []));

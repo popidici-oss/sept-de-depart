@@ -6,6 +6,9 @@ import 'club.dart';
 import 'monde.dart';
 import 'creation.dart';
 import 'calendrier.dart';
+import 'coupes.dart';
+import 'departs.dart';
+import 'memoire.dart';
 import 'extras.dart';
 import 'carriere.dart';
 import 'transferts.dart';
@@ -166,6 +169,7 @@ void enregistrerMatch(Monde m, Match match, Random r) {
       j.forme = max(20, j.forme - perte.round());
     }
   }
+  memoriserMatch(m, match);
   for (final j in match.blesses) {
     final club = m.clubs.where((c) => c.effectif?.contains(j) ?? false).firstOrNull;
     blesser(j, club, r, m, serieuse: match.serieuses.contains(j));
@@ -355,6 +359,7 @@ void _semaineDeTreve(Monde m, Random r, {double entrainement = 0}) {
 }
 
 void passerTreve(Monde m, Random r, {bool repos = false}) {
+  if (m.coupesEnAttente) avancerCoupes(m, r);
   m.effectifDe(m.moi);
   while (m.treve > 0) {
     _semaineDeTreve(m, r, entrainement: repos ? 0 : 0.5);
@@ -366,7 +371,7 @@ void passerTreve(Monde m, Random r, {bool repos = false}) {
   }
 }
 
-bool peutFaireStage(Monde m) => !m.stageFait && semainesSansMatch(m) >= 2;
+bool peutFaireStage(Monde m) => !m.coupesEnAttente && !m.stageFait && semainesSansMatch(m) >= 2;
 
 // Deux semaines : 3 jours de vacances, une semaine de stage, puis du repos. Renvoie le bilan.
 String stageIntensif(Monde m, String theme, Random r) {
@@ -456,7 +461,8 @@ Match preparerMatch(Monde m, int dom, int ext, Random r, {bool neutre = false}) 
 
 // Joue la semaine : mon match (déjà joué et passé en paramètre, ou simulé ici), les autres
 // matchs, puis l'entraînement, les blessures, la forme, le moral et les finances.
-void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
+void semaineSuivante(Monde m, Random r, {Match? monMatch, bool dirigerCoupes = false}) {
+  if (m.coupesEnAttente) avancerCoupes(m, r);
   if (m.treve > 0) passerTreve(m, r); // trêve non réglée : entraînement léger
   m.semaine++;
   final moi = m.monEquipe;
@@ -517,10 +523,11 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
   for (final autre in m.clubs) {
     if (autre.idx != m.moi && autre.effectif != null) _blessuresEtForme(m, autre, r);
   }
-  tourDeCoupe(m, r);
-  toursEurope(m, r);
+  avancerCoupes(m, r, arret: dirigerCoupes);
   conflitsDeLaSemaine(m, r);
   vieDeGroupe(m, r);
+  departsDeLaSemaine(m);
+  annoncerDeparts(m, r);
   avancerMission(m);
   treveInternationale(m);
   offresDesAutres(m, r);
@@ -531,6 +538,9 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
     m.treve = treve.semaines;
     m.stageFait = false;
     m.message(treve.nom, '${treve.semaines} semaines sans match. Depuis l\'accueil, choisis : stage intensif, entraînement léger ou repos.');
+  }
+  if (m.place.containsKey(m.monEquipe) && m.semaine == m.pouleDe(m.monEquipe).journees.length ~/ 2) {
+    m.message('Bilan de mi-saison', 'Qui progresse, qui stagne, les conseils : le bilan est prêt, depuis l\'accueil.');
   }
   if (m.semaine == 1 || m.semaine == (m.nbJournees ~/ 2)) _versementsSponsors(m);
   if (m.semaine == m.nbJournees - 4) {
@@ -676,7 +686,9 @@ class Bilan {
 }
 
 Bilan finDeSaison(Monde m, Random r) {
+  if (m.coupesEnAttente) avancerCoupes(m, r);
   final bilan = Bilan();
+  memoriserSaison(m);
   final niveauAvant = m.niveauClub(m.moi);
   // 1. Palmarès et mon classement.
   final maPoule = m.pouleDe(m.monEquipe);
@@ -692,6 +704,7 @@ Bilan finDeSaison(Monde m, Random r) {
   staffFinDeSaison(m, r);
   supportersFinDeSaison(m, monRang, cl.length, bilan.lignes);
   bilan.lignes.addAll(trophees(m));
+  departsFinDeSaison(m, bilan.lignes);
   retourDesPrets(m, bilan.lignes);
   // 2. Montées et descentes.
   _monteesDescentes(m, r);
@@ -728,14 +741,8 @@ Bilan finDeSaison(Monde m, Random r) {
         eff.remove(j);
         _retraite(m, c, j, r, bilan);
       } else if (c.idx == m.moi && (niv >= 6 || j.salaire == 0)) {
-        // Amateur : il reprend sa licence, sauf s'il déménage.
-        // Un joueur à qui le club a trouvé un travail reste.
+        // Amateur : il reprend sa licence (ceux qui partent avaient prévenu, voir departs.dart).
         j.finContrat = max(j.finContrat, m.saison + 1);
-        if (!j.emploi && r.nextDouble() < 0.06) {
-          eff.remove(j);
-          m.libres.add(j);
-          bilan.lignes.add('${j.complet} déménage pour raisons personnelles et quitte le club.');
-        }
       } else if (j.finContrat <= m.saison) {
         if (c.idx == m.moi) {
           eff.remove(j);

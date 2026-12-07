@@ -1,6 +1,7 @@
 // Le calendrier de la saison : une couleur et une étiquette par compétition.
 import 'package:flutter/material.dart';
 import '../modele/calendrier.dart';
+import '../modele/dates.dart';
 import '../modele/monde.dart';
 import '../theme.dart';
 import 'commun.dart';
@@ -91,7 +92,8 @@ class _CalendrierState extends State<Calendrier> {
       }
       final texteNom = texteCellule(adv, gras: r != null, couleur: r == null ? Colors.white60 : null, align: TextAlign.left);
       final nom = r == null ? texteNom : Lien.equipe(context, m, domicile ? r.ext : r.dom, texteNom);
-      final tour = texteCellule(x.tour, couleur: Colors.white70, align: TextAlign.left);
+      final jour = dateCourte(dateCoupe(m, x.semaine, x.competition));
+      final tour = texteCellule(etroit ? '$jour · ${x.tour.replaceFirst('Journée ', 'J')}' : x.tour, couleur: Colors.white70, align: TextAlign.left);
       return Container(
         decoration: BoxDecoration(
           color: i == prochain ? const Color(0xFF3D3A1C) : i.isEven ? ligneA : ligneB,
@@ -100,6 +102,7 @@ class _CalendrierState extends State<Calendrier> {
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Row(children: [
           if (!etroit) ...[
+            SizedBox(width: 92, child: texteCellule(jour, align: TextAlign.left)),
             etiquetteCompetition(x.competition),
             const SizedBox(width: 8),
             Expanded(flex: 2, child: tour),

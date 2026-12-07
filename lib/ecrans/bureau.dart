@@ -13,10 +13,15 @@ import '../modele/carriere.dart';
 import '../modele/amateurs.dart';
 import '../modele/supporters.dart';
 import '../modele/calendrier.dart';
+import '../modele/bilan.dart' show bilanDisponible;
+import '../modele/coupes.dart';
+import '../modele/dates.dart';
+import '../modele/departs.dart';
 import '../modele/europe.dart';
 import '../orientation.dart';
 import '../theme.dart';
 import 'calendrier.dart';
+import 'bilan_histoire.dart';
 import 'commun.dart';
 import 'liens.dart';
 import 'stats.dart';
@@ -157,8 +162,7 @@ class _BureauState extends State<Bureau> {
     );
   }
 
-  String get _date => 'Saison ${m.saison}-${m.saison + 1} · '
-      '${treveEnCours(m)?.nom.toLowerCase().replaceFirst('toussaint', 'Toussaint').replaceFirst('noël', 'Noël') ?? (m.semaine == 0 ? 'avant-saison' : 'journée ${m.semaine}')}';
+  String get _date => '${dateAnnee(dateActuelle(m))} · ${m.prepa > 0 ? 'préparation' : m.coupesEnAttente ? 'coupe' : m.saisonFinie ? 'fin de saison' : m.treve > 0 ? 'trêve' : 'journée ${m.semaine + 1}'}';
 
   // Choix du thème d'un stage intensif.
   Future<void> _stage() async {
@@ -237,6 +241,7 @@ class _BureauState extends State<Bureau> {
       aVenir = p.journees[prochaine - 1].where((x) => x.concerne(m.monEquipe)).firstOrNull;
     }
     final treve = treveEnCours(m);
+    final coupe = m.coupesEnAttente ? monMatchDeCoupe(m, Jeu.r) : null;
     final stage = (m.prepa > 0 || aVenir == null) && peutFaireStage(m);
     Widget boutonStage() => OutlinedButton.icon(
         onPressed: occupe ? null : _stage, icon: const Icon(Icons.cabin, size: 18), label: const Text('Stage intensif'));
@@ -245,13 +250,15 @@ class _BureauState extends State<Bureau> {
       carte([
         titre(context, m.prepa > 0
             ? 'Préparation de reprise : encore ${pluriel(m.prepa, 'semaine')}'
+            : coupe != null
+                ? 'Match de coupe'
             : m.saisonFinie
                 ? 'Saison terminée'
                 : treve != null
                 ? '${treve.nom} : ${pluriel(m.treve, 'semaine')} sans match'
                 : (aVenir == null ? 'Semaine sans match' : 'Prochain match')),
-        if (aVenir != null) _affiche(aVenir, prochaine),
-        if (m.saisonFinie) const Text('Tous les matchs sont joués. Place au bilan !'),
+        if (coupe != null) _affiche(coupe.r, 0, coupe: coupe) else if (aVenir != null) _affiche(aVenir, prochaine),
+        if (m.saisonFinie && coupe == null) const Text('Tous les matchs sont joués. Place au bilan !'),
         const SizedBox(height: 12),
         if (occupe) const LinearProgressIndicator(),
         Wrap(spacing: 10, runSpacing: 8, children: [
@@ -280,6 +287,17 @@ class _BureauState extends State<Bureau> {
               child: const Text('Passer la préparation'),
             ),
             if (stage) boutonStage(),
+          ] else if (coupe != null) ...[
+            FilledButton.icon(
+              onPressed: occupe ? null : () => _jouerCoupe(coupe, true),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Jouer le match'),
+            ),
+            OutlinedButton.icon(
+              onPressed: occupe ? null : () => _jouerCoupe(coupe, false),
+              icon: const Icon(Icons.fast_forward),
+              label: const Text('Résultat direct'),
+            ),
           ] else if (m.saisonFinie)
             FilledButton.icon(
               onPressed: occupe ? null : _finDeSaison,
@@ -311,15 +329,21 @@ class _BureauState extends State<Bureau> {
             if (stage) boutonStage(),
           ],
         ]),
-        if (aVenir != null) ...[
+        if (aVenir != null || coupe != null) ...[
           const SizedBox(height: 6),
           TextButton.icon(
             onPressed: () => information(context, 'Rapport sur l\'adversaire',
-                rapportAdversaire(m, aVenir!.dom == m.monEquipe ? aVenir.ext : aVenir.dom)),
+                rapportAdversaire(m, (coupe?.r ?? aVenir!).dom == m.monEquipe ? (coupe?.r ?? aVenir!).ext : (coupe?.r ?? aVenir!).dom)),
             icon: const Icon(Icons.assignment, size: 18),
             label: Text(c.staffDe(Role.adjoint) != null ? 'Rapport de l\'adjoint' : 'Observer l\'adversaire'),
           ),
         ],
+        if (bilanDisponible(m) && m.prepa == 0)
+          TextButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EcranBilan())),
+            icon: const Icon(Icons.insights, size: 18),
+            label: const Text('Bilan : progrès et conseils'),
+          ),
         if (!m.saisonFinie && m.semaine > 0)
           TextButton.icon(
             onPressed: occupe ? null : _vacances,
@@ -327,6 +351,7 @@ class _BureauState extends State<Bureau> {
             label: const Text('Simuler jusqu\'à la fin de la saison'),
           ),
       ]),
+      _departs(),
       carte([
         titre(context, 'Le président'),
         Text('Objectif : ${m.objectif}'),
@@ -378,7 +403,7 @@ class _BureauState extends State<Bureau> {
           dense: true,
           title: Text(msg.titre,
               style: TextStyle(fontWeight: msg.lu ? FontWeight.normal : FontWeight.bold)),
-          subtitle: Text('Saison ${msg.saison}, ${msg.semaine == 0 ? 'avant-saison' : 'journée ${msg.semaine}'}',
+          subtitle: Text(msg.date ?? 'Saison ${msg.saison}, ${msg.semaine == 0 ? 'avant-saison' : 'journée ${msg.semaine}'}',
               style: const TextStyle(fontSize: 11)),
           onExpansionChanged: (_) => setState(() => msg.lu = true),
           children: [Align(alignment: Alignment.centerLeft, child: TexteLie(msg.texte)), const SizedBox(height: 8)],
@@ -397,25 +422,97 @@ class _BureauState extends State<Bureau> {
     });
   }
 
-  Widget _affiche(Rencontre r, int journee) {
+  // Ceux qui pensent partir, et les contrats qui se terminent.
+  Widget _departs() {
+    final l = [
+      for (final d in m.departs)
+        if (!d.accepte && joueurDuDepart(m, d) != null) (d, joueurDuDepart(m, d)!),
+    ];
+    final fins = m.saisonFinie || m.semaine * 2 < m.nbJournees
+        ? <Joueur>[]
+        : [for (final j in m.effectifDe(m.moi)) if (j.salaire > 0 && j.finContrat <= m.saison && m.niveauClub(m.moi) < 6) j];
+    if (l.isEmpty && fins.isEmpty) return const SizedBox.shrink();
+    Future<void> faire(String t) async {
+      setState(() {});
+      sauver();
+      await information(context, 'Réponse', t);
+    }
+
+    final places = m.niveauClub(m.moi) <= 2 ? <String, int>{} : placesEmploi(m);
+    return carte([
+      titre(context, 'Ils pensent à partir'),
+      for (final (d, j) in l) ...[
+        TexteLie('${j.complet} (${nomPoste[j.poste]!.toLowerCase()}) ${texteRaison(d.raison)}. '
+            '${d.echeance > 0 ? 'Départ le ${dateLongue(dateSemaine(m, d.echeance))}.' : 'Départ en fin de saison.'}', joueurs: [j]),
+        if (d.promesse != null)
+          Text('Temps de jeu promis : ${promesseTenue(m, d, j) ? 'promesse tenue pour l\'instant' : 'il ne joue pas assez, il va partir'}.',
+              style: TextStyle(fontSize: 13, color: promesseTenue(m, d, j) ? Colors.greenAccent : Colors.orangeAccent)),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          if (!d.parle) OutlinedButton(onPressed: () => faire(retenirParDiscussion(m, d, Jeu.r)), child: const Text('Le convaincre')),
+          for (final e in places.keys)
+            OutlinedButton(onPressed: () => faire(retenirParTravail(m, d, e)), child: Text('Travail : ${nomEmployeur(e)}')),
+          if (peutPromettre(d)) OutlinedButton(onPressed: () => faire(promettreTempsDeJeu(m, d)), child: const Text('Promettre du temps de jeu')),
+          if (d.promesse == null)
+            TextButton(
+                onPressed: () {
+                  setState(() => d.accepte = true);
+                  sauver();
+                },
+                child: const Text('Le laisser partir')),
+        ]),
+        const SizedBox(height: 8),
+      ],
+      if (fins.isNotEmpty) ...[
+        const Text('Contrats qui se terminent (touche un joueur pour prolonger) :', style: TextStyle(fontWeight: FontWeight.bold)),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final j in fins) OutlinedButton(onPressed: () => _fiche(j), child: Text(j.complet)),
+        ]),
+      ],
+    ]);
+  }
+
+  Future<void> _jouerCoupe(MatchCoupe x, bool anime) async {
+    setState(() => occupe = true);
+    final avant = m.messages.firstOrNull;
+    if (anime) {
+      final match = preparerMatch(m, x.r.dom, x.r.ext, Jeu.r, neutre: x.neutre);
+      final joue = await Navigator.push<Match>(
+          context, MaterialPageRoute(builder: (_) => EcranMatch(match, x.r.dom == m.monEquipe ? 0 : 1, c.tactique)));
+      if (joue == null) {
+        if (mounted) setState(() => occupe = false);
+        return;
+      }
+      avancerCoupes(m, Jeu.r, dirige: joue, arret: true);
+    } else {
+      simulerMaCoupe(m, Jeu.r);
+    }
+    final nouveaux = m.messages.takeWhile((y) => !identical(y, avant)).toList().reversed;
+    sauver();
+    if (!mounted) return;
+    setState(() => occupe = false);
+    await information(context, x.nom, nouveaux.map((y) => '${y.titre}\n${y.texte}').join('\n\n'));
+  }
+
+  Widget _affiche(Rencontre r, int journee, {MatchCoupe? coupe}) {
     Widget eq(int e) {
       final cl = m.clubs[m.equipes[e].club];
-      final p = m.pouleDe(e);
-      final rang = m.classement(p).indexWhere((l) => l.equipe == e) + 1;
+      final rang = coupe != null ? 0 : m.classement(m.pouleDe(e)).indexWhere((l) => l.equipe == e) + 1;
       return Lien.equipe(context, m, e, Column(children: [
         pastille(couleurClub(cl), rayon: 12),
         const SizedBox(height: 6),
         Text(m.nomEquipe(e),
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.bold, color: e == m.monEquipe ? Colors.amber : null)),
-        if (m.semaine > 0) Text('${rang == 1 ? '1er' : '${rang}e'} du classement', style: const TextStyle(fontSize: 12)),
+        if (coupe != null)
+          Text(m.divisionDe(e).nom, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))
+        else if (m.semaine > 0) Text('${rang == 1 ? '1er' : '${rang}e'} du classement', style: const TextStyle(fontSize: 12)),
       ]));
     }
 
     return Column(children: [
-      etiquetteCompetition(Competition.championnat),
+      etiquetteCompetition(coupe?.competition ?? Competition.championnat),
       const SizedBox(height: 4),
-      Text('Journée $journee — ${r.dom == m.monEquipe ? 'à domicile' : 'à l\'extérieur'}${estDerby(m, r.dom, r.ext) ? ' — DERBY !' : ''}',
+      Text('${coupe?.nom ?? 'Journée $journee'} — ${dateLongue(coupe == null ? dateSemaine(m, journee) : dateCoupe(m, m.semaine, coupe.competition))} — ${coupe?.neutre ?? false ? 'terrain neutre' : r.dom == m.monEquipe ? 'à domicile' : 'à l\'extérieur'}${estDerby(m, r.dom, r.ext) ? ' — DERBY !' : ''}',
           style: const TextStyle(color: Colors.white70)),
       const SizedBox(height: 10),
       Row(children: [
@@ -666,7 +763,7 @@ class _BureauState extends State<Bureau> {
       }
     }
     await Future.delayed(const Duration(milliseconds: 30));
-    semaineSuivante(m, Jeu.r, monMatch: joue);
+    semaineSuivante(m, Jeu.r, monMatch: joue, dirigerCoupes: true);
     await sauver();
     if (!mounted) return;
     setState(() => occupe = false);
@@ -697,7 +794,7 @@ class _BureauState extends State<Bureau> {
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('Journée ${m.semaine} — ${p.nom}'),
+          title: Text('Journée ${m.semaine}, ${dateLongue(dateSemaine(m, m.semaine))} — ${p.nom}'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -1238,6 +1335,14 @@ class _BureauState extends State<Bureau> {
     final niv = m.niveauClub(m.moi);
     final recettesSponsors = c.sponsors.fold(0, (s, x) => s + x.montant);
     return ListView(children: [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EcranHistoire())),
+          icon: const Icon(Icons.emoji_events, size: 18),
+          label: const Text('Histoire du club : records, gloires, palmarès'),
+        ),
+      ),
       carte([
         titre(context, 'Finances'),
         Text('Trésorerie : ${euros(c.solde)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -1280,8 +1385,6 @@ class _BureauState extends State<Bureau> {
               style: const TextStyle(color: Colors.amber)),
         for (final i in Inst.values) _installation(i, niv),
       ]),
-      if (c.palmares.isNotEmpty)
-        carte([titre(context, 'Palmarès'), for (final p in c.palmares) TexteLie(p)]),
       if (m.historique.isNotEmpty)
         carte([
           titre(context, 'Historique du handball français'),
@@ -1447,7 +1550,7 @@ class _BureauState extends State<Bureau> {
           ? 'Vainqueur : ${m.nomEquipe(cp.restants.first)}'
           : dedans
               ? 'Ton équipe est encore en course (${cp.restants.length} équipes qualifiées).'
-                  '${prochain != null ? ' Prochain tour à la journée $prochain.' : ''}'
+                  '${prochain != null ? ' Prochain tour le ${dateLongue(dateCoupe(m, prochain, Competition.coupe))}.' : ''}'
               : 'Ton équipe est éliminée. ${cp.restants.length} équipes encore en course.'),
       for (final x in mesMatchs) _ligneResultat(x),
       if (cp.tours.isNotEmpty && cp.tours.last.length <= 8) ...[
@@ -1501,7 +1604,7 @@ class _BureauState extends State<Bureau> {
               ? 'Phase de poules : journée ${ce.etape} sur 6. Les deux premiers de chaque poule vont en quarts.'
               : '${ce.restants.length} équipes encore en course${dedans ? ', dont la tienne !' : '.'}'),
       if (prochaine != null && (dedans || !engage))
-        Text('Prochaine date : journée $prochaine${ce.retour ? ' (matchs retour)' : ''}.',
+        Text('Prochaine date : ${dateLongue(dateCoupe(m, prochaine, Competition.europe))}${ce.retour ? ' (matchs retour)' : ''}.',
             style: const TextStyle(fontSize: 12, color: Colors.white70)),
       const SizedBox(height: 6),
       if (maPoule >= 0) tableau(maPoule),

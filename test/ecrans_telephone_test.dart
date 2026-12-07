@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sept_de_depart/ecrans/bilan_histoire.dart';
 import 'package:sept_de_depart/ecrans/bureau.dart';
 import 'package:sept_de_depart/ecrans/ecran_match.dart';
 import 'package:sept_de_depart/ecrans/edition.dart';
@@ -16,6 +17,8 @@ import 'package:sept_de_depart/ecrans/fiche_club.dart';
 import 'package:sept_de_depart/ecrans/fiche_joueur.dart';
 import 'package:sept_de_depart/etat.dart';
 import 'package:sept_de_depart/modele/creation.dart';
+import 'package:sept_de_depart/modele/departs.dart';
+import 'package:sept_de_depart/modele/extras.dart';
 import 'package:sept_de_depart/modele/joueur.dart';
 import 'package:sept_de_depart/modele/vie.dart';
 import 'package:sept_de_depart/theme.dart';
@@ -167,7 +170,7 @@ void main() {
         ..monClub.solde = 5000;
       await t.pumpWidget(appli(const Bureau()));
       await photo('treve');
-      final date = find.textContaining('Saison ${m.saison}-${m.saison + 1} · ').first;
+      final date = find.textContaining(' · trêve').first;
       final bord = t.getRect(date).right;
       expect(bord, lessThan(t.getRect(find.byIcon(Icons.screen_rotation)).left));
       expect(t.renderObject<RenderParagraph>(find.descendant(of: date, matching: find.byType(RichText))).getMaxIntrinsicWidth(99),
@@ -189,6 +192,48 @@ void main() {
       expect(find.text('Bilan du stage'), findsOneWidget);
       await photo('stagebilan');
       expect(m.treve, 0);
+      // Départs annoncés, match de coupe à diriger, bilan et histoire du club.
+      final eff = m.effectifDe(m.moi);
+      m.departs
+        ..clear()
+        ..add(Depart(eff[0].id, RaisonDepart.tempsDeJeu))
+        ..add(Depart(eff[1].id, RaisonDepart.mutation, echeance: m.semaine + 3));
+      final avantCoupe = m.coupe!.tour, restants = m.coupe!.restants, tours = semainesCoupe(m, nbToursCoupe(nouvelleCoupe(m).restants.length));
+      final semaine = m.semaine;
+      m.coupe!
+        ..tour = 1
+        ..tirage = null
+        ..restants = nouvelleCoupe(m).restants.where((e) => m.niveauDe(e) >= 5).take(7).toList();
+      if (!m.coupe!.restants.contains(m.monEquipe)) m.coupe!.restants.add(m.monEquipe);
+      if (m.coupe!.restants.length.isOdd) m.coupe!.restants.removeAt(0);
+      m
+        ..semaine = tours[1]
+        ..coupesEnAttente = true;
+      await t.pumpWidget(appli(const Bureau()));
+      await photo('coupe');
+      expect(find.text('Match de coupe'), findsOneWidget);
+      final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+      await t.scrollUntilVisible(find.text('Promettre du temps de jeu'), 100, scrollable: page);
+      await t.pump();
+      await photo('departs');
+      await t.scrollUntilVisible(find.text('Résultat direct'), -100, scrollable: page);
+      await t.ensureVisible(find.text('Résultat direct'));
+      await t.pump();
+      await t.tap(find.text('Résultat direct'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      await photo('coupebilan');
+      expect(m.coupesEnAttente, isFalse);
+      expect(m.coupe!.tour, 2);
+      m.coupe!
+        ..tour = avantCoupe
+        ..restants = restants;
+      m.semaine = semaine;
+      m.departs.clear();
+      await t.pumpWidget(appli(const EcranBilan()));
+      await photo('bilan');
+      await t.pumpWidget(appli(const EcranHistoire()));
+      await photo('histoire');
       m.prepa = prepa;
       m.monClub.tireurs7 = [for (final j in m.effectifDe(m.moi).where((j) => j.poste != Poste.gb).take(3)) (j.id, 2)];
       m.monClub.gardiens7 = [for (final j in m.effectifDe(m.moi).where((j) => j.poste == Poste.gb).take(2)) (j.id, 1)];

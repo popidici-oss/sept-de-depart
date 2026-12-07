@@ -5,6 +5,9 @@
 // lorsqu'on en a besoin ; seuls les effectifs « touchés » sont sauvegardés. Les clubs lointains
 // ne sont représentés que par une force moyenne.
 import 'dart:math';
+import 'dates.dart';
+import 'departs.dart';
+import 'memoire.dart';
 import 'joueur.dart';
 import 'club.dart';
 import 'extras.dart';
@@ -61,6 +64,7 @@ class Club {
   final Map<Poste, (int, int)> partage = {};
   final Map<int, Poste> formationPoste = {}; // id du joueur -> poste qu'il apprend
   final List<String> palmares = [];
+  final Memoire memoire = Memoire();
   // Construction en cours : installation, palier visé, semaines restantes.
   (int, int, int)? chantier;
 
@@ -97,6 +101,7 @@ class Club {
         'ad': autoDef.map((k, v) => MapEntry('${k.index}', v)), 'aa': autoAtt.map((k, v) => MapEntry('${k.index}', v)), 'tut': tuteurs.map((k, v) => MapEntry('$k', v)),
         'ch': chantier == null ? null : [chantier!.$1, chantier!.$2, chantier!.$3],
         'nom': nom,
+        if (memoire.joueurs.isNotEmpty || memoire.saisons.isNotEmpty) 'mem': memoire.versJson(),
       };
 
   void chargerJson(Map<String, dynamic> j) {
@@ -131,6 +136,7 @@ class Club {
     palmares.addAll(List<String>.from(j['pal']));
     if (j['ch'] != null) chantier = (j['ch'][0], j['ch'][1], j['ch'][2]);
     nom = j['nom'] ?? nom;
+    if (j['mem'] != null) memoire.charger(j['mem']);
   }
 }
 
@@ -177,8 +183,9 @@ class Message {
   final int saison, semaine;
   final String titre, texte;
   bool lu;
-  Message(this.saison, this.semaine, this.titre, this.texte, [this.lu = false]);
-  List versJson() => [saison, semaine, titre, texte, lu];
+  final String? date; // absente dans les messages d'avant la version 20
+  Message(this.saison, this.semaine, this.titre, this.texte, [this.lu = false, this.date]);
+  List versJson() => [saison, semaine, titre, texte, lu, if (date != null) date];
 }
 
 class Monde {
@@ -197,6 +204,9 @@ class Monde {
   int prepa = 4; // semaines de préparation restantes avant la reprise du championnat
   bool amicalCetteSemaine = false;
   int treve = 0; // semaines de trêve à passer avant la prochaine journée
+  bool coupesEnAttente = false; // mon match de coupe de la semaine reste à jouer
+  final List<Depart> departs = []; // joueurs qui pensent partir
+  int toursDeparts = 0;
   bool stageFait = false; // un seul stage intensif par creux
   bool rallongeDemandee = false;
   final List<(int, int)> prets = []; // (id du joueur prêté, club d'accueil)
@@ -320,7 +330,7 @@ class Monde {
   bool get saisonFinie => semaine >= nbJournees;
 
   void message(String titre, String texte) {
-    messages.insert(0, Message(saison, semaine, titre, texte));
+    messages.insert(0, Message(saison, semaine, titre, texte, false, dateAnnee(dateEvenement(this))));
     if (messages.length > 250) messages.removeLast();
   }
 

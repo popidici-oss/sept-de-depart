@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'etat.dart';
+import 'modele/dates.dart';
 import 'modele/monde.dart';
 import 'modele/creation.dart';
 import 'ecrans/bureau.dart';
@@ -144,7 +145,7 @@ class _AccueilState extends State<Accueil> {
                             : '${parties[n]!.monClub.nom} — saison ${parties[n]!.saison}-${parties[n]!.saison + 1}'),
                         subtitle: parties[n] == null
                             ? null
-                            : Text('${parties[n]!.divisionDe(parties[n]!.monEquipe).nom}, journée ${parties[n]!.semaine}'),
+                            : Text('${parties[n]!.divisionDe(parties[n]!.monEquipe).nom}, ${dateAnnee(dateActuelle(parties[n]!))}'),
                         trailing: Wrap(spacing: 8, children: [
                           if (parties[n] != null)
                             FilledButton(onPressed: () => _ouvrir(n), child: const Text('Continuer')),
