@@ -351,6 +351,7 @@ void changerDeClub(Monde m, int club) {
   m.offresEmploi.clear();
   m.offres.clear();
   m.prets.clear();
+  m.stageFait = false;
   m.effectifDe(club);
   for (final e in m.pouleDe(m.monEquipe).equipes) {
     m.effectifDe(m.equipes[e].club);

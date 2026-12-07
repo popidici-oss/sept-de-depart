@@ -14,6 +14,36 @@ class MatchCalendrier {
   const MatchCalendrier(this.semaine, this.competition, this.tour, this.r, {this.gagne});
 }
 
+// Les trêves de la saison, placées entre deux journées de mon championnat.
+class Treve {
+  final String nom;
+  final int apres; // après cette journée
+  final int semaines;
+  const Treve(this.nom, this.apres, this.semaines);
+}
+
+List<Treve> trevesDe(Monde m) {
+  if (!m.place.containsKey(m.monEquipe)) return const [];
+  final n = m.pouleDe(m.monEquipe).journees.length;
+  if (n < 4) return const [];
+  return [
+    if (n >= 12) Treve('Trêve de la Toussaint', n ~/ 4, 2),
+    Treve('Trêve de Noël', n ~/ 2, 3),
+    if (n >= 12) Treve('Trêve de printemps', 3 * n ~/ 4, 2),
+  ];
+}
+
+Treve? treveEnCours(Monde m) => m.treve <= 0 ? null : trevesDe(m).where((t) => t.apres == m.semaine).firstOrNull ?? Treve('Trêve', m.semaine, m.treve);
+
+// Nombre de semaines sans aucun match devant moi (championnat et coupes).
+int semainesSansMatch(Monde m) {
+  if (m.prepa > 0) return m.prepa;
+  if (m.treve > 0) return m.treve;
+  if (m.saisonFinie || m.semaine == 0) return 0;
+  final prochain = monCalendrier(m).where((x) => x.semaine > m.semaine).map((x) => x.semaine).firstOrNull ?? m.nbJournees + 1;
+  return prochain - m.semaine - 1;
+}
+
 List<MatchCalendrier> monCalendrier(Monde m) {
   final moi = m.monEquipe;
   final res = <MatchCalendrier>[];

@@ -9,6 +9,7 @@ import 'extras.dart';
 import 'amateurs.dart';
 import 'supporters.dart';
 import 'europe.dart';
+import 'retours.dart';
 
 Map<String, dynamic> versJson(Monde m) => {
       'v': 1,
@@ -39,6 +40,7 @@ Map<String, dynamic> versJson(Monde m) => {
       'coupe': m.coupe?.versJson(),
       'histo': m.historique,
       'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee, 'prepa': m.prepa, 'acs': m.amicalCetteSemaine,
+      'ret': true, 'trv': m.treve, 'stg': m.stageFait,
       'prets': [for (final p in m.prets) [p.$1, p.$2]], 'actu': m.actualites, 'oe': m.offresEmploi,
       'suivis': m.suivis.toList(),
       'annonces': [for (final a in m.annonces) a.versJson()],
@@ -107,6 +109,8 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.amicaux = s['ami'] ?? 0;
   m.prepa = s['prepa'] ?? 0;
   m.amicalCetteSemaine = s['acs'] ?? false;
+  m.treve = s['trv'] ?? 0;
+  m.stageFait = s['stg'] ?? false;
   m.rallongeDemandee = s['ral'] ?? false;
   m.prets.addAll([for (final p in s['prets'] ?? []) (p[0] as int, p[1] as int)]);
   m.actualites.addAll(List<String>.from(s['actu'] ?? []));
@@ -118,6 +122,12 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.conflits.addAll([for (final k in s['conf'] ?? []) Conflit(k[0], k[1], k[2], k[3])]);
   m.europe.addAll([for (final c in s['eur'] ?? []) CoupeEurope.depuisJson(c)]);
   if (s['mission'] != null) m.mission = (s['mission'][0], s['mission'][1]);
+  if (s['ret'] == null) {
+    // Partie d'avant la version 19. Quoi qu'il arrive, la partie doit s'ouvrir.
+    try {
+      retrouverJoueurs(m);
+    } catch (_) {}
+  }
   return m;
 }
 

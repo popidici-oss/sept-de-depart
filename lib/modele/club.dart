@@ -292,6 +292,20 @@ const effetSeance = {
 // Nombre de séances collectives par semaine.
 int nbSeances(int niveau) => niveau <= 2 ? 6 : niveau <= 5 ? 4 : niveau <= 8 ? 3 : 2;
 
+// Les thèmes d'un stage intensif.
+const themesStage = <String, (String, List<Seance>)>{
+  'Physique': ('Vitesse, endurance, force. Un peu plus de risques de blessure.',
+      [Seance.endurance, Seance.musculation, Seance.vitesse, Seance.physique, Seance.duels, Seance.physique]),
+  'Attaque': ('Tir, gestes et style d\'attaque choisi.',
+      [Seance.automatismesAtt, Seance.tir, Seance.gestes, Seance.technique, Seance.automatismesAtt, Seance.contreAttaque]),
+  'Défense': ('Duels, gardiens et système de défense choisi.',
+      [Seance.automatismesDef, Seance.defense, Seance.duels, Seance.gardiens, Seance.automatismesDef, Seance.defense]),
+  'Cohésion': ('Vie de groupe : cohésion et moral, moins de progrès.',
+      [Seance.cohesion, Seance.opposition, Seance.tactique, Seance.cohesion, Seance.equilibre, Seance.opposition]),
+};
+
+int coutStage(int niveau) => (budgetTypique(niveau) * 0.025).round() ~/ 10 * 10;
+
 const semainesTypes = <String, List<Seance>>{
   'Équilibrée': [Seance.equilibre, Seance.automatismesAtt, Seance.automatismesDef, Seance.physique, Seance.tir, Seance.opposition],
   'Physique': [Seance.endurance, Seance.musculation, Seance.vitesse, Seance.physique, Seance.duels, Seance.recuperation],

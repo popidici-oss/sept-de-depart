@@ -158,6 +158,38 @@ void main() {
         }
       }
       final m = Jeu.monde!;
+      // Trêve et stage : la date reste entière, le bilan s'affiche.
+      final prepa = m.prepa;
+      m
+        ..prepa = 0
+        ..treve = 2
+        ..stageFait = false
+        ..monClub.solde = 5000;
+      await t.pumpWidget(appli(const Bureau()));
+      await photo('treve');
+      final date = find.textContaining('Saison ${m.saison}-${m.saison + 1} · ').first;
+      final bord = t.getRect(date).right;
+      expect(bord, lessThan(t.getRect(find.byIcon(Icons.screen_rotation)).left));
+      expect(t.renderObject<RenderParagraph>(find.descendant(of: date, matching: find.byType(RichText))).getMaxIntrinsicWidth(99),
+          lessThanOrEqualTo(t.getSize(date).width + 0.5));
+      await t.ensureVisible(find.text('Stage intensif'));
+      await t.pump();
+      await t.tap(find.text('Stage intensif'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      await photo('stage');
+      await t.tap(find.text('Cohésion').last);
+      await t.pump();
+      // Le bilan s'ouvre une fois la partie enregistrée.
+      for (var i = 0; i < 50 && find.text('Bilan du stage').evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.text('Bilan du stage'), findsOneWidget);
+      await photo('stagebilan');
+      expect(m.treve, 0);
+      m.prepa = prepa;
       m.monClub.tireurs7 = [for (final j in m.effectifDe(m.moi).where((j) => j.poste != Poste.gb).take(3)) (j.id, 2)];
       m.monClub.gardiens7 = [for (final j in m.effectifDe(m.moi).where((j) => j.poste == Poste.gb).take(2)) (j.id, 1)];
       await t.pumpWidget(appli(FicheJoueur(m.effectifDe(m.moi).first)));

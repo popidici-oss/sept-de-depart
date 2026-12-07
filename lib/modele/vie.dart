@@ -5,6 +5,7 @@ import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
 import 'creation.dart';
+import 'calendrier.dart';
 import 'extras.dart';
 import 'carriere.dart';
 import 'transferts.dart';
@@ -339,6 +340,94 @@ void semainePreparation(Monde m, Random r) {
   if (m.prepa == 0) m.message('Fin de la préparation', 'Le groupe est prêt. Le championnat peut commencer !');
 }
 
+// ------------------------------------------------------------------ trêves et stages intensifs
+
+// Une semaine de trêve : on se soigne, on souffle. Les adversaires récupèrent aussi.
+// Ni dépenses ni recettes : le budget de la saison est prévu pour les semaines de match.
+void _semaineDeTreve(Monde m, Random r, {double entrainement = 0}) {
+  final c = m.monClub;
+  if (entrainement > 0) entrainer(c, r, semaines: entrainement, bonus: m.niveauClub(m.moi) >= 6 ? 1.12 : 1);
+  for (final x in m.clubs) {
+    if (x.idx == m.moi || x.effectif != null) _blessuresEtForme(m, x, r, monClub: x.idx == m.moi);
+  }
+  _chantier(m);
+  m.treve--;
+}
+
+void passerTreve(Monde m, Random r, {bool repos = false}) {
+  m.effectifDe(m.moi);
+  while (m.treve > 0) {
+    _semaineDeTreve(m, r, entrainement: repos ? 0 : 0.5);
+    if (!repos) continue;
+    for (final j in m.monClub.effectif!.where((j) => j.disponible)) {
+      j.forme = min(100, j.forme + 10);
+      j.moral = min(100, j.moral + 3);
+    }
+  }
+}
+
+bool peutFaireStage(Monde m) => !m.stageFait && semainesSansMatch(m) >= 2;
+
+// Deux semaines : 3 jours de vacances, une semaine de stage, puis du repos. Renvoie le bilan.
+String stageIntensif(Monde m, String theme, Random r) {
+  final c = m.monClub;
+  final eff = m.effectifDe(m.moi);
+  final niv = m.niveauClub(m.moi);
+  final cout = coutStage(niv);
+  if (!peutFaireStage(m)) return 'Il faut au moins deux semaines sans match, et un seul stage par creux.';
+  if (c.solde < cout) return 'Le club ne peut pas payer ce stage ($cout €).';
+  final enTreve = m.treve > 0, enPrepa = m.prepa > 0;
+  c.solde -= cout;
+  // 1. Trois jours de vacances.
+  final presents = eff.where((j) => j.disponible).toList();
+  for (final j in presents) {
+    j.moral = min(100, j.moral + 4);
+    j.forme = min(100, j.forme + 6);
+  }
+  // 2. Le stage : le programme du thème remplace la semaine habituelle.
+  final points = eff.fold(0, (s, j) => s + j.a.fold(0, (x, y) => x + y));
+  final habituelles = [...c.seances];
+  c.seances = [...themesStage[theme]!.$2];
+  // Hors trêve, les deux semaines du calendrier comptent aussi leur entraînement habituel.
+  entrainer(c, r, semaines: enTreve ? 3 : 1, bonus: niv >= 6 ? 1.12 : 1);
+  travailTactique(c, match: false);
+  travailTactique(c, match: false);
+  c.seances = habituelles;
+  final gagnes = eff.fold(0, (s, j) => s + j.a.fold(0, (x, y) => x + y)) - points;
+  final groupe = theme == 'Cohésion';
+  c.cohesion = min(100, c.cohesion + (groupe ? 18 : 8));
+  final blesses = <Joueur>[];
+  for (final j in presents) {
+    if (groupe) j.moral = min(100, j.moral + 6);
+    // En préparation, le stage remet en jambes ; en saison, il fatigue (surtout les anciens).
+    j.forme = (j.forme + (enPrepa ? (theme == 'Physique' ? 8 : 4) : j.age >= 32 ? -24 : -16)).clamp(30, 100);
+    final risque = 0.012 * (1.5 - j.robustesse / 20) * j.fragilite * (1 - c.effet(Role.preparateur) * 0.4) *
+        (theme == 'Physique' ? 1.5 : groupe ? 0.5 : 1);
+    if (r.nextDouble() < risque) {
+      blesser(j, c, r, m);
+      blesses.add(j);
+    }
+  }
+  // 3. Le repos, jusqu'au bout des deux semaines.
+  for (var k = 0; k < 2; k++) {
+    if (enTreve) {
+      _semaineDeTreve(m, r);
+    } else if (enPrepa) {
+      semainePreparation(m, r);
+    } else {
+      semaineSuivante(m, r);
+    }
+  }
+  m.stageFait = true;
+  if (enTreve) passerTreve(m, r); // ce qui reste de la trêve : entraînement léger
+  final texte = 'Trois jours de vacances, une semaine de stage, puis du repos. Thème : ${theme.toLowerCase()}. Coût : $cout €.\n'
+      '${gagnes > 0 ? 'Points de qualités gagnés par le groupe : $gagnes' : 'Pas encore de point gagné, mais des progrès en cours'}. '
+      'Cohésion : ${c.cohesion} %.\n'
+      '${blesses.isEmpty ? 'Aucun blessé.' : 'Blessés pendant le stage : ${blesses.map((j) => j.complet).join(', ')}.'}';
+  m.message('Stage intensif : ${theme.toLowerCase()}', texte);
+  return texte;
+}
+
 // ------------------------------------------------------------------ avant le match
 
 // Prépare un match : les deux équipes, l'avantage du terrain, la fatigue du voyage.
@@ -368,6 +457,7 @@ Match preparerMatch(Monde m, int dom, int ext, Random r, {bool neutre = false}) 
 // Joue la semaine : mon match (déjà joué et passé en paramètre, ou simulé ici), les autres
 // matchs, puis l'entraînement, les blessures, la forme, le moral et les finances.
 void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
+  if (m.treve > 0) passerTreve(m, r); // trêve non réglée : entraînement léger
   m.semaine++;
   final moi = m.monEquipe;
   final maPoule = m.place.containsKey(moi) ? m.pouleDe(moi) : null;
@@ -386,6 +476,7 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
           enregistrerMatch(m, match, r);
           if (rc.concerne(moi)) {
             _apresMonMatch(m, rc, moi);
+            m.stageFait = false;
             final derby = estDerby(m, rc.dom, rc.ext);
             final domicile = rc.dom == moi;
             final spect = domicile
@@ -435,6 +526,12 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch}) {
   offresDesAutres(m, r);
   _financesSemaine(m, r);
   _chantier(m);
+  final treve = m.saisonFinie ? null : trevesDe(m).where((t) => t.apres == m.semaine).firstOrNull;
+  if (treve != null) {
+    m.treve = treve.semaines;
+    m.stageFait = false;
+    m.message(treve.nom, '${treve.semaines} semaines sans match. Depuis l\'accueil, choisis : stage intensif, entraînement léger ou repos.');
+  }
   if (m.semaine == 1 || m.semaine == (m.nbJournees ~/ 2)) _versementsSponsors(m);
   if (m.semaine == m.nbJournees - 4) {
     final fins = m.effectifDe(m.moi).where((j) => j.salaire > 0 && j.finContrat <= m.saison).toList();
@@ -498,7 +595,7 @@ void _blessuresEtForme(Monde m, Club c, Random r, {bool monClub = false}) {
         (prog == Programme.prevention ? 0.5 : prog == Programme.allege ? 0.7 : prog == Programme.doubleSeance ? 1.6 : 1);
     if (r.nextDouble() < risque) blesser(j, c, r, m);
     // Moral : le temps de jeu compte (selon la personnalité).
-    if (monClub && m.semaine > 4) {
+    if (monClub && m.semaine > 4 && m.treve == 0) {
       final attendu = j.note >= _noteTitulaire(eff, j.poste) - 0.5;
       final joue = j.reserve || j.matchs >= (m.semaine - 1) * 0.5;
       if (attendu && !joue) j.moral = max(0, j.moral - (3 * j.infoP.moralBanc).round());
@@ -613,6 +710,9 @@ Bilan finDeSaison(Monde m, Random r) {
     bilan.lignes.add('Descente… La saison prochaine : ${m.divisionDe(m.monEquipe).nom}.');
     m.confiance = max(0, m.confiance - 20);
   }
+  for (final j in m.libres) {
+    j.age++;
+  }
   // 3. Les joueurs : âge, progrès des autres clubs, retraites, contrats, jeunes.
   for (final c in m.clubs) {
     final eff = c.effectif;
@@ -627,14 +727,14 @@ Bilan finDeSaison(Monde m, Random r) {
       if (_prendSaRetraite(j, niv, r)) {
         eff.remove(j);
         _retraite(m, c, j, r, bilan);
-      } else if (c.idx == m.moi && niv >= 6) {
-        // Amateur : il reprend sa licence, sauf s'il est malheureux (ou s'il part, simplement).
-        if (j.moral < 35 || r.nextDouble() < 0.06) {
+      } else if (c.idx == m.moi && (niv >= 6 || j.salaire == 0)) {
+        // Amateur : il reprend sa licence, sauf s'il déménage.
+        // Un joueur à qui le club a trouvé un travail reste.
+        j.finContrat = max(j.finContrat, m.saison + 1);
+        if (!j.emploi && r.nextDouble() < 0.06) {
           eff.remove(j);
           m.libres.add(j);
-          bilan.lignes.add(j.moral < 35
-              ? '${j.complet}, mécontent de son temps de jeu, ne reprend pas sa licence.'
-              : '${j.complet} déménage pour raisons personnelles et quitte le club.');
+          bilan.lignes.add('${j.complet} déménage pour raisons personnelles et quitte le club.');
         }
       } else if (j.finContrat <= m.saison) {
         if (c.idx == m.moi) {
@@ -649,9 +749,6 @@ Bilan finDeSaison(Monde m, Random r) {
       j.remiseAZeroSaison();
     }
     jeunesQuiMontent(m, c, niv, r, bilan.lignes);
-  }
-  for (final j in m.libres) {
-    j.age++;
   }
   m.libres.removeWhere((j) => j.age > 36 || r.nextDouble() < 0.15);
   // Nouveaux joueurs libres pour garder un marché vivant.
@@ -677,6 +774,8 @@ Bilan finDeSaison(Monde m, Random r) {
   m.offres.clear();
   m.amicaux = 0;
   m.prepa = 6;
+  m.treve = 0;
+  m.stageFait = false;
   m.amicalCetteSemaine = false;
   m.rallongeDemandee = false;
   // Retour de vacances : la forme est à reconstruire.

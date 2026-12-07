@@ -238,7 +238,7 @@ String pluralJeunes(int n) => n > 1 ? '$n jeunes' : 'Un jeune';
 // ------------------------------------------------------------------ mutations professionnelles
 
 // Chez les amateurs, le handball n'est pas le métier : un employeur peut muter un joueur
-// loin du club, en pleine saison. Un emploi trouvé par le club protège un peu.
+// loin du club, en pleine saison. Celui à qui le club a trouvé un travail reste.
 void mutationsProfessionnelles(Monde m, Random r) {
   final niv = m.niveauClub(m.moi);
   if (niv < 3 || m.semaine < 2) return;
@@ -246,8 +246,8 @@ void mutationsProfessionnelles(Monde m, Random r) {
   final eff = c.effectif!;
   final base = niv >= 6 ? 0.0026 : 0.0010;
   for (final j in [...eff]) {
-    if (j.age < 21 || j.age > 38) continue;
-    if (r.nextDouble() >= base * (j.emploi ? 0.3 : 1)) continue;
+    if (j.age < 21 || j.age > 38 || j.emploi) continue;
+    if (r.nextDouble() >= base) continue;
     // Une destination lointaine.
     final loin = [
       for (final o in m.clubs)

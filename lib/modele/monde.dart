@@ -196,6 +196,8 @@ class Monde {
   int amicaux = 0; // matchs amicaux joués cette avant-saison
   int prepa = 4; // semaines de préparation restantes avant la reprise du championnat
   bool amicalCetteSemaine = false;
+  int treve = 0; // semaines de trêve à passer avant la prochaine journée
+  bool stageFait = false; // un seul stage intensif par creux
   bool rallongeDemandee = false;
   final List<(int, int)> prets = []; // (id du joueur prêté, club d'accueil)
   final List<String> actualites = [];

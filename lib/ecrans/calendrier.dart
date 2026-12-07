@@ -43,15 +43,29 @@ class _CalendrierState extends State<Calendrier> {
   @override
   Widget build(BuildContext context) {
     final m = widget.m, moi = m.monEquipe;
-    final matchs = monCalendrier(m);
+    final rencontres = monCalendrier(m);
+    // Les trêves s'intercalent après les matchs de leur semaine.
+    final matchs = <Object>[...rencontres];
+    for (final t in trevesDe(m)) {
+      final i = matchs.indexWhere((x) => x is MatchCalendrier && x.semaine > t.apres);
+      matchs.insert(i < 0 ? matchs.length : i, t);
+    }
     final etroit = ecranEtroit(context);
     final hauteur = etroit ? 54.0 : 34.0;
-    final prochain = matchs.indexWhere((x) => x.r == null || !x.r!.jouee);
+    final prochain = matchs.indexWhere((x) => x is MatchCalendrier && (x.r == null || !x.r!.jouee));
     // On ouvre sur le prochain match, avec les deux derniers résultats au-dessus.
     _defile ??= ScrollController(initialScrollOffset: prochain > 2 ? (prochain - 2) * hauteur : 0);
 
     Widget ligne(int i) {
       final x = matchs[i];
+      if (x is Treve) {
+        return Container(
+          color: const Color(0xFF24452F),
+          alignment: Alignment.center,
+          child: texteCellule('${x.nom} : ${x.semaines} semaines sans match', gras: true),
+        );
+      }
+      x as MatchCalendrier;
       final r = x.r;
       final domicile = r?.dom == moi;
       final adv = r == null ? 'Adversaire à tirer au sort' : m.nomEquipe(domicile ? r.ext : r.dom);

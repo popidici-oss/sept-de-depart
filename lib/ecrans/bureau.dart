@@ -96,15 +96,21 @@ class _BureauState extends State<Bureau> {
         title: Row(children: [
           pastille(couleurClub(c), rayon: 8),
           const SizedBox(width: 10),
-          Flexible(child: Lien(() => ouvrirClub(context, m.moi), Text(c.nom, overflow: TextOverflow.ellipsis))),
+          Flexible(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Lien(() => ouvrirClub(context, m.moi), Text(c.nom, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              if (etroit) Text(_date, maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 13, color: Colors.white70)),
+            ]),
+          ),
           if (!etroit) ...[
             const SizedBox(width: 14),
             Flexible(
-              child: Text('${m.divisionDe(m.monEquipe).nom} · saison ${m.saison}-${m.saison + 1} · '
-                  '${m.semaine == 0 ? 'avant-saison' : 'journée ${m.semaine}'}',
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, color: Colors.white70)),
+              child: Text(m.divisionDe(m.monEquipe).nom,
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Colors.white70)),
             ),
+            const SizedBox(width: 10),
+            // La date n'est jamais coupée : ce sont les noms qui se raccourcissent.
+            Text(_date, maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 14, color: Colors.white)),
           ],
         ]),
       ),
@@ -151,6 +157,53 @@ class _BureauState extends State<Bureau> {
     );
   }
 
+  String get _date => 'Saison ${m.saison}-${m.saison + 1} · '
+      '${treveEnCours(m)?.nom.toLowerCase().replaceFirst('toussaint', 'Toussaint').replaceFirst('noël', 'Noël') ?? (m.semaine == 0 ? 'avant-saison' : 'journée ${m.semaine}')}';
+
+  // Choix du thème d'un stage intensif.
+  Future<void> _stage() async {
+    final cout = coutStage(m.niveauClub(m.moi));
+    if (c.solde < cout) {
+      await information(context, 'Pas assez d\'argent', 'Un stage coûte ${euros(cout)} et le club a ${euros(c.solde)}.');
+      return;
+    }
+    final theme = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        titlePadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        title: Text('Stage intensif (${euros(cout)})', style: Theme.of(ctx).textTheme.titleLarge),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            child: Text('Deux semaines : 3 jours de vacances, une semaine de stage, puis du repos.', style: TextStyle(color: Colors.white70)),
+          ),
+          for (final t in themesStage.entries)
+            SimpleDialogOption(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              onPressed: () => Navigator.pop(ctx, t.key),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t.key, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.amber)),
+                Text(t.value.$1, style: const TextStyle(fontSize: 13)),
+              ]),
+            ),
+        ],
+      ),
+    );
+    if (theme == null || !mounted) return;
+    final bilan = stageIntensif(m, theme, Jeu.r);
+    setState(() {});
+    sauver();
+    await information(context, 'Bilan du stage', bilan);
+  }
+
+  Future<void> _passerTreve(bool repos) async {
+    passerTreve(m, Jeu.r, repos: repos);
+    setState(() {});
+    await sauver();
+  }
+
   // ================================================================ accueil
 
   Widget _accueil() {
@@ -183,6 +236,10 @@ class _BureauState extends State<Bureau> {
     if (prochaine <= p.journees.length) {
       aVenir = p.journees[prochaine - 1].where((x) => x.concerne(m.monEquipe)).firstOrNull;
     }
+    final treve = treveEnCours(m);
+    final stage = (m.prepa > 0 || aVenir == null) && peutFaireStage(m);
+    Widget boutonStage() => OutlinedButton.icon(
+        onPressed: occupe ? null : _stage, icon: const Icon(Icons.cabin, size: 18), label: const Text('Stage intensif'));
     final nonLus = m.messages.where((x) => !x.lu).length;
     final gauche = <Widget>[
       carte([
@@ -190,6 +247,8 @@ class _BureauState extends State<Bureau> {
             ? 'Préparation de reprise : encore ${pluriel(m.prepa, 'semaine')}'
             : m.saisonFinie
                 ? 'Saison terminée'
+                : treve != null
+                ? '${treve.nom} : ${pluriel(m.treve, 'semaine')} sans match'
                 : (aVenir == null ? 'Semaine sans match' : 'Prochain match')),
         if (aVenir != null) _affiche(aVenir, prochaine),
         if (m.saisonFinie) const Text('Tous les matchs sont joués. Place au bilan !'),
@@ -220,13 +279,19 @@ class _BureauState extends State<Bureau> {
                     },
               child: const Text('Passer la préparation'),
             ),
+            if (stage) boutonStage(),
           ] else if (m.saisonFinie)
             FilledButton.icon(
               onPressed: occupe ? null : _finDeSaison,
               icon: const Icon(Icons.emoji_events),
               label: const Text('Terminer la saison'),
             )
-          else if (aVenir != null) ...[
+          else if (treve != null) ...[
+            FilledButton.icon(
+                onPressed: occupe ? null : _stage, icon: const Icon(Icons.cabin, size: 18), label: const Text('Stage intensif')),
+            OutlinedButton(onPressed: occupe ? null : () => _passerTreve(false), child: const Text('Entraînement léger')),
+            OutlinedButton(onPressed: occupe ? null : () => _passerTreve(true), child: const Text('Repos complet')),
+          ] else if (aVenir != null) ...[
             FilledButton.icon(
               onPressed: occupe ? null : () => _jouer(true),
               icon: const Icon(Icons.play_arrow),
@@ -237,12 +302,14 @@ class _BureauState extends State<Bureau> {
               icon: const Icon(Icons.fast_forward),
               label: const Text('Résultat direct'),
             ),
-          ] else
+          ] else ...[
             FilledButton.icon(
               onPressed: occupe ? null : () => _jouer(false),
               icon: const Icon(Icons.skip_next),
               label: Text(m.semaine == 0 ? 'Commencer la saison' : 'Semaine suivante'),
             ),
+            if (stage) boutonStage(),
+          ],
         ]),
         if (aVenir != null) ...[
           const SizedBox(height: 6),
