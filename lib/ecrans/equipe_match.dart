@@ -7,6 +7,7 @@ import '../moteur.dart';
 import '../orientation.dart';
 import '../theme.dart';
 import 'commun.dart';
+import 'liens.dart';
 import 'stats.dart';
 import 'tableau.dart';
 
@@ -213,13 +214,17 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
               Padding(
                 padding: const EdgeInsets.only(left: 8, right: 8, bottom: 3),
                 child: Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (choisi != null)
+                  if (choisi != null) ...[
+                    OutlinedButton(
+                        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                        onPressed: () => ouvrirJoueur(context, choisi!, consultation: true),
+                        child: const Text('Fiche')),
                     for (final (d, t) in const [(Discours.feliciter, 'Féliciter'), (Discours.recadrer, 'Remonter les bretelles')])
                       OutlinedButton(
                           style: const ButtonStyle(visualDensity: VisualDensity.compact),
                           onPressed: m.peutParler(choisi!) ? () => _parler(choisi!, d) : null,
-                          child: Text(t))
-                  else if (widget.regler7m != null)
+                          child: Text(t)),
+                  ] else if (widget.regler7m != null)
                     OutlinedButton(
                         style: const ButtonStyle(visualDensity: VisualDensity.compact),
                         onPressed: widget.regler7m,

@@ -4,6 +4,7 @@ import '../modele/calendrier.dart';
 import '../modele/monde.dart';
 import '../theme.dart';
 import 'commun.dart';
+import 'liens.dart';
 import 'tableau.dart';
 
 const _styles = {
@@ -74,7 +75,8 @@ class _CalendrierState extends State<Calendrier> {
       } else if (i == prochain) {
         fin = SizedBox(width: 92, child: texteCellule('Prochain', gras: true, couleur: Colors.amber));
       }
-      final nom = texteCellule(adv, gras: r != null, couleur: r == null ? Colors.white60 : null, align: TextAlign.left);
+      final texteNom = texteCellule(adv, gras: r != null, couleur: r == null ? Colors.white60 : null, align: TextAlign.left);
+      final nom = r == null ? texteNom : Lien.equipe(context, m, domicile ? r.ext : r.dom, texteNom);
       final tour = texteCellule(x.tour, couleur: Colors.white70, align: TextAlign.left);
       return Container(
         decoration: BoxDecoration(

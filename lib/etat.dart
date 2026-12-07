@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'modele/monde.dart';
@@ -12,6 +13,7 @@ class Jeu {
   static Monde? monde;
   static int emplacement = 1; // 1, 2 ou 3
   static final r = Random();
+  static final change = ValueNotifier(0); // une fiche a pu modifier la partie : le bureau se redessine
 
   static Future<Map<String, dynamic>> fixe() async =>
       _fixe ??= jsonDecode(await rootBundle.loadString('assets/monde.json'));

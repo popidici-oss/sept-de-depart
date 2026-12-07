@@ -21,11 +21,11 @@ List<Joueur> feuilleDe(Monde m, int c) {
   final club = m.clubs[c];
   final taille = tailleFeuille(m.niveauClub(c));
   final choisis = <Joueur>[];
-  // D'abord les titulaires choisis par l'entraîneur, leurs relais et les premiers spécialistes des 7 m, puis deux joueurs par poste, puis le reste.
+  // D'abord les titulaires choisis par l'entraîneur, leurs relais, les défenseurs des rotations et les premiers spécialistes des 7 m, puis deux joueurs par poste, puis le reste.
   final specialistes7 = [
     for (final l in [club.tireurs7, club.gardiens7]) ...l.map((x) => x.$1).where((id) => eff.any((j) => j.id == id)).take(1)
   ];
-  for (final id in [...club.titulaires, for (final v in club.partage.values) v.$1, ...specialistes7]) {
+  for (final id in [...club.titulaires, for (final v in club.partage.values) v.$1, if (!club.rotationsAuto) ...club.rotations.values, ...specialistes7]) {
     final j = eff.where((x) => x.id == id).firstOrNull;
     if (j != null && !choisis.contains(j)) choisis.add(j);
   }
@@ -115,6 +115,13 @@ Camp campDe(Monde m, int c) {
       poids: poidsCollectif(niv),
       vivacite: niv <= 2 ? 1.1 : niv <= 5 ? 1.03 : 1.0);
   regler7m(camp, club);
+  if (!club.rotationsAuto) {
+    camp.enDefense.clear();
+    club.rotations.forEach((p, id) {
+      final j = f.where((x) => x.id == id).firstOrNull;
+      if (j != null && j.poste != Poste.gb) camp.enDefense[p] = j;
+    });
+  }
   club.partage.forEach((p, v) {
     final tit = camp.terrain[p];
     final dbl = f.where((j) => j.id == v.$1).firstOrNull;

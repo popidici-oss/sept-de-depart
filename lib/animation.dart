@@ -243,8 +243,8 @@ class Lecteur {
       ..clear()
       ..addAll(tA.where((j) => !absents.contains(j)))
       ..addAll(tD.where((j) => !absents.contains(j)));
-    final postesA = {for (final e in campA.terrain.entries) e.value: e.key};
-    final postesD = {for (final e in campD.terrain.entries) e.value: e.key};
+    final postesA = {for (final e in campA.enDefense.entries) e.value: e.key, for (final e in campA.terrain.entries) e.value: e.key};
+    final postesD = {for (final e in campD.enDefense.entries) e.value: e.key, for (final e in campD.terrain.entries) e.value: e.key};
     final vBalle = tient == null || tient.poste == Poste.gb ? 10.0 : (_attaque[postesA[tient] ?? tient.poste]?.$2 ?? 10.0);
     for (final j in tA) {
       if (absents.contains(j)) continue;

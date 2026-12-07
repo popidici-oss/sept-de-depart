@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sept_de_depart/ecrans/bureau.dart';
 import 'package:sept_de_depart/ecrans/ecran_match.dart';
 import 'package:sept_de_depart/ecrans/edition.dart';
+import 'package:sept_de_depart/ecrans/fiche_club.dart';
 import 'package:sept_de_depart/ecrans/fiche_joueur.dart';
 import 'package:sept_de_depart/etat.dart';
 import 'package:sept_de_depart/modele/creation.dart';
@@ -87,6 +88,29 @@ void main() {
           await photo('stats');
           await t.tap(find.text('Général'));
           await t.pump();
+        }
+        if (i == 2) {
+          final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+          await t.scrollUntilVisible(find.text('Laisser faire le staff'), 150, scrollable: page);
+          await t.ensureVisible(find.text('Laisser faire le staff'));
+          await t.pump();
+          if (Jeu.monde!.monClub.rotationsAuto) await t.tap(find.text('Laisser faire le staff'));
+          await t.pump(const Duration(milliseconds: 400));
+          expect(Jeu.monde!.monClub.rotationsAuto, isFalse);
+          await photo('rotations');
+        }
+        if (i == 7) {
+          // Le nom d'un club ouvre sa fiche ; un joueur de ce club ouvre la sienne.
+          final mo = Jeu.monde!;
+          final autre = mo.classement(mo.pouleDe(mo.monEquipe)).firstWhere((l) => l.equipe != mo.monEquipe).equipe;
+          await t.tap(find.text(mo.nomEquipe(autre)).first);
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 600));
+          expect(find.byType(FicheClub), findsOneWidget);
+          await photo('club');
+          await t.pageBack();
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 600));
         }
         if (i == 3) {
           await t.tap(find.text('Physique').first);

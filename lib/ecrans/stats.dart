@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../moteur.dart';
 import '../orientation.dart';
 import '../theme.dart';
+import 'liens.dart';
 import 'tableau.dart';
 
 class LigneStats {
@@ -154,7 +155,7 @@ class StatsMatch extends StatelessWidget {
                   ]),
                 ),
             ]),
-            for (final c in [m.a, m.b]) TableauStats(lignes(c), saison: false),
+            for (final c in [m.a, m.b]) TableauStats(lignes(c), saison: false, toucher: (j) => ouvrirJoueur(context, j, consultation: true)),
           ]),
         ),
       ),

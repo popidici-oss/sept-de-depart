@@ -217,6 +217,8 @@ List<Joueur> _apercu(Monde m, Club c) => _apercus.putIfAbsent(c.idx, () {
       return genererEffectif(Random(c.graine), base, niv, m.saison, c);
     });
 
+List<Joueur> effectifVisible(Monde m, Club c) => c.effectif ?? _apercu(m, c);
+
 // Quand on veut recruter un joueur d'un club « aperçu », le club devient réel.
 void toucher(Monde m, Club c) {
   if (c.effectif == null) {

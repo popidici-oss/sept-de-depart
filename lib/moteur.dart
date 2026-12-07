@@ -31,9 +31,8 @@ class Camp {
   bool manuel = false;
   final List<(Joueur, Joueur)> enAttente = []; // changements demandés, faits à la prochaine attaque placée
   final Set<Poste> imposes = {}; // changements imposés : le staff n'y touche plus
-  // Spécialiste défensif : il entre à chaque défense à la place d'un attaquant.
-  Joueur? specialiste;
-  Poste? remplaceEnDefense;
+  // Rotations attaque / défense : des défenseurs entrent à chaque défense à la place d'attaquants.
+  final Map<Poste, Joueur> enDefense = {}; // poste -> joueur qui défend à la place de l'attaquant
   int jaunes = 0; // avertissements de l'équipe (3 au maximum)
   Camp(this.nom, this.couleur, this.feuille, this.tactique,
       {List<Joueur>? titulaires, this.cohesion = 0.7, this.maitriseDef = 0.6,
@@ -49,7 +48,6 @@ class Camp {
     final defs = feuille.where((j) => j.poste == Poste.def && !terrain.values.contains(j)).toList()
       ..sort((x, y) => y.defense.compareTo(x.defense));
     if (defs.isNotEmpty) {
-      specialiste = defs.first;
       // Il remplace en défense l'arrière ou l'ailier le moins bon défenseur.
       Poste? pire;
       var min = 99.0;
@@ -60,7 +58,7 @@ class Camp {
           pire = p;
         }
       }
-      remplaceEnDefense = pire;
+      if (pire != null) enDefense[pire] = defs.first;
     }
   }
 
@@ -81,14 +79,16 @@ class Camp {
 
   Joueur get gardien => terrain[Poste.gb] ?? feuille.first;
 
-  // Les 6 défenseurs de champ (avec le spécialiste à la place prévue).
+  // Les 6 défenseurs de champ (avec les rotations prévues).
   List<Joueur> defenseursDeChamp(Set<Joueur> indisponibles) {
     final l = champ;
-    final s = specialiste, p = remplaceEnDefense;
-    if (s != null && p != null && !indisponibles.contains(s) && terrain[p] != null && !l.contains(s)) {
-      final i = l.indexOf(terrain[p]!);
+    enDefense.forEach((p, s) {
+      final x = terrain[p];
+      // Un attaquant exclu n'est pas remplacé : son équipe joue à un de moins.
+      if (x == null || indisponibles.contains(x) || indisponibles.contains(s) || l.contains(s)) return;
+      final i = l.indexOf(x);
       if (i >= 0) l[i] = s;
-    }
+    });
     return l;
   }
   List<Joueur> get champ =>
@@ -429,7 +429,7 @@ class Match {
         changements.add('${voulu.court} remplace ${actuel.court}');
       }
     }
-    final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2]};
+    final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2], ...c.enDefense.values};
     for (final p in ordrePostes) {
       if (c.partage.containsKey(p) || c.imposes.contains(p)) continue;
       final j = c.terrain[p];
@@ -455,12 +455,14 @@ class Match {
         : (rythme == Rythme.lent ? 28 : rythme == Rythme.rapide ? 18 : 22) + r.nextDouble() * 26;
     final fin = min(t + duree / ((a.vivacite + b.vivacite) / 2), limite);
     final absents = _exclusions.keys.toSet();
-    final chg = [...demandes, _rotations(A, fin - t, absents, defend: false), _rotations(D, fin - t, absents, defend: true)]
+    final chg = [...demandes, _rotations(A, fin - t, absents, defend: contre), _rotations(D, fin - t, absents, defend: !contre)]
         .whereType<String>()
         .join(' ; ');
     var type = contre ? TypeAttaque.contreAttaque : TypeAttaque.placee;
-    final attaquants = A.champ.where((j) => !absents.contains(j)).toList();
-    final defenseurs = D.defenseursDeChamp({...absents, ...blesses, ...disqualifies}).where((j) => !absents.contains(j)).toList();
+    // Sur une contre-attaque, personne n'a le temps de changer : les défenseurs attaquent et l'inverse.
+    final hors = {...absents, ...blesses, ...disqualifies};
+    final attaquants = (contre ? A.defenseursDeChamp(hors) : A.champ).where((j) => !absents.contains(j)).toList();
+    final defenseurs = (contre ? D.champ : D.defenseursDeChamp(hors)).where((j) => !absents.contains(j)).toList();
     var gb = D.gardien;
     Joueur? gardien7;
     final scoreA_ = ia == 0 ? scoreA : scoreB, scoreD_ = ia == 0 ? scoreB : scoreA;
@@ -562,7 +564,7 @@ class Match {
           texteExcl = '${minute(t + duree * 0.4)} CARTON ROUGE direct pour ${exclu.court} (${D.nom}) : '
               '${_hasard(const ['faute dangereuse sur un joueur en suspension', 'coup au visage', 'poussette dans le dos en pleine course'])}. Son équipe joue 2 minutes à un de moins.';
         }
-        final place = D.remplaceEnDefense, sorti = D.terrain[place];
+        final place = D.enDefense.entries.where((e) => e.value == exclu).firstOrNull?.key, sorti = D.terrain[place];
         if (!D.terrain.values.contains(exclu) && place != null && sorti != null) {
           D.terrain[place] = exclu;
           _aRendre[exclu] = (D, place, sorti);
@@ -812,11 +814,11 @@ class Match {
     }
     List<Joueur> ordre(Camp c) {
       final l = [for (final p in ordrePostes) if (c.terrain[p] != null) c.terrain[p]!];
-      final sorti = c.terrain[c.remplaceEnDefense];
-      if (c == D && c.specialiste != null && sorti != null && !l.contains(c.specialiste) && defenseurs.contains(c.specialiste)) {
-        final i = l.indexOf(sorti);
-        if (i >= 0) l[i] = c.specialiste!;
-      }
+      final presents = c == D ? defenseurs : attaquants;
+      c.enDefense.forEach((p, s) {
+        final i = c.terrain[p] == null ? -1 : l.indexOf(c.terrain[p]!);
+        if (i >= 0 && !l.contains(s) && presents.contains(s)) l[i] = s;
+      });
       return l;
     }
     final pos = Possession(

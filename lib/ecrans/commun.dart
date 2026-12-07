@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../modele/joueur.dart';
 import '../theme.dart';
+import 'liens.dart';
 
 String pluriel(int n, String mot) => '$n $mot${n > 1 ? 's' : ''}';
 
@@ -33,7 +34,7 @@ Future<void> information(BuildContext context, String titre, String texte) => sh
       context: context,
       builder: (c) => AlertDialog(
         title: Text(titre),
-        content: SingleChildScrollView(child: Text(texte)),
+        content: SingleChildScrollView(child: TexteLie(texte)),
         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
       ),
     );

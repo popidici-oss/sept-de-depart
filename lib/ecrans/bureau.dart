@@ -18,6 +18,7 @@ import '../orientation.dart';
 import '../theme.dart';
 import 'calendrier.dart';
 import 'commun.dart';
+import 'liens.dart';
 import 'stats.dart';
 import 'tableau.dart';
 import 'fiche_joueur.dart';
@@ -54,6 +55,18 @@ class _BureauState extends State<Bureau> {
 
   void maj() => setState(() {});
 
+  @override
+  void initState() {
+    super.initState();
+    Jeu.change.addListener(maj);
+  }
+
+  @override
+  void dispose() {
+    Jeu.change.removeListener(maj);
+    super.dispose();
+  }
+
   Future<void> sauver() => Jeu.sauver();
 
   @override
@@ -83,7 +96,7 @@ class _BureauState extends State<Bureau> {
         title: Row(children: [
           pastille(couleurClub(c), rayon: 8),
           const SizedBox(width: 10),
-          Flexible(child: Text(c.nom, overflow: TextOverflow.ellipsis)),
+          Flexible(child: Lien(() => ouvrirClub(context, m.moi), Text(c.nom, overflow: TextOverflow.ellipsis))),
           if (!etroit) ...[
             const SizedBox(width: 14),
             Flexible(
@@ -286,7 +299,7 @@ class _BureauState extends State<Bureau> {
       if (m.actualites.isNotEmpty)
         carte([
           titre(context, 'Actualités'),
-          for (final a in m.actualites.take(8)) Text(a, style: const TextStyle(fontSize: 12)),
+          for (final a in m.actualites.take(8)) TexteLie(a, style: const TextStyle(fontSize: 12)),
         ]),
     ]);
     final droite = carte([
@@ -300,7 +313,7 @@ class _BureauState extends State<Bureau> {
           subtitle: Text('Saison ${msg.saison}, ${msg.semaine == 0 ? 'avant-saison' : 'journée ${msg.semaine}'}',
               style: const TextStyle(fontSize: 11)),
           onExpansionChanged: (_) => setState(() => msg.lu = true),
-          children: [Align(alignment: Alignment.centerLeft, child: Text(msg.texte)), const SizedBox(height: 8)],
+          children: [Align(alignment: Alignment.centerLeft, child: TexteLie(msg.texte)), const SizedBox(height: 8)],
         ),
     ]);
     return LayoutBuilder(builder: (_, bc) {
@@ -320,14 +333,14 @@ class _BureauState extends State<Bureau> {
       final cl = m.clubs[m.equipes[e].club];
       final p = m.pouleDe(e);
       final rang = m.classement(p).indexWhere((l) => l.equipe == e) + 1;
-      return Column(children: [
+      return Lien.equipe(context, m, e, Column(children: [
         pastille(couleurClub(cl), rayon: 12),
         const SizedBox(height: 6),
         Text(m.nomEquipe(e),
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.bold, color: e == m.monEquipe ? Colors.amber : null)),
         if (m.semaine > 0) Text('${rang == 1 ? '1er' : '${rang}e'} du classement', style: const TextStyle(fontSize: 12)),
-      ]);
+      ]));
     }
 
     return Column(children: [
@@ -377,7 +390,7 @@ class _BureauState extends State<Bureau> {
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text('${j.complet} — ${nomPoste[j.poste]}, ${j.age} ans, ${j.taille} cm'),
+            title: Lien(() => ouvrirJoueur(context, j, consultation: true), Text('${j.complet} — ${nomPoste[j.poste]}, ${j.age} ans, ${j.taille} cm')),
             subtitle: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               const Text('Niveau'),
               etoilesJoueur(j.note),
@@ -414,7 +427,7 @@ class _BureauState extends State<Bureau> {
   Widget _conflits() => carte([
         titre(context, 'Vie du vestiaire'),
         for (final k in [...m.conflits]) ...[
-          Text(k.texte),
+          TexteLie(k.texte),
           Wrap(spacing: 6, runSpacing: 4, children: [
             for (var i = 0; i < reponsesConflit(k).length; i++)
               OutlinedButton(
@@ -475,7 +488,7 @@ class _BureauState extends State<Bureau> {
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text(m.clubs[cl].nom),
+            title: Lien(() => ouvrirClub(context, cl), Text(m.clubs[cl].nom)),
             subtitle: Text('Niveau ${m.niveauClub(cl)}'),
             trailing: Wrap(spacing: 6, children: [
               TextButton(
@@ -520,7 +533,7 @@ class _BureauState extends State<Bureau> {
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text('${m.clubs[o.club].nom} veut ${eff.firstWhere((j) => j.id == o.joueur).complet}'),
+            title: TexteLie('${m.clubs[o.club].nom} veut ${eff.firstWhere((j) => j.id == o.joueur).complet}', joueurs: eff),
             subtitle: Text('Niveau ${m.niveauClub(o.club)} · propose ${euros(o.indemnite)}'),
             trailing: Wrap(spacing: 6, children: [
               TextButton(
@@ -555,7 +568,7 @@ class _BureauState extends State<Bureau> {
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
             SizedBox(width: 26, child: Text('${i + 1}')),
-            Expanded(child: Text(m.nomEquipe(cl[i].equipe), overflow: TextOverflow.ellipsis)),
+            Expanded(child: Lien.equipe(context, m, cl[i].equipe, Text(m.nomEquipe(cl[i].equipe), overflow: TextOverflow.ellipsis))),
             SizedBox(width: 30, child: Text('${cl[i].j}', textAlign: TextAlign.right)),
             SizedBox(width: 44, child: Text('${cl[i].diff > 0 ? '+' : ''}${cl[i].diff}', textAlign: TextAlign.right)),
             SizedBox(width: 36, child: Text('${cl[i].pts}', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold))),
@@ -632,11 +645,11 @@ class _BureauState extends State<Bureau> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(children: [
-        Expanded(child: Text(m.nomEquipe(x.dom), textAlign: TextAlign.right, style: st)),
+        Expanded(child: Lien.equipe(context, m, x.dom, Text(m.nomEquipe(x.dom), textAlign: TextAlign.right, style: st))),
         SizedBox(
             width: 70,
             child: Text(x.jouee ? '${x.bd} - ${x.be}' : '-', textAlign: TextAlign.center, style: st)),
-        Expanded(child: Text(m.nomEquipe(x.ext), style: st)),
+        Expanded(child: Lien.equipe(context, m, x.ext, Text(m.nomEquipe(x.ext), style: st))),
       ]),
     );
   }
@@ -665,7 +678,7 @@ class _BureauState extends State<Bureau> {
     String nb(num v) => v is int ? '$v' : v.toStringAsFixed(1);
     return carte([
       titre(context, nom),
-      for (final (j, cl) in l.take(5)) Text('${j.complet} (${cl.nom}) : ${nb(f(j))} $unite'),
+      for (final (j, cl) in l.take(5)) TexteLie('${j.complet} (${cl.nom}) : ${nb(f(j))} $unite', joueurs: [j]),
     ]);
   }
 
@@ -849,6 +862,54 @@ class _BureauState extends State<Bureau> {
           ]),
       ]),
       carte([
+        titre(context, 'Rotations attaque / défense'),
+        const Text('Un joueur attaque, un autre défend à sa place : ils s\'échangent à chaque changement de possession. '
+            'Sur une contre-attaque, pas le temps de changer : ceux qui sont sur le terrain y restent.',
+            style: TextStyle(fontSize: 12, color: Colors.white60)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Laisser faire le staff'),
+          subtitle: Text(
+              camp.enDefense.isEmpty
+                  ? 'Aucune rotation en ce moment.'
+                  : 'En ce moment : ${camp.enDefense.entries.map((e) => '${e.value.court} défend pour ${camp.terrain[e.key]?.court ?? '—'}').join(', ')}.',
+              style: const TextStyle(fontSize: 12)),
+          value: c.rotationsAuto,
+          onChanged: (v) => setState(() {
+            c.rotationsAuto = v;
+            // On part de ce que faisait le staff.
+            if (!v && c.rotations.isEmpty) c.rotations.addAll(camp.enDefense.map((p, j) => MapEntry(p, j.id)));
+            sauver();
+          }),
+        ),
+        if (!c.rotationsAuto)
+          for (final p in ordrePostes.skip(1))
+            ligneReglage(context, '${abrPoste[p]} : ${camp.terrain[p]?.court ?? '—'}', [
+              Expanded(
+                child: DropdownButton<int?>(
+                  key: ValueKey('rotation-${p.name}'),
+                  isExpanded: true,
+                  value: eff.any((j) => j.id == c.rotations[p] && j.poste != Poste.gb) ? c.rotations[p] : null,
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Il défend lui-même')),
+                    for (final j in eff.where((j) => j.id == c.rotations[p] || (j.poste != Poste.gb && j.disponible && !camp.terrain.values.contains(j))).toList()
+                      ..sort((a, b) => b.noteA(Poste.def).compareTo(a.noteA(Poste.def))))
+                      DropdownMenuItem(
+                          value: j.id,
+                          child: Text('Défend : ${j.court} (${abrPoste[j.poste]}, ${texteEtoiles(etoilesNiveau(j.noteA(Poste.def)))})',
+                              overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (id) => setState(() {
+                    c.rotations.removeWhere((q, x) => x == id || q == p);
+                    if (id != null) c.rotations[p] = id;
+                    sauver();
+                  }),
+                ),
+              ),
+            ]),
+      ]),
+      carte([
         titre(context, 'Rôles'),
         ligneReglage(context, 'Capitaine', [
           Expanded(
@@ -979,7 +1040,7 @@ class _BureauState extends State<Bureau> {
             final nom = Row(children: [
               SizedBox(width: 42, child: etiquettePoste(j.poste)),
               const SizedBox(width: 4),
-              Expanded(child: Text('${j.complet} (${j.age} ans)', style: const TextStyle(fontWeight: FontWeight.bold))),
+              Expanded(child: Lien(() => ouvrirJoueur(context, j), Text('${j.complet} (${j.age} ans)', style: const TextStyle(fontWeight: FontWeight.bold)))),
               SizedBox(width: 42, child: texteCellule('${j.forme}%', couleur: couleurPourcent(j.forme))),
             ]);
             final choix = DropdownButton<Object?>(
@@ -1150,11 +1211,11 @@ class _BureauState extends State<Bureau> {
         for (final i in Inst.values) _installation(i, niv),
       ]),
       if (c.palmares.isNotEmpty)
-        carte([titre(context, 'Palmarès'), for (final p in c.palmares) Text(p)]),
+        carte([titre(context, 'Palmarès'), for (final p in c.palmares) TexteLie(p)]),
       if (m.historique.isNotEmpty)
         carte([
           titre(context, 'Historique du handball français'),
-          for (final h in m.historique.reversed.take(60)) Text(h, style: const TextStyle(fontSize: 13)),
+          for (final h in m.historique.reversed.take(60)) TexteLie(h, style: const TextStyle(fontSize: 13)),
         ]),
     ]);
   }
@@ -1273,7 +1334,7 @@ class _BureauState extends State<Bureau> {
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(children: [
               SizedBox(width: 28, child: Text('${i + 1}')),
-              Expanded(child: Text(m.nomEquipe(cl[i].equipe))),
+              Expanded(child: Lien.equipe(context, m, cl[i].equipe, Text(m.nomEquipe(cl[i].equipe)))),
               SizedBox(width: 30, child: Text('${cl[i].j}', textAlign: TextAlign.right)),
               if (!ecranEtroit(context)) SizedBox(width: 30, child: Text('${cl[i].g}', textAlign: TextAlign.right)),
               if (!ecranEtroit(context)) SizedBox(width: 30, child: Text('${cl[i].n}', textAlign: TextAlign.right)),
@@ -1292,7 +1353,7 @@ class _BureauState extends State<Bureau> {
         carte([
           titre(context, 'Meilleurs buteurs'),
           for (final (j, cl) in buteurs.take(10))
-            Text('${j.complet} (${cl.nom}) : ${j.buts} buts en ${j.matchs} matchs'),
+            TexteLie('${j.complet} (${cl.nom}) : ${j.buts} buts en ${j.matchs} matchs', joueurs: [j]),
         ]),
       for (final (t, unite, f) in <(String, String, num Function(Joueur))>[
         ('Meilleurs passeurs', 'passes décisives', (j) => j.detail.passes),
@@ -1312,7 +1373,7 @@ class _BureauState extends State<Bureau> {
     final mesMatchs = [for (final t in cp.tours) ...t.where((x) => x.concerne(m.monEquipe))];
     return carte([
       titre(context, 'Coupe de France'),
-      Text(cp.restants.length == 1
+      TexteLie(cp.restants.length == 1
           ? 'Vainqueur : ${m.nomEquipe(cp.restants.first)}'
           : dedans
               ? 'Ton équipe est encore en course (${cp.restants.length} équipes qualifiées).'
@@ -1349,11 +1410,11 @@ class _BureauState extends State<Bureau> {
           Row(children: [
             SizedBox(width: 22, child: Text('${i + 1}')),
             Expanded(
-                child: Text(m.nomEquipe(cl[i].$1),
+                child: Lien.equipe(context, m, cl[i].$1, Text(m.nomEquipe(cl[i].$1),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontWeight: cl[i].$1 == moi ? FontWeight.bold : null,
-                        color: i < 2 && ce.etape >= 6 ? Colors.greenAccent : null))),
+                        color: i < 2 && ce.etape >= 6 ? Colors.greenAccent : null)))),
             SizedBox(width: 28, child: Text('${cl[i].$5}', textAlign: TextAlign.right)),
             SizedBox(width: 44, child: Text('${cl[i].$3 > 0 ? '+' : ''}${cl[i].$3}', textAlign: TextAlign.right)),
             SizedBox(width: 34, child: Text('${cl[i].$2}', textAlign: TextAlign.right, style: gras)),
@@ -1364,7 +1425,7 @@ class _BureauState extends State<Bureau> {
 
     return carte([
       titre(context, ce.nom),
-      Text(ce.restants.length == 1
+      TexteLie(ce.restants.length == 1
           ? 'Vainqueur : ${m.nomEquipe(ce.restants.first)}'
           : ce.enPoules
               ? 'Phase de poules : journée ${ce.etape} sur 6. Les deux premiers de chaque poule vont en quarts.'
@@ -1389,7 +1450,7 @@ class _BureauState extends State<Bureau> {
         const Text('Dernière manche :', style: gras),
         for (final x in ce.tours.last) _ligneResultat(x),
       ] else if (ce.groupes.isEmpty)
-        Text('Engagés : ${ce.restants.map((e) => m.nomEquipe(e)).join(', ')}', style: const TextStyle(fontSize: 12)),
+        TexteLie('Engagés : ${ce.restants.map((e) => m.nomEquipe(e)).join(', ')}', style: const TextStyle(fontSize: 12)),
     ]);
   }
 }
@@ -1448,7 +1509,7 @@ class _RecrutementState extends State<Recrutement> {
             (x) => Padding(padding: const EdgeInsets.only(left: 4), child: texteCellule(x.$1.complet, gras: true, align: TextAlign.left)),
             cle: (x) => x.$1.nom, decroissant: false, souple: true),
         Colonne('Âge', 'Âge', 32, 0, (x) => texteCellule('${x.$1.age}'), cle: (x) => x.$1.age, decroissant: false),
-        Colonne('Niveau', 'Niveau estimé (étoiles pâles : incertain)', 68, 0,
+        Colonne('Niveau', 'Niveau estimé (contours gris : incertain)', 68, 0,
             (x) => Center(child: etoilesJoueur(x.$1.note, flou: flou(m, x.$1), taille: 12.5)), cle: (x) => x.$1.noteEntiere),
         Colonne('Moy.', 'Note moyenne des matchs de la saison, sur 10', 38, 4,
             (x) => celluleMoyenne(x.$1.noteMoyenne, x.$1.matchs > 0), cle: (x) => x.$1.noteMoyenne),
@@ -1456,7 +1517,10 @@ class _RecrutementState extends State<Recrutement> {
         Colonne('Km', 'Distance de ton club', 44, 1, (x) => texteCellule('${km(x.$1)}'), cle: (x) => km(x.$1), decroissant: false),
         Colonne('Div.', 'Niveau du club (1 = élite)', 34, 3, (x) => texteCellule(x.$2 == null ? '-' : '${m.niveauClub(x.$2!.idx)}')),
         Colonne('Club', 'Club actuel', 150, 2,
-            (x) => texteCellule(x.$2?.nom ?? 'Sans club', couleur: Colors.white70, align: TextAlign.left),
+            (x) {
+              final t = texteCellule(x.$2?.nom ?? 'Sans club', couleur: Colors.white70, align: TextAlign.left);
+              return x.$2 == null ? t : Lien(() => ouvrirClub(context, x.$2!.idx), t);
+            },
             cle: (x) => x.$2?.nom ?? '', decroissant: false, souple: true),
       ],
     );
@@ -1542,7 +1606,7 @@ class _RecrutementState extends State<Recrutement> {
           onChanged: (v) => setState(() => ageMax = v!),
         ),
         FilledButton.icon(onPressed: _chercher, icon: const Icon(Icons.search), label: const Text('Chercher')),
-        Text('Étoiles pâles : niveau incertain. Précision de tes observateurs : ${['parfaite', 'bonne', 'moyenne', 'faible'][niveauFlou(m)]}',
+        Text('Contours gris : niveau incertain. Précision de tes observateurs : ${['parfaite', 'bonne', 'moyenne', 'faible'][niveauFlou(m)]}',
             style: const TextStyle(fontSize: 12, color: Colors.white54)),
       ]),
       const SizedBox(height: 6),

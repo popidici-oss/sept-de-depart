@@ -12,6 +12,7 @@ import '../mise_a_jour.dart' show garderEcranAllume;
 import '../orientation.dart';
 import 'commun.dart';
 import 'equipe_match.dart';
+import 'liens.dart';
 import 'sept_metres.dart';
 import 'stats.dart';
 import 'tableau.dart';
@@ -50,6 +51,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
   String? reaction;
 
   Camp get moi => m.eq(widget.moi);
+  late final _tous = [...m.a.feuille, ...m.b.feuille];
 
   @override
   void initState() {
@@ -196,7 +198,9 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         padding: EdgeInsets.symmetric(vertical: bas ? 0 : 8, horizontal: 12),
         child: Row(children: [
           Expanded(
-              child: Text(m.a.nom,
+              child: TexteLie(m.a.nom,
+                  consultation: true,
+                  colore: false,
                   textAlign: TextAlign.right,
                   maxLines: ecranEtroit(context) ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
@@ -206,7 +210,9 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
               style: TextStyle(fontSize: bas ? 24 : 30, fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
           SizedBox(width: ecranEtroit(context) ? 8 : 14),
           Expanded(
-              child: Text(m.b.nom,
+              child: TexteLie(m.b.nom,
+                  consultation: true,
+                  colore: false,
                   maxLines: ecranEtroit(context) ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: ecranEtroit(context) ? 13 : 18, color: lisible(cb), fontWeight: FontWeight.bold))),
@@ -309,7 +315,10 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
                 Padding(padding: const EdgeInsets.only(top: 5), child: CircleAvatar(radius: 4, backgroundColor: c)),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(an.texte,
+                  child: TexteLie(an.texte,
+                      key: ObjectKey(an),
+                      joueurs: _tous,
+                      consultation: true,
                       style: TextStyle(
                           fontWeight: an.important ? FontWeight.bold : null,
                           color: an.important ? null : Colors.white70,
@@ -374,7 +383,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
       padding: const EdgeInsets.all(12),
       child: ListView(children: [
         Text(l.attente ? 'Mi-temps' : 'Temps mort', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        Text('${m.a.nom} ${l.scoreA} - ${l.scoreB} ${m.b.nom}'),
+        TexteLie('${m.a.nom} ${l.scoreA} - ${l.scoreB} ${m.b.nom}', consultation: true),
         const SizedBox(height: 10),
         if (l.attente && !causerieMiTemps) SizedBox(height: 260, child: _causerie(false)),
         if (l.attente && causerieMiTemps && reaction != null)
@@ -427,14 +436,14 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         ..sort((x, y) => s[y]!.note(y).compareTo(s[x]!.note(x)));
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(e.nom, style: const TextStyle(fontWeight: FontWeight.bold))),
+          Expanded(child: TexteLie(e.nom, consultation: true, style: const TextStyle(fontWeight: FontWeight.bold))),
           Text('$score', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         ]),
         _ligneStats(null, 'Joueur', 'Buts', 'Note'),
         for (final j in l)
-          _ligneStats(j.poste, j.court,
+          Lien(() => ouvrirJoueur(context, j, consultation: true), _ligneStats(j.poste, j.court,
               j.poste == Poste.gb ? '${s[j]!.arrets}/${s[j]!.tirsCadresSubis} arr.' : '${s[j]!.buts}/${s[j]!.tirs}',
-              s[j]!.note(j).toStringAsFixed(1)),
+              s[j]!.note(j).toStringAsFixed(1))),
         const SizedBox(height: 10),
       ]);
     }
@@ -450,12 +459,13 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
           label: const Text('Statistiques détaillées'),
         ),
         Text('Mi-temps : ${m.miA} - ${m.miB}'),
-        if (m.blesses.isNotEmpty) Text('Blessés : ${m.blesses.map((j) => j.court).join(', ')}', style: const TextStyle(color: Colors.redAccent)),
+        if (m.blesses.isNotEmpty) TexteLie('Blessés : ${m.blesses.map((j) => j.court).join(', ')}', joueurs: _tous, consultation: true, style: const TextStyle(color: Colors.redAccent)),
         const SizedBox(height: 10),
         equipe(m.a, m.scoreA),
         equipe(m.b, m.scoreB),
         Card(
           child: ListTile(
+            onTap: () => ouvrirJoueur(context, homme, consultation: true),
             leading: const Icon(Icons.star, color: Colors.amber),
             title: Text('Homme du match : ${homme.complet}'),
             subtitle: Text('Note ${m.stats[homme]!.note(homme).toStringAsFixed(1)}'),

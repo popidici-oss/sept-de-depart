@@ -5,6 +5,7 @@ import '../modele/monde.dart';
 import '../moteur.dart' show Match;
 import '../orientation.dart';
 import 'commun.dart';
+import 'liens.dart';
 import 'stats.dart';
 
 class Reglage7m extends StatelessWidget {
@@ -37,7 +38,8 @@ class Reglage7m extends StatelessWidget {
             SizedBox(width: 20, child: Text('${rang + 1}.', style: const TextStyle(fontWeight: FontWeight.bold))),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(j.court, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Lien(() => ouvrirJoueur(context, j, consultation: match != null),
+                    Text(j.court, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold))),
                 Text(
                     '${qualites(j)}${saison == '-' ? '' : ' · saison $saison'}'
                     '${match == null ? '' : ' · ce match : ${match!.echecs7[j] ?? 0} $un${(match!.echecs7[j] ?? 0) > 1 ? 's' : ''}'}',

@@ -10,11 +10,13 @@ import '../modele/carriere.dart';
 import '../orientation.dart';
 import 'commun.dart';
 import 'edition.dart';
+import 'liens.dart';
 import 'stats.dart';
 
 class FicheJoueur extends StatefulWidget {
   final Joueur j;
-  const FicheJoueur(this.j, {super.key});
+  final bool consultation; // ouverte pendant un match : rien à modifier
+  const FicheJoueur(this.j, {super.key, this.consultation = false});
   @override
   State<FicheJoueur> createState() => _FicheJoueurState();
 }
@@ -22,13 +24,14 @@ class FicheJoueur extends StatefulWidget {
 class _FicheJoueurState extends State<FicheJoueur> {
   Joueur get j => widget.j;
   Monde get m => Jeu.monde!;
-  bool get chezMoi => m.monClub.effectif?.contains(j) ?? false;
+  bool get chezMoi => !widget.consultation && _aMoi;
+  bool get _aMoi => m.monClub.effectif?.contains(j) ?? false;
 
   @override
   Widget build(BuildContext context) {
     final club = clubDe(m, j);
     final f = flou(m, j);
-    final connaitPerso = chezMoi || f <= 1;
+    final connaitPerso = _aMoi || f <= 1;
     final estimPot = _potentielEstime();
     return Scaffold(
       appBar: AppBar(
@@ -40,7 +43,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
             : Text('${j.complet} — ${nomPoste[j.poste]}'),
         actions: [
           const BoutonRotation(),
-          IconButton(
+          if (!widget.consultation) IconButton(
             tooltip: 'Mode édition',
             icon: const Icon(Icons.edit),
             onPressed: () async {
@@ -53,7 +56,11 @@ class _FicheJoueurState extends State<FicheJoueur> {
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
         carte([
           Wrap(spacing: 24, runSpacing: 8, children: [
-            _info('Club', club?.nom ?? 'Sans club'),
+            if (club != null)
+              _infoW('Club', Lien(() => ouvrirClub(context, club.idx, consultation: widget.consultation),
+                  Text(club.nom, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: couleurLien))))
+            else if (!widget.consultation)
+              _info('Club', 'Sans club'),
             _info('Âge', '${j.age} ans'),
             _info('Né le', j.dateNaissance),
             _info('Nationalité', j.nomPays),
@@ -95,7 +102,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
                   style: const TextStyle(color: Colors.orangeAccent)),
             ),
           const SizedBox(height: 6),
-          Text(club == null
+          if (club != null || !widget.consultation) Text(club == null
               ? 'Libre, sans contrat${chezMoi ? '' : ' (demanderait ${euros(salaireDemande(m, j))} par mois chez toi)'}'
               : j.salaire == 0
               ? 'Amateur (licencié, sans salaire)'
@@ -174,7 +181,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
               ),
           ],
         ]),
-        carte([titre(context, 'Actions'), ..._actions()]),
+        if (!widget.consultation) carte([titre(context, 'Actions'), ..._actions()]),
       ])),
     );
   }
@@ -189,7 +196,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
   // Le potentiel n'est qu'une estimation de l'adjoint (ou des recruteurs).
   (double, double) _potentielEstime() {
     final c = m.monClub;
-    final juge = chezMoi ? c.effet(Role.adjoint) : c.effet(Role.recruteur);
+    final juge = _aMoi ? c.effet(Role.adjoint) : c.effet(Role.recruteur);
     final marge = (3 - juge * 3).round();
     final p = j.potentiel;
     return (etoilesNiveau(p - marge), etoilesNiveau(p + marge));
@@ -288,7 +295,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
               ],
               onChanged: (x) => setState(() => _posteDouble = x),
             ),
-            if (tit != null) Text('avec ${tit.court}', style: petit),
+            if (tit != null) TexteLie('avec ${tit.court}', style: petit, joueurs: c.effectif!),
           ]),
         const SizedBox(height: 4),
         Text('Part du match pour ${j.court} :'),
@@ -318,9 +325,9 @@ class _FicheJoueurState extends State<FicheJoueur> {
             ),
           ]),
         if (!titulaire && partage && tit != null)
-          Text('${tit.court} joue le début de chaque mi-temps (${100 - maPart!} %), ${j.court} la fin.', style: petit),
+          TexteLie('${tit.court} joue le début de chaque mi-temps (${100 - maPart!} %), ${j.court} la fin.', style: petit, joueurs: c.effectif!),
         if (!titulaire && dbl != null && dbl != j)
-          Text('Relais actuel à ce poste : ${dbl.court}. Choisir une part le remplace.', style: petit),
+          TexteLie('Relais actuel à ce poste : ${dbl.court}. Choisir une part le remplace.', style: petit, joueurs: c.effectif!),
         if (!partage) const Text('Auto : le staff fait les changements selon la fatigue.', style: petit),
       ],
     ]);
