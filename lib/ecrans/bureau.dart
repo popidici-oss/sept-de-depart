@@ -124,12 +124,13 @@ class _BureauState extends State<Bureau> {
               Container(
                 width: 116,
                 decoration: const BoxDecoration(color: panneauJeu, border: Border(right: BorderSide(color: bordJeu))),
-                child: ListView(children: [
+                // Les lignes se resserrent pour que tout le menu tienne en hauteur.
+                child: LayoutBuilder(builder: (context, bc) => ListView(padding: EdgeInsets.zero, children: [
                   for (final (i, o) in _onglets.indexed)
                     InkWell(
                       onTap: () => setState(() => onglet = i),
                       child: Container(
-                        height: ecranBas(context) ? 30 : 36,
+                        height: (bc.maxHeight / _onglets.length).clamp(25.0, ecranBas(context) ? 30.0 : 36.0),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         decoration: i == onglet ? degradeBandeau : null,
                         child: Row(children: [
@@ -143,7 +144,7 @@ class _BureauState extends State<Bureau> {
                         ]),
                       ),
                     ),
-                ]),
+                ])),
               ),
               Expanded(child: corps),
             ])),
@@ -183,7 +184,7 @@ class _BureauState extends State<Bureau> {
       aVenir = p.journees[prochaine - 1].where((x) => x.concerne(m.monEquipe)).firstOrNull;
     }
     final nonLus = m.messages.where((x) => !x.lu).length;
-    final gauche = ListView(children: [
+    final gauche = <Widget>[
       carte([
         titre(context, m.prepa > 0
             ? 'Préparation de reprise : encore ${pluriel(m.prepa, 'semaine')}'
@@ -301,7 +302,7 @@ class _BureauState extends State<Bureau> {
           titre(context, 'Actualités'),
           for (final a in m.actualites.take(8)) TexteLie(a, style: const TextStyle(fontSize: 12)),
         ]),
-    ]);
+    ];
     final droite = carte([
       titre(context, 'Messages${nonLus > 0 ? ' ($nonLus non lus)' : ''}'),
       for (final msg in m.messages.take(60))
@@ -318,10 +319,11 @@ class _BureauState extends State<Bureau> {
     ]);
     return LayoutBuilder(builder: (_, bc) {
       if (bc.maxWidth < 900) {
-        return ListView(children: [SizedBox(height: 520, child: gauche), droite]);
+        // Une seule liste : deux défilements imbriqués empêchaient d'atteindre le bas.
+        return ListView(children: [...gauche, droite]);
       }
       return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: gauche),
+        Expanded(child: ListView(children: gauche)),
         const SizedBox(width: 12),
         Expanded(child: SingleChildScrollView(child: droite)),
       ]);
@@ -631,7 +633,8 @@ class _BureauState extends State<Bureau> {
           title: Text('Journée ${m.semaine} — ${p.nom}'),
           content: SizedBox(
             width: 520,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [for (final x in res) _ligneResultat(x)]),
+            child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [for (final x in res) _ligneResultat(x)])),
           ),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
         ),

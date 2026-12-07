@@ -53,6 +53,12 @@ void main() {
         while ((ex = t.takeException()) != null) {
           erreurs.add('$ecran : ${ex.toString().split('\n').first}');
         }
+        // Pas de liste qui défile dans une autre liste : on ne pourrait pas atteindre le bas.
+        for (final e in find.byType(Scrollable).evaluate()) {
+          if ((e.widget as Scrollable).axisDirection != AxisDirection.down) continue;
+          if (e.findAncestorWidgetOfExactType<EditableText>() != null) continue;
+          if (Scrollable.maybeOf(e, axis: Axis.vertical) != null) erreurs.add('$ecran : défilements imbriqués');
+        }
         if (dossier == null) return;
         await t.runAsync(() async {
           final im = await (cle.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: 1.5);
@@ -83,6 +89,18 @@ void main() {
         await t.tap(f.first);
         await t.pump(const Duration(milliseconds: 600));
         await photo('bureau$i');
+        if (i == 0) {
+          // Avec le doigt au milieu de l'écran, on arrive jusqu'au dernier message.
+          final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+          for (var k = 0; k < 40; k++) {
+            await t.dragFrom(Offset(taille.width * 0.6, taille.height * 0.7), Offset(0, -taille.height * 0.5));
+            await t.pump(const Duration(milliseconds: 300));
+          }
+          await t.pump(const Duration(seconds: 1));
+          expect(t.state<ScrollableState>(page).position.extentAfter, 0);
+          expect(find.text(Jeu.monde!.messages.take(60).last.titre).hitTestable(), findsWidgets);
+          await photo('accueilbas');
+        }
         if (i == 1) {
           await t.tap(find.text('Stats'));
           await t.pump();
@@ -230,6 +248,15 @@ void main() {
       await t.pump();
       await photo('match2');
       await t.tap(find.textContaining('Fin du temps mort'));
+      await t.pump();
+      await t.tap(find.text('×10'));
+      for (var i = 0; i < 4000 && find.text('Reprendre le match').evaluate().isEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 90));
+        if (find.textContaining('Valider ').evaluate().isNotEmpty) await t.tap(find.textContaining('Valider '));
+      }
+      expect(find.text('Causerie de mi-temps'), findsOneWidget);
+      await photo('mitemps');
+      await t.tap(find.text('Reprendre le match'));
       await t.pump();
       await t.tap(find.textContaining('Résultat'));
       await t.pump();

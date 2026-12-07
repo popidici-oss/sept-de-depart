@@ -160,7 +160,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
     final panneau = l.fini
         ? _resume()
         : causerieAvant
-            ? _causerie(true)
+            ? _causerie()
             : (l.attente || tempsMort)
                 ? _consignes()
                 : _journal(ca, cb);
@@ -330,12 +330,15 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         ),
       );
 
-  Widget _causerie(bool avant) {
+  Widget _causerie() => Container(
+        color: const Color(0xFF15181C),
+        padding: const EdgeInsets.all(12),
+        child: ListView(children: _tons(true)),
+      );
+
+  List<Widget> _tons(bool avant) {
     final ecart = widget.moi == 0 ? l.scoreA - l.scoreB : l.scoreB - l.scoreA;
-    return Container(
-      color: const Color(0xFF15181C),
-      padding: const EdgeInsets.all(12),
-      child: ListView(children: [
+    return [
         Text(avant ? 'Causerie d\'avant-match' : 'Causerie de mi-temps',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
@@ -360,8 +363,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
               child: Text(nomTon[t]!),
             ),
           ),
-      ]),
-    );
+    ];
   }
 
   Widget _consignes() {
@@ -385,7 +387,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         Text(l.attente ? 'Mi-temps' : 'Temps mort', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         TexteLie('${m.a.nom} ${l.scoreA} - ${l.scoreB} ${m.b.nom}', consultation: true),
         const SizedBox(height: 10),
-        if (l.attente && !causerieMiTemps) SizedBox(height: 260, child: _causerie(false)),
+        if (l.attente && !causerieMiTemps) ..._tons(false),
         if (l.attente && causerieMiTemps && reaction != null)
           Text(reaction!, style: const TextStyle(color: Colors.amber)),
         FilledButton.icon(

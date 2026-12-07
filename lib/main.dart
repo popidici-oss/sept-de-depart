@@ -222,7 +222,9 @@ class _ChoixClubState extends State<ChoixClub> {
       });
     return Padding(
       padding: const EdgeInsets.all(14),
-      child: Column(children: [
+      // L'en-tête défile avec la liste : sur un écran couché, clavier ouvert, il prenait toute la place.
+      child: CustomScrollView(slivers: [
+        SliverToBoxAdapter(child: Column(children: [
         const Text('Les vrais clubs amateurs de la FFHB (seniors masculins). Commencer tout en bas, '
             'c\'est n\'avoir que soi-même comme staff et quelques centaines d\'euros de budget…'),
         const SizedBox(height: 10),
@@ -252,8 +254,8 @@ class _ChoixClubState extends State<ChoixClub> {
           Text('${liste.length} clubs'),
         ]),
         const SizedBox(height: 8),
-        Expanded(
-          child: ListView.builder(
+        ])),
+        SliverList.builder(
             itemCount: liste.length,
             itemBuilder: (_, i) {
               final e = liste[i];
@@ -270,7 +272,6 @@ class _ChoixClubState extends State<ChoixClub> {
                 onTap: () => _choisir(c.idx),
               );
             },
-          ),
         ),
       ]),
     );

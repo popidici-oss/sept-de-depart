@@ -491,7 +491,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
           title: Text('Prolonger ${j.complet}'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('Salaire proposé : ${euros(salaire)} par mois'),
             Slider(
               value: salaire.toDouble(),
@@ -502,7 +502,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
             ),
             Text('Durée : ${pluriel(annees, 'saison')}'),
             Slider(value: annees.toDouble(), min: 1, max: 4, divisions: 3, onChanged: (v) => set(() => annees = v.round())),
-          ]),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Proposer')),
