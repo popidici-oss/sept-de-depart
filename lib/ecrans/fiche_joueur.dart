@@ -106,8 +106,9 @@ class _FicheJoueurState extends State<FicheJoueur> {
               ? 'Libre, sans contrat${chezMoi ? '' : ' (demanderait ${euros(salaireDemande(m, j))} par mois chez toi)'}'
               : j.salaire == 0
               ? 'Amateur (licencié, sans salaire)'
-              : 'Salaire : ${euros(j.salaire)} par mois · contrat jusqu\'en ${j.finContrat + 1}'
-                  '${j.emploi ? ' · emploi trouvé par le club' : ''}'),
+              : 'Salaire : ${euros(j.salaire)} par mois · contrat jusqu\'en ${j.finContrat + 1}'),
+          if (chezMoi && j.emploi)
+            Text('Travail trouvé par le club${j.employeur == null ? '' : ' : ${nomEmployeur(j.employeur!)}'}'),
           Text('Cette saison : ${j.matchs} matchs, ${j.buts} buts'
               '${j.poste == Poste.gb ? ', ${j.arrets} arrêts' : ''}'
               '${j.matchs > 0 ? ', note moyenne ${j.noteMoyenne.toStringAsFixed(1)}' : ''} · '
@@ -523,50 +524,82 @@ class _FicheJoueurState extends State<FicheJoueur> {
     final dist = distanceKm(la, lo, m.monClub.lat, m.monClub.lon);
     var salaire = salaireDemande(m, j);
     var annees = 2;
-    var emploi = false;
+    final loin = !plein && dist > distanceSansEmploi;
+    final places = plein ? <String, int>{} : placesEmploi(m);
+    // Il vient de loin : un travail lui est proposé d'office.
+    var employeur = loin ? places.keys.firstOrNull : null;
     var indemnite = indemniteDemandee(m, j);
+    final large = !ecranEtroit(context);
+    Widget cote(List<List<Widget>> blocs) => large
+        ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final b in blocs) Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: b)),
+          ])
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final b in blocs) ...b]);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          // Écran couché : fenêtre large et réglages côte à côte, pour tout voir sans défiler.
+          insetPadding: large ? const EdgeInsets.symmetric(horizontal: 16, vertical: 6) : null,
+          titlePadding: large ? const EdgeInsets.fromLTRB(20, 10, 20, 0) : null,
+          contentPadding: large ? const EdgeInsets.fromLTRB(20, 6, 20, 0) : null,
+          actionsPadding: large ? const EdgeInsets.fromLTRB(20, 0, 20, 8) : null,
+          titleTextStyle: large ? Theme.of(ctx).textTheme.titleLarge : null,
           title: Text('Proposition à ${j.complet}'),
-          content: SingleChildScrollView(
+          content: SizedBox(width: large ? 640 : null, child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Il habite à ${dist.round()} km de ton club.'),
               if (club != null) Text('Son club : ${club.nom} (niveau ${m.niveauClub(club.idx)}).'),
-              const SizedBox(height: 10),
-              Text('Salaire : ${salaire == 0 ? 'aucun (amateur)' : '${euros(salaire)} par mois'}'),
-              Slider(
-                value: salaire.toDouble(),
-                min: 0,
-                max: (salaireDemande(m, j) * 2 + 200).toDouble(),
-                divisions: 40,
-                onChanged: (v) => set(() => salaire = v.round() ~/ 10 * 10),
-              ),
-              Text('Durée : ${pluriel(annees, 'saison')}'),
-              Slider(value: annees.toDouble(), min: 1, max: 4, divisions: 3, onChanged: (v) => set(() => annees = v.round())),
-              if (club != null) ...[
-                Text('Somme versée à son club : ${euros(indemnite)}'),
-                Slider(
-                  value: indemnite.toDouble(),
-                  min: 0,
-                  max: (indemniteDemandee(m, j) * 2 + 500).toDouble(),
-                  divisions: 40,
-                  onChanged: (v) => set(() => indemnite = v.round() ~/ 10 * 10),
-                ),
+              if (!plein) ...[
+                const SizedBox(height: 8),
+                Text(
+                    places.isEmpty
+                        ? 'Travail : tes partenaires n\'ont plus de place.${loin ? ' Il habite trop loin pour venir sans travail.' : ''}'
+                        : loin
+                            ? 'Travail proposé (il ne viendra pas sans) :'
+                            : 'Travail proposé (facultatif, il habite près) :',
+                    style: TextStyle(fontWeight: FontWeight.bold, color: loin && places.isEmpty ? Colors.orangeAccent : null)),
+                Wrap(spacing: 8, children: [
+                  for (final e in places.entries)
+                    ChoiceChip(
+                      label: Text('${nomEmployeur(e.key)}${e.value > 1 ? ' (${e.value} places)' : ''}'),
+                      selected: employeur == e.key,
+                      onSelected: (v) => set(() => employeur = v ? e.key : null),
+                    ),
+                ]),
               ],
-              if (!plein)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: emploi,
-                  onChanged: emploisLibres(m) > 0 ? (v) => set(() => emploi = v!) : null,
-                  title: const Text('Lui trouver un emploi chez un partenaire'),
-                  subtitle: Text('${emploisLibres(m)} emploi(s) disponible(s)'),
-                ),
+              const SizedBox(height: 10),
+              cote([
+                [
+                  Text('Salaire : ${salaire == 0 ? 'aucun (amateur)' : '${euros(salaire)} par mois'}'),
+                  Slider(
+                    value: salaire.toDouble(),
+                    min: 0,
+                    max: (salaireDemande(m, j) * 2 + 200).toDouble(),
+                    divisions: 40,
+                    onChanged: (v) => set(() => salaire = v.round() ~/ 10 * 10),
+                  ),
+                ],
+                [
+                  Text('Durée : ${pluriel(annees, 'saison')}'),
+                  Slider(value: annees.toDouble(), min: 1, max: 4, divisions: 3, onChanged: (v) => set(() => annees = v.round())),
+                ],
+                if (club != null)
+                  [
+                    Text('Pour son club : ${euros(indemnite)}'),
+                    Slider(
+                      value: indemnite.toDouble(),
+                      min: 0,
+                      max: (indemniteDemandee(m, j) * 2 + 500).toDouble(),
+                      divisions: 40,
+                      onChanged: (v) => set(() => indemnite = v.round() ~/ 10 * 10),
+                    ),
+                  ],
+              ]),
               const SizedBox(height: 6),
               Text('Trésorerie du club : ${euros(m.monClub.solde)}', style: const TextStyle(fontSize: 12)),
             ]),
-          ),
+          )),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Envoyer')),
@@ -579,7 +612,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
       await information(context, 'Pas assez d\'argent', 'Le club ne peut pas payer ${euros(indemnite)}.');
       return;
     }
-    final p = Proposition(salaire, annees, emploi, indemnite);
+    final p = Proposition(salaire, annees, employeur, indemnite);
     final r = evaluer(m, j, p);
     if (r.accepte) {
       if (club != null) toucher(m, club);

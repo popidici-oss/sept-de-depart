@@ -37,18 +37,42 @@ Club? clubDe(Monde m, Joueur j) {
   return null;
 }
 
-int emploisLibres(Monde m) {
+// Les partenaires qui ont encore une place, et combien. Un joueur embauché chez un partenaire
+// parti depuis garde son travail, sans prendre la place d'un autre.
+Map<String, int> placesEmploi(Monde m) {
   final c = m.monClub;
-  final pris = (c.effectif ?? []).where((j) => j.emploi).length;
-  return c.emploisDisponibles - pris;
+  if (!pleinTemps(m.niveauClub(m.moi)) && !c.sponsors.any((s) => s.nom == nomMairie)) {
+    c.sponsors.add(emploiMairie(m.saison));
+  }
+  final places = <String, int>{};
+  for (final s in c.sponsors) {
+    if (s.emplois > 0) places[s.nom] = (places[s.nom] ?? 0) + s.emplois;
+  }
+  final employes = (c.effectif ?? <Joueur>[]).where((j) => j.emploi).toList();
+  for (final j in employes) {
+    if (places.containsKey(j.employeur)) places[j.employeur!] = places[j.employeur]! - 1;
+  }
+  // Anciennes parties : l'employeur n'était pas noté.
+  for (final j in employes.where((j) => j.employeur == null)) {
+    final libre = places.keys.where((k) => places[k]! > 0).firstOrNull;
+    j.employeur = libre ?? 'Ancien partenaire';
+    if (libre != null) places[libre] = places[libre]! - 1;
+  }
+  places.removeWhere((_, n) => n <= 0);
+  return places;
 }
+
+int emploisLibres(Monde m) => placesEmploi(m).values.fold(0, (a, b) => a + b);
+
+String nomEmployeur(String e) => e == nomMairie ? 'Mairie' : e;
 
 class Proposition {
   final int salaire; // par mois
   final int annees;
-  final bool emploi;
+  final String? employeur; // le partenaire qui lui offre un travail
+  bool get emploi => employeur != null;
   final int indemnite; // somme versée à son club
-  Proposition(this.salaire, this.annees, this.emploi, this.indemnite);
+  Proposition(this.salaire, this.annees, this.employeur, this.indemnite);
 }
 
 class Reponse {
@@ -92,8 +116,8 @@ Reponse evaluer(Monde m, Joueur j, Proposition p) {
     return Reponse(false,
         'Il habite à ${dist.round()} km. Sans emploi sur place, il ne peut pas déménager.');
   }
-  if (!plein && p.emploi && emploisLibres(m) <= 0) {
-    return Reponse(false, 'Vos partenaires n\'ont plus d\'emploi disponible à proposer.');
+  if (!plein && p.emploi && !placesEmploi(m).containsKey(p.employeur)) {
+    return Reponse(false, 'Ce partenaire n\'a plus d\'emploi à proposer.');
   }
   // Joueur d'une petite annonce : il cherche un club près de son nouveau domicile.
   if (estAnnonce(m, j)) {
@@ -146,6 +170,7 @@ void signer(Monde m, Joueur j, Proposition p) {
   j.salaire = p.salaire;
   j.finContrat = m.saison + p.annees;
   j.emploi = p.emploi && !pleinTemps(m.niveauClub(m.moi));
+  j.employeur = j.emploi ? p.employeur : null;
   j.moral = 75;
   final pris = m.effectifDe(m.moi).map((x) => x.numero).toSet();
   var n = j.numero;
@@ -157,7 +182,7 @@ void signer(Monde m, Joueur j, Proposition p) {
   c.cohesion = (c.cohesion - 8).clamp(0, 100);
   m.message('Arrivée : ${j.complet}',
       '${j.complet} (${nomPoste[j.poste]}, ${j.age} ans) rejoint le club'
-      '${j.emploi ? ' ; un de vos partenaires lui offre un emploi' : ''}.');
+      '${j.emploi ? ' ; travail trouvé par le club : ${nomEmployeur(j.employeur!)}' : ''}.');
 }
 
 void liberer(Monde m, Joueur j) {

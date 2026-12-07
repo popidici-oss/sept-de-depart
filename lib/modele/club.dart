@@ -148,6 +148,9 @@ class Sponsor {
   static Sponsor depuisJson(List j) => Sponsor(j[0], j[1], j[2], j[3]);
 }
 
+const nomMairie = 'Mairie (soutien et emploi municipal)';
+Sponsor emploiMairie(int saison) => Sponsor(nomMairie, 0, saison + 10, 1);
+
 const _metiers = [
   'Boulangerie', 'Garage', 'Pharmacie', 'Assurances', 'Transports', 'BTP', 'Menuiserie',
   'Supermarché', 'Imprimerie', 'Agence immobilière', 'Plomberie', 'Électricité', 'Pizzeria',

@@ -380,6 +380,7 @@ class Joueur {
   int carriereMatchs = 0, carriereButs = 0;
   bool veutStaff = false; // retraité intéressé par un poste dans un staff
   bool emploi = false; // le club lui a trouvé un emploi (via un partenaire)
+  String? employeur; // le partenaire qui l'emploie (si emploi)
   bool aVendre = false; // placé sur la liste des transferts
   bool reserve = false; // joue avec l'équipe réserve
   String? parcours; // ex. « Ancien basketteur »
@@ -519,6 +520,7 @@ class Joueur {
         if (derniereNote > 0) 'dn': derniereNote,
         if (discussion > 0) 'dl': discussion,
         if (elan != 0) 'el': elan,
+        if (emploi && employeur != null) 'emp': employeur,
         if (repere != null) 'rp': repere,
       };
 
@@ -542,6 +544,7 @@ class Joueur {
       ..poids = j['pd'] ?? 85
       ..veutStaff = j['vs'] ?? false
       ..emploi = j['em'] ?? false
+      ..employeur = j['emp']
       ..aVendre = j['av'] ?? false
       ..reserve = j['res'] ?? false
       ..parcours = j['pc']

@@ -110,7 +110,7 @@ void _equiperClub(Monde m, Club c, int niv, Random r) {
   c.inst[Inst.recrutement.index] = niv <= 2 ? 2 : niv <= 4 ? 1 : 0;
   c.tactique = Tactique(Systeme.values[r.nextInt(3)]);
   // La mairie soutient le club et peut proposer un emploi municipal à un joueur.
-  if (niv >= 3) c.sponsors.add(Sponsor('Mairie (soutien et emploi municipal)', 0, m.saison + 10, 1));
+  if (niv >= 3) c.sponsors.add(emploiMairie(m.saison));
 }
 
 int _prochainMembre = 1;

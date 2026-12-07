@@ -28,6 +28,11 @@ class EquipeMatch extends StatefulWidget {
   State<EquipeMatch> createState() => _EquipeMatchState();
 }
 
+const _compact = ButtonStyle(
+    visualDensity: VisualDensity.compact,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)));
+
 class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
   Duration _avant = Duration.zero;
@@ -48,6 +53,7 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
   }
 
   Joueur? choisi;
+  double _hLigne = 30; // écran couché : réduite pour que tout tienne sans défiler
   Match get m => widget.m;
   Camp get c => m.eq(widget.camp);
 
@@ -113,7 +119,7 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
       child: InkWell(
         onTap: () => _toucher(j),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 30),
+          height: _hLigne,
           child: Row(children: [
             SizedBox(width: 40, child: etiquettePoste(poste)),
             Expanded(
@@ -144,7 +150,7 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
   }
 
   Widget _entete(String t) => Container(
-        height: 26,
+        height: _hLigne < 30 ? 22 : 26,
         decoration: degradeBandeau,
         child: Row(children: [
           const SizedBox(width: 6),
@@ -163,10 +169,42 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
       ..sort((a, b) => a.poste != b.poste ? a.poste.index - b.poste.index : b.note.compareTo(a.note));
     // Un joueur du terrain est choisi : le banc montre le niveau de chacun à SON poste.
     final pVise = choisi == null ? null : _posteDe(choisi!);
-    final gauche = [_entete('SUR LE TERRAIN'), for (final (i, (j, p)) in terrain.indexed) _ligne(i, j, p, true)];
-    final droite = [_entete('BANC'), for (final (i, j) in banc.indexed) _ligne(i, j, j.poste, false, pVise)];
+    List<Widget> gauche() => [_entete('SUR LE TERRAIN'), for (final (i, (j, p)) in terrain.indexed) _ligne(i, j, p, true)];
+    List<Widget> droite() => [_entete('BANC'), for (final (i, j) in banc.indexed) _ligne(i, j, j.poste, false, pVise)];
     final b = widget.blesse;
     final remplacant = widget.posteBlesse == null ? null : c.terrain[widget.posteBlesse];
+    final etroit = ecranEtroit(context);
+    final consigne = Text(
+                b != null
+                    ? remplacant == null
+                        ? '${b.court} doit sortir et il n\'y a plus de remplaçant.'
+                        : '${b.court} doit sortir. Le staff propose ${remplacant.court} : valide, ou touche un autre joueur du banc.'
+                    : choisi == null && c.enAttente.isNotEmpty
+                        ? 'À ta prochaine attaque (hors contre-attaque) : ${c.enAttente.map((p) => '${p.$1.court} / ${p.$2.court}').join(', ')}. Redemande-le pour annuler.'
+                    : choisi == null
+                        ? 'Touche un joueur pour lui parler ou l\'échanger avec un autre. Cadenas : changement imposé, le staff n\'y touche plus.'
+                        : '${choisi!.court}${pVise != null ? ' (${nomPoste[pVise]!.toLowerCase()})' : ''} : touche maintenant le joueur à échanger.',
+                maxLines: etroit ? null : 2,
+                overflow: etroit ? null : TextOverflow.ellipsis,
+                style: TextStyle(fontSize: etroit ? 13 : 12, height: etroit ? null : 1.15, color: b != null ? Colors.orangeAccent : Colors.white70),
+              );
+    final boutons = Wrap(spacing: 6, runSpacing: 4, children: [
+                  if (choisi != null) ...[
+                    OutlinedButton(
+                        style: _compact,
+                        onPressed: () => ouvrirJoueur(context, choisi!, consultation: true),
+                        child: const Text('Fiche')),
+                    for (final (d, t) in const [(Discours.feliciter, 'Féliciter'), (Discours.recadrer, 'Remonter les bretelles')])
+                      OutlinedButton(
+                          style: _compact,
+                          onPressed: m.peutParler(choisi!) ? () => _parler(choisi!, d) : null,
+                          child: Text(t)),
+                  ] else if (widget.regler7m != null)
+                    OutlinedButton(
+                        style: _compact,
+                        onPressed: widget.regler7m,
+                        child: const Text('Tireurs et gardiens de 7 m')),
+                ]);
     return PopScope(
       canPop: b == null,
       child: Scaffold(
@@ -195,50 +233,30 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
         ),
         body: SafeArea(
           child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              child: Text(
-                b != null
-                    ? remplacant == null
-                        ? '${b.court} doit sortir et il n\'y a plus de remplaçant.'
-                        : '${b.court} doit sortir. Le staff propose ${remplacant.court} : valide, ou touche un autre joueur du banc.'
-                    : choisi == null && c.enAttente.isNotEmpty
-                        ? 'À ta prochaine attaque (hors contre-attaque) : ${c.enAttente.map((p) => '${p.$1.court} / ${p.$2.court}').join(', ')}. Redemande-le pour annuler.'
-                    : choisi == null
-                        ? 'Touche un joueur pour lui parler ou l\'échanger avec un autre. Cadenas : changement imposé, le staff n\'y touche plus.'
-                        : '${choisi!.court}${pVise != null ? ' (${nomPoste[pVise]!.toLowerCase()})' : ''} : touche maintenant le joueur à échanger.',
-                style: TextStyle(fontSize: 13, color: b != null ? Colors.orangeAccent : Colors.white70),
-              ),
-            ),
-            if (b == null)
-              Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8, bottom: 3),
-                child: Wrap(spacing: 6, runSpacing: 4, children: [
-                  if (choisi != null) ...[
-                    OutlinedButton(
-                        style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                        onPressed: () => ouvrirJoueur(context, choisi!, consultation: true),
-                        child: const Text('Fiche')),
-                    for (final (d, t) in const [(Discours.feliciter, 'Féliciter'), (Discours.recadrer, 'Remonter les bretelles')])
-                      OutlinedButton(
-                          style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                          onPressed: m.peutParler(choisi!) ? () => _parler(choisi!, d) : null,
-                          child: Text(t)),
-                  ] else if (widget.regler7m != null)
-                    OutlinedButton(
-                        style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                        onPressed: widget.regler7m,
-                        child: const Text('Tireurs et gardiens de 7 m')),
-                ]),
+            if (etroit) ...[
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), child: consigne),
+              if (b == null) Padding(padding: const EdgeInsets.only(left: 8, right: 8, bottom: 3), child: boutons),
+            ] else
+              // Couché : consigne et boutons sur une seule ligne, de hauteur fixe.
+              SizedBox(
+                height: 34,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(children: [Expanded(child: consigne), if (b == null) ...[const SizedBox(width: 8), boutons]]),
+                ),
               ),
             Expanded(
-              child: ecranEtroit(context)
-                  ? ListView(children: [...gauche, const SizedBox(height: 6), ...droite])
-                  : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Expanded(child: ListView(children: gauche)),
-                      const SizedBox(width: 6),
-                      Expanded(child: ListView(children: droite)),
-                    ]),
+              child: LayoutBuilder(builder: (context, b) {
+                final n = terrain.length > banc.length ? terrain.length : banc.length;
+                _hLigne = etroit || n == 0 || 26 + 30.0 * n <= b.maxHeight ? 30 : ((b.maxHeight - 22) / n).clamp(23.0, 29.9);
+                return etroit
+                    ? ListView(children: [...gauche(), const SizedBox(height: 6), ...droite()])
+                    : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Expanded(child: ListView(padding: EdgeInsets.zero, children: gauche())),
+                        const SizedBox(width: 6),
+                        Expanded(child: ListView(padding: EdgeInsets.zero, children: droite())),
+                      ]);
+              }),
             ),
           ]),
         ),

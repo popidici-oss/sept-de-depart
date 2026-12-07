@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sept_de_depart/ecrans/bureau.dart';
 import 'package:sept_de_depart/ecrans/ecran_match.dart';
 import 'package:sept_de_depart/ecrans/edition.dart';
+import 'package:sept_de_depart/ecrans/equipe_match.dart';
 import 'package:sept_de_depart/ecrans/fiche_club.dart';
 import 'package:sept_de_depart/ecrans/fiche_joueur.dart';
 import 'package:sept_de_depart/etat.dart';
@@ -199,6 +200,9 @@ void main() {
       await toucher(find.text('Équipe'));
       await t.pump(const Duration(milliseconds: 400));
       await photo('equipe0');
+      for (final l in t.stateList<ScrollableState>(find.descendant(of: find.byType(EquipeMatch), matching: find.byType(Scrollable)))) {
+        expect(l.position.maxScrollExtent, lessThan(0.5), reason: 'écran Équipe sans défilement');
+      }
       final sort = match.a.terrain[Poste.aig]!;
       final entre = match.a.feuille.firstWhere((j) => j.poste == Poste.aig && j != sort && match.indisponible(j) == null);
       await toucher(find.text('Tireurs et gardiens de 7 m'));
