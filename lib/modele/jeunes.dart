@@ -76,10 +76,16 @@ Club? clubDuJeune(Monde m, Joueur j) {
 
 // Les jeunes d'un autre club qui ont 18 ans en fin de saison rejoignent son équipe première.
 void jeunesDesAutres(Monde m, Club c, Random r) {
-  final prets = jeunesDe(m, c).where((j) => j.age == 17).toList()..shuffle(r);
-  for (final j in prets.take(1 + r.nextInt(2) + (c.palier(Inst.formation) > 2 ? 1 : 0))) {
+  bool connu(Joueur j) => m.cellule.connus.containsKey(j.id) || m.suivis.contains(j.id);
+  final prets = jeunesDe(m, c).where((j) => j.age == 17).toList()
+    ..shuffle(r)
+    ..sort((a, b) => (connu(b) ? 1 : 0) - (connu(a) ? 1 : 0));
+  final n = 1 + r.nextInt(2) + (c.palier(Inst.formation) > 2 ? 1 : 0);
+  for (final (i, j) in prets.indexed) {
+    if (i >= n && !connu(j)) continue;
     grandir(j, r);
     j.age = 18;
+    m.jeunesPartis.add(j.id);
     c.effectif!.add(j);
   }
 }
@@ -116,6 +122,12 @@ String? faireMonter(Monde m, Joueur j) {
 
 void jeunesFinDeSaison(Monde m, Random r, List<String> lignes) {
   m.monteesJeunes = 0;
+  m.recruesJeunes = 0;
+  // Ceux qui avaient dit non partent maintenant.
+  for (final s in m.sollicitations.where((s) => s.parle).toList()) {
+    final j = joueurSollicite(m, s);
+    if (j != null) _partir(m, j, s.club);
+  }
   m.sollicitations.clear();
   m.proteges.clear();
   final prets = <Joueur>[];
@@ -170,8 +182,9 @@ void solliciterPepites(Monde m, Random r) {
   }
   if (niv <= 2) return;
   final cibles = [
-    ...m.jeunes18.where((j) => j.potentiel >= avenirPro),
-    ...m.effectifDe(m.moi).where((j) => m.pepites.contains(j.id) && j.age <= 21),
+    ...m.jeunes18.where((j) => j.age >= 16 && j.potentiel >= avenirPro),
+    // Un travail trouvé par le club ou un vrai contrat le protège (les offres normales restent possibles).
+    ...m.effectifDe(m.moi).where((j) => m.pepites.contains(j.id) && j.age <= 21 && !j.emploi && j.salaire == 0),
   ];
   for (final j in cibles) {
     if (m.proteges.contains(j.id) || m.sollicitations.any((s) => s.joueur == j.id)) continue;
@@ -198,7 +211,10 @@ void _partir(Monde m, Joueur j, int club) {
   m.pepites.remove(j.id);
   final prime = 300 + m.saison % 5 * 50;
   c.solde += prime;
-  m.clubs[club].effectif?.add(j);
+  m.effectifDe(club).add(j);
+  j
+    ..salaire = salaireJoueur(j, m.niveauClub(club), Random(m.saison))
+    ..finContrat = m.saison + 3;
   m.message('Départ : ${j.complet}', '${j.complet} rejoint le centre de formation de ${m.clubs[club].nom}. Indemnité de formation : $prime €.');
 }
 
@@ -224,6 +240,8 @@ double tauxVictoires(Monde m) {
   return l == null || l.j == 0 ? 0.5 : (l.g + l.n / 2) / l.j;
 }
 
+const _relation = 'votre longue relation l\'a fait mûrir';
+
 // Vers quoi il peut évoluer, et pourquoi. Le travail mental prime sur la relation avec l'entraîneur.
 (Personnalite, String)? _evolution(Joueur j, Programme? prog, Random r) {
   if (prog == Programme.leader && j.perso != Personnalite.leader && j.v(Attr.leadership) >= 11) {
@@ -241,13 +259,12 @@ double tauxVictoires(Monde m) {
       default:
     }
   }
-  const relation = 'votre longue relation l\'a fait mûrir';
   return switch (j.perso) {
-    Personnalite.teteBrulee => (Personnalite.competiteur, relation),
-    Personnalite.fragile => (Personnalite.discret, relation),
-    Personnalite.talentueux => (Personnalite.professionnel, relation),
-    Personnalite.mercenaire => (Personnalite.fidele, relation),
-    Personnalite.discret => ([Personnalite.bosseur, Personnalite.fidele, Personnalite.competiteur][r.nextInt(3)], relation),
+    Personnalite.teteBrulee => (Personnalite.competiteur, _relation),
+    Personnalite.fragile => (Personnalite.discret, _relation),
+    Personnalite.talentueux => (Personnalite.professionnel, _relation),
+    Personnalite.mercenaire => (Personnalite.fidele, _relation),
+    Personnalite.discret => ([Personnalite.bosseur, Personnalite.fidele, Personnalite.competiteur][r.nextInt(3)], _relation),
     _ => null,
   };
 }
@@ -269,6 +286,7 @@ void evoluerTemperaments(Monde m, Random r, {bool fin = false}) {
     if (r.nextDouble() >= p) continue;
     final e = _evolution(j, prog, r);
     if (e == null) continue;
+    if (e.$2 == _relation && j.saisonsCoach < 2) continue;
     j.perso = e.$1;
     m.message('${j.complet} a changé', 'Avant : ${avant.toLowerCase()}. Maintenant : ${j.infoP.nom.toLowerCase()}. Pourquoi : ${e.$2}.');
   }

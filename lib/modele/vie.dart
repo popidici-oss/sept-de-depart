@@ -745,7 +745,7 @@ Bilan finDeSaison(Monde m, Random r) {
     if (eff == null) continue;
     // Les petits clubs gérés par l'ordinateur s'entraînent peu et mal.
     c.seancesSemaine = nbSeances(m.niveauClub(c.idx));
-    if (c.idx != m.moi) entrainer(c, r, semaines: m.niveauClub(c.idx) >= 6 ? 20 : m.niveauClub(c.idx) >= 3 ? 25 : 30);
+    if (c.idx != m.moi) entrainer(c, r, semaines: m.niveauClub(c.idx) >= 6 ? 20 : 25);
     final niv = m.niveauClub(c.idx);
     for (final j in [...eff]) {
       j.age++;
@@ -773,6 +773,7 @@ Bilan finDeSaison(Monde m, Random r) {
       jeunesFinDeSaison(m, r, bilan.lignes);
     } else {
       jeunesDesAutres(m, c, r);
+      _renouvelerEffectif(m, c, niv, r);
     }
   }
   m.libres.removeWhere((j) => j.age > 36 || r.nextDouble() < 0.15);
@@ -794,6 +795,7 @@ Bilan finDeSaison(Monde m, Random r) {
   // 6. Nouvelle saison.
   m.saison++;
   m.semaine = 0;
+  ajusterCellule(m);
   completerJeunes(m);
   m.nouveauxCalendriers(r);
   m.coupe = nouvelleCoupe(m);
@@ -824,6 +826,37 @@ Bilan finDeSaison(Monde m, Random r) {
   m.message('Nouvelle saison ${m.saison}-${m.saison + 1}',
       '${bilan.lignes.join('\n')}\n\nObjectif fixé par le président : ${m.objectif}.');
   return bilan;
+}
+
+// Les clubs de l'ordinateur restent à leur niveau et à une taille normale : les joueurs devenus trop
+// forts (ou trop faibles après une montée) changent de club et sont remplacés.
+void _renouvelerEffectif(Monde m, Club c, int niv, Random r) {
+  final eff = c.effectif!;
+  final base = noteDuNiveau(niv) + c.bonusForce;
+  bool garde(Joueur j) => m.cellule.connus.containsKey(j.id) || m.suivis.contains(j.id) || m.prets.any((p) => p.$1 == j.id);
+  bool remplacable(Joueur j) => !garde(j) && j.age > 18;
+  double moyenne() {
+    final n = eff.map((j) => j.note).toList()..sort((a, b) => b.compareTo(a));
+    return n.take(14).fold(0.0, (s, x) => s + x) / max(1, min(14, n.length));
+  }
+
+  for (var k = 0; k < 8; k++) {
+    final ecart = moyenne() - (base + 0.9);
+    if (ecart.abs() < 0.4) break;
+    final l = eff.where(remplacable).toList()..sort((a, b) => ecart > 0 ? b.note.compareTo(a.note) : a.note.compareTo(b.note));
+    if (l.isEmpty) break;
+    final x = l.first;
+    final j = creerJoueur(r, x.poste, base - 0.3 + r.nextDouble() * 1.2, m.saison + 1, numero: x.numero, niveauDivision: niv, pays: c.pays);
+    if (niv <= 2) releverJoueur(j, base - 0.8);
+    j.salaire = salaireJoueur(j, niv, r);
+    eff[eff.indexOf(x)] = j;
+  }
+  while (eff.length > (niv <= 2 ? 20 : 18)) {
+    final l = eff.where((j) => remplacable(j) && eff.where((x) => x.poste == j.poste).length > 2).toList()
+      ..sort((a, b) => a.note.compareTo(b.note));
+    if (l.isEmpty) break;
+    eff.remove(l.first);
+  }
 }
 
 bool _prendSaRetraite(Joueur j, int niveau, Random r) {

@@ -57,6 +57,7 @@ void main() {
     for (var g = 0; g < 300; g++) {
       final x = preparerMatch(m, eq[0], eq[1 + g % 9], Random(g));
       x.a.tactique.posteVide = PosteVide.piv;
+      var choix = g.isEven; // une fois sur deux, on choisit aussi celui qui entrera ensuite
       final vus = <Joueur>{};
       while (!x.termine) {
         x.reprendre();
@@ -64,6 +65,11 @@ void main() {
         for (final (c, t) in [(x.a, p.terrainA), (x.b, p.terrainB)]) {
           expect(c.terrain.values.toSet().length, c.terrain.length);
           expect(t.where((j) => !p.absents.contains(j)).length, 7 - p.absents.where(c.feuille.contains).length);
+        }
+        if (choix && p.exclu != null && x.a.feuille.contains(p.exclu) && x.estExclu(p.exclu!)) {
+          choix = false;
+          final z = x.a.feuille.where((j) => poste(x.a, j) == null && j.poste != Poste.gb && x.indisponible(j) == null).firstOrNull;
+          if (z != null) expect(x.changer(0, p.exclu!, z), isNotNull);
         }
         if (p.type == TypeAttaque.contreAttaque) continue;
         final absA = p.absents.where(x.a.feuille.contains).toList();

@@ -346,7 +346,11 @@ class _FicheJoueurState extends State<FicheJoueur> {
           ),
           OutlinedButton.icon(
             onPressed: () => setState(() {
-              if (!m.suivis.remove(j.id)) m.suivis.add(j.id);
+              if (!m.suivis.remove(j.id)) {
+                m.suivis.add(j.id);
+                final club = clubDe(m, j);
+                if (club != null) toucher(m, club); // sinon le suivi se perdrait au prochain lancement
+              }
             }),
             icon: Icon(m.suivis.contains(j.id) ? Icons.visibility_off : Icons.visibility),
             label: Text(m.suivis.contains(j.id) ? 'Ne plus suivre' : 'Suivre ce joueur'),

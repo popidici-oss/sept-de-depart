@@ -321,7 +321,6 @@ class Match {
     Poste? poste(Joueur j) => c.terrain.entries.where((e) => e.value == j).firstOrNull?.key;
     final vide = poste(exclu), py = poste(y);
     if (vide == null) return null;
-    _aPlacer.remove(exclu);
     if (py == null) {
       if (_entrants[exclu] == y && !disqualifies.contains(exclu)) {
         _entrants.remove(exclu);
@@ -333,6 +332,7 @@ class Match {
       _choisis.add(exclu);
       return '${minute(_t)} ${y.court} entrera à la place de ${exclu.court} à la fin de l\'exclusion.';
     }
+    _aPlacer.remove(exclu); // l'entraîneur a choisi lui-même le poste vide
     _arranges.remove(exclu);
     c.terrain[vide] = y;
     c.terrain[py] = exclu;
@@ -403,7 +403,7 @@ class Match {
     if (vide == p || sort == null || _exclusions.containsKey(sort)) return null;
     // Spécialiste défensif exclu : l'attaquant qu'il remplaçait est prêt à jouer.
     final prevu = _entrants[exclu];
-    final attaquant = exclu.poste == Poste.def && prevu != null && indisponible(prevu) == null && !c.terrain.values.contains(prevu);
+    final attaquant = exclu.poste == Poste.def && !_choisis.contains(exclu) && prevu != null && indisponible(prevu) == null && !c.terrain.values.contains(prevu);
     final rempl = attaquant ? prevu : c.meilleur(p, {...blesses, ...disqualifies, ..._exclusions.keys, ...c.enDefense.values, ..._entrants.values, for (final (u, v) in c.enAttente) ...[u, v]});
     final entre = rempl != null && rempl.poste != Poste.gb && rempl.noteA(p) >= sort.noteA(p) ? rempl : sort;
     if (consigne == PosteVide.staff && entre.noteA(p) < exclu.noteA(p) * 0.7) return null;

@@ -25,7 +25,9 @@ double distanceKm(double la1, double lo1, double la2, double lo2) {
 // Où habite un joueur : chez son club, ou (s'il est libre) là où il a été créé.
 (double, double) domicile(Monde m, Joueur j) {
   if (estAnnonce(m, j)) return (m.monClub.lat, m.monClub.lon); // il arrive dans la région
-  final c = clubDe(m, j) ?? m.clubs[j.id % m.clubs.length]; // libre : un club « d'origine »
+  final libre = clubDe(m, j);
+  if (libre == null && (j.parcours ?? '').startsWith('Repéré à l')) return (m.monClub.lat, m.monClub.lon + 12); // à l'étranger
+  final c = libre ?? m.clubs[j.id % m.clubs.length]; // libre : un club « d'origine »
   return (c.lat, c.lon);
 }
 
@@ -102,7 +104,7 @@ int indemniteDemandee(Monde m, Joueur j) {
   final c = clubDe(m, j);
   if (c == null) return 0;
   final niv = m.niveauClub(c.idx);
-  if (niv >= 5) return 150; // frais de mutation d'un amateur
+  if (niv >= 5 || j.age < 18) return 150; // frais de mutation d'un amateur
   return j.valeur(niv);
 }
 
@@ -118,6 +120,9 @@ Reponse evaluer(Monde m, Joueur j, Proposition p) {
   if (j.age < 18) {
     if (dist > 40 && monNiv > 3) return Reponse(false, 'Il a ${j.age} ans et habite à ${dist.round()} km : ses parents refusent.');
     if (sonNiv < monNiv) return Reponse(false, 'Son club joue plus haut : il préfère y rester.');
+    if (m.recruesJeunes >= 3) return Reponse(false, 'Déjà 3 jeunes recrutés ailleurs cette saison : la ligue n\'en accepte pas plus.');
+    if ((j.id.abs() ~/ 7 + m.saison) % 5 < 2) return Reponse(false, 'Il préfère rester avec ses copains cette saison.');
+    if (p.indemnite < 150) return Reponse(false, 'Les frais de mutation sont de 150 €.');
     return Reponse(true, 'Ses parents sont d\'accord : il rejoint tes -18 ans.');
   }
   // 1. Distance : un amateur ne traverse pas la France sans travail.
@@ -192,6 +197,7 @@ void signer(Monde m, Joueur j, Proposition p) {
   if (j.id < 0) m.jeunesPartis.add(j.id);
   if (j.age < 18) {
     m.jeunes18.add(j);
+    m.recruesJeunes++;
     j
       ..salaire = 0
       ..emploi = false;

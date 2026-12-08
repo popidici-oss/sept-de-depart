@@ -54,7 +54,7 @@ Map<String, dynamic> versJson(Monde m) => {
       'sup': m.supporters.versJson(),
       'conf': [for (final k in m.conflits) k.versJson()],
       'eur': [for (final c in m.europe) c.versJson()],
-      'cel': m.cellule.versJson(), 'j18': [for (final j in m.jeunes18) j.versJson()], 'mj': m.monteesJeunes, 'jp': m.jeunesPartis.toList(),
+      'cel': m.cellule.versJson(), 'j18': [for (final j in m.jeunes18) j.versJson()], 'mj': m.monteesJeunes, 'rj': m.recruesJeunes, 'jp': m.jeunesPartis.toList(),
       'pep': m.pepites.toList(), 'prg': m.proteges.toList(), 'sol': [for (final x in m.sollicitations) x.versJson()],
     };
 
@@ -142,6 +142,7 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   }
   m.jeunes18.addAll([for (final j in s['j18'] ?? []) Joueur.depuisJson(j)]);
   m.monteesJeunes = s['mj'] ?? 0;
+  m.recruesJeunes = s['rj'] ?? 0;
   m.jeunesPartis.addAll(List<int>.from(s['jp'] ?? []));
   m.pepites.addAll(List<int>.from(s['pep'] ?? []));
   m.proteges.addAll(List<int>.from(s['prg'] ?? []));
@@ -159,6 +160,17 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
         releverJoueur(j, q.force - 0.8);
       }
     }
+  }
+  if (s['eq22'] == null) {
+    for (final j in m.monClub.effectif ?? <Joueur>[]) {
+      if (j.carriereMatchs >= 20) j.saisonsCoach = max(j.saisonsCoach, 1);
+    }
+    m.message('Les nouveautés de la version 22',
+        'Tes joueurs gardent exactement leurs qualités. Les étoiles en or sont plus dures à obtenir : certains en affichent un peu moins, sans être moins forts.\n'
+        'La Division 1 est bien plus forte et les progrès sont plus lents.\n'
+        'Pour découvrir des joueurs, envoie ton recruteur (onglet Recrutement).\n'
+        'Tes -18 ans : onglet Effectif, bouton « -18 ».\n'
+        'Combinaisons et exclusions : onglet Tactique.');
   }
   if (s['ret'] == null) {
     // Partie d'avant la version 19. Quoi qu'il arrive, la partie doit s'ouvrir.

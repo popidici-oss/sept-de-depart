@@ -111,7 +111,7 @@ List<Agent> candidatsCellule(Monde m, {bool analyste = false}) {
   final niv = m.niveauClub(m.moi);
   final pris = {...m.cellule.recruteurs.map((a) => a.id), m.cellule.analyste?.id};
   return [
-    for (var k = 0; k < 4; k++)
+    for (var k = 0; k < 8; k++)
       _creerAgent(Random(m.saison * 1009 + m.moi * 31 + k + (analyste ? 50 : 0)), m.saison * 100 + k + (analyste ? 50 : 0), niv)
   ].where((a) => !pris.contains(a.id)).toList();
 }
@@ -121,6 +121,19 @@ int salaireAgent(Agent a, int niv) => niv >= 5 ? 0 : (salaireStaff(a.moyenne.rou
 int salairesCellule(Monde m) {
   final niv = m.niveauClub(m.moi);
   return [...m.cellule.recruteurs, if (m.cellule.analyste != null) m.cellule.analyste!].fold(0, (s, a) => s + salaireAgent(a, niv));
+}
+
+// Après une descente : l'analyste et les recruteurs en trop s'en vont.
+void ajusterCellule(Monde m) {
+  final niv = m.niveauClub(m.moi), c = m.cellule, partis = <String>[];
+  if (niv > 2 && c.analyste != null) {
+    partis.add(c.analyste!.nom);
+    c.analyste = null;
+  }
+  while (c.recruteurs.length > maxRecruteurs(niv)) {
+    partis.add(c.recruteurs.removeLast().nom);
+  }
+  if (partis.isNotEmpty) m.message('Cellule de recrutement réduite', 'À ce niveau, le club ne peut plus garder : ${partis.join(', ')}.');
 }
 
 // Tout club a au moins une personne de bonne volonté.
@@ -203,8 +216,8 @@ void _rendreRapport(Monde m, Random r, String zone, String qui, int duree, int d
     }
   }
   if (zone[0] == 'P' && trouves.isEmpty && nations.containsKey(k)) {
-    for (var i = 0; i < 2 + duree; i++) {
-      final j = creerJoueur(r, ordrePostes[r.nextInt(7)], ref - 0.6 + r.nextDouble() * 1.8, m.saison, age: 18 + r.nextInt(13), niveauDivision: niv);
+    for (var i = 0; i < 1 + duree ~/ 2; i++) {
+      final j = creerJoueur(r, ordrePostes[r.nextInt(7)], ref - 1.3 + r.nextDouble() * 2, m.saison, age: 18 + r.nextInt(13), niveauDivision: niv);
       final (_, lp, ln) = nations[k]!;
       j
         ..nation = k
@@ -235,7 +248,7 @@ void _rendreRapport(Monde m, Random r, String zone, String qui, int duree, int d
   }
   final precision = oeil >= 15 ? 0 : oeil >= 10 ? 1 : 2;
   for (final (j, x) in top) {
-    if (x != null && j.age >= 18) toucher(m, x); // le club devient réel : ce joueur sera toujours là au prochain chargement
+    if (x != null) toucher(m, x); // le club devient réel : ce joueur sera toujours là au prochain chargement
     final avant = m.cellule.connus[j.id];
     m.cellule.connus[j.id] = avant == null ? precision : max(0, min(avant, precision) - 1);
   }
