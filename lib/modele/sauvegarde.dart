@@ -8,6 +8,8 @@ import 'club.dart';
 import 'monde.dart';
 import 'extras.dart';
 import 'amateurs.dart';
+import 'cellule.dart';
+import 'jeunes.dart';
 import 'supporters.dart';
 import 'europe.dart';
 import 'retours.dart';
@@ -51,7 +53,9 @@ Map<String, dynamic> versJson(Monde m) => {
       'jeunes': [for (final j in m.jeunesProposes) j.versJson()],
       'sup': m.supporters.versJson(),
       'conf': [for (final k in m.conflits) k.versJson()],
-      'eur': [for (final c in m.europe) c.versJson()], 'mission': m.mission == null ? null : [m.mission!.$1, m.mission!.$2],
+      'eur': [for (final c in m.europe) c.versJson()],
+      'cel': m.cellule.versJson(), 'j18': [for (final j in m.jeunes18) j.versJson()], 'mj': m.monteesJeunes, 'jp': m.jeunesPartis.toList(),
+      'pep': m.pepites.toList(), 'prg': m.proteges.toList(), 'sol': [for (final x in m.sollicitations) x.versJson()],
     };
 
 Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
@@ -129,7 +133,21 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.supporters = Supporters.depuisJson(s['sup']);
   m.conflits.addAll([for (final k in s['conf'] ?? []) Conflit(k[0], k[1], k[2], k[3])]);
   m.europe.addAll([for (final c in s['eur'] ?? []) CoupeEurope.depuisJson(c)]);
-  if (s['mission'] != null) m.mission = (s['mission'][0], s['mission'][1]);
+  if (s['cel'] != null) {
+    m.cellule.charger(s['cel']);
+  } else {
+    for (final id in m.suivis) {
+      m.cellule.connus[id] = 0; // déjà observés avant la version 22
+    }
+  }
+  m.jeunes18.addAll([for (final j in s['j18'] ?? []) Joueur.depuisJson(j)]);
+  m.monteesJeunes = s['mj'] ?? 0;
+  m.jeunesPartis.addAll(List<int>.from(s['jp'] ?? []));
+  m.pepites.addAll(List<int>.from(s['pep'] ?? []));
+  m.proteges.addAll(List<int>.from(s['prg'] ?? []));
+  m.sollicitations.addAll([for (final x in s['sol'] ?? []) Sollicitation.depuisJson(x)]);
+  amorcerCellule(m);
+  if (s['j18'] == null) completerJeunes(m);
   if (s['eq22'] == null) {
     // Partie d'avant la version 22 : les clubs pros montent au nouveau niveau. Mes joueurs ne changent pas.
     for (var e = 0; e < m.equipes.length; e++) {

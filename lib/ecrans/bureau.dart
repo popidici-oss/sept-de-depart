@@ -10,7 +10,8 @@ import '../modele/vie.dart';
 import '../modele/transferts.dart';
 import '../modele/extras.dart';
 import '../modele/carriere.dart';
-import '../modele/amateurs.dart';
+import '../modele/cellule.dart' show salairesCellule;
+import '../modele/jeunes.dart';
 import '../modele/supporters.dart';
 import '../modele/calendrier.dart';
 import '../modele/bilan.dart' show bilanDisponible;
@@ -24,6 +25,8 @@ import 'calendrier.dart';
 import 'combinaisons.dart';
 import 'bilan_histoire.dart';
 import 'commun.dart';
+import 'entrainement.dart';
+import 'recruteurs.dart';
 import 'liens.dart';
 import 'stats.dart';
 import 'tableau.dart';
@@ -86,7 +89,7 @@ class _BureauState extends State<Bureau> {
         0 => _accueil(),
         1 => _effectif(),
         2 => _tactique(),
-        3 => _entrainement(),
+        3 => const Entrainement(),
         4 => _staff(),
         5 => _club(),
         6 => Recrutement(maj: maj),
@@ -385,6 +388,7 @@ class _BureauState extends State<Bureau> {
         ),
       ]),
       if (m.prepa > 0) _preparation(),
+      if (m.sollicitations.isNotEmpty) _sollicitations(),
       if (m.jeunesProposes.isNotEmpty) _jeunes(),
       if (m.conflits.isNotEmpty) _conflits(),
       if (m.offres.isNotEmpty) _offres(),
@@ -547,6 +551,26 @@ class _BureauState extends State<Bureau> {
         ]),
     ]);
   }
+
+  // Les grands clubs qui veulent mes pépites.
+  Widget _sollicitations() => carte([
+        titre(context, 'Un grand club veut ton jeune'),
+        for (final s in [...m.sollicitations])
+          if (joueurSollicite(m, s) != null) ...[
+            TexteLie('${joueurSollicite(m, s)!.complet} (${joueurSollicite(m, s)!.age} ans) est appelé par ${m.clubs[s.club].nom}. '
+                'Départ dans ${pluriel(s.semaines, 'semaine')}.'),
+            if (!s.parle)
+              OutlinedButton(
+                onPressed: () async {
+                  final t = retenirPepite(m, s, Jeu.r);
+                  setState(() {});
+                  sauver();
+                  await information(context, 'Réponse', t);
+                },
+                child: const Text('Essayer de le convaincre de rester'),
+              ),
+          ],
+      ]);
 
   Widget _jeunes() => carte([
         titre(context, 'Les -18 ans qui montent en seniors'),
@@ -885,6 +909,8 @@ class _BureauState extends State<Bureau> {
             child: Text(bc.maxWidth > 560 ? 'Composition automatique' : 'Compo auto'),
           ),
           const SizedBox(width: 6),
+          OutlinedButton(onPressed: () => ouvrirClub(context, m.moi), child: const Text('-18')),
+          const SizedBox(width: 6),
           OutlinedButton(onPressed: _ajouterCopain, child: Text(bc.maxWidth > 560 ? 'Ajouter un joueur' : 'Ajouter')),
         ]),
         if (_vueStats)
@@ -1120,158 +1146,6 @@ class _BureauState extends State<Bureau> {
     ]);
   }
 
-  // ================================================================ entraînement
-
-  Widget _entrainement() {
-    final eff = m.effectifDe(m.moi);
-    final n = nbSeances(m.niveauClub(m.moi));
-    final semaine = [for (var i = 0; i < n; i++) i < c.seances.length ? c.seances[i] : c.theme];
-    const petit = TextStyle(fontSize: 12, color: Colors.white60);
-    String detail(Seance s) => [
-          if (attrsTheme[s]!.isNotEmpty) 'Travaille : ${attrsTheme[s]!.map((a) => nomAttr[a]!.toLowerCase()).join(', ')}.',
-          if (effetSeance[s] != null) effetSeance[s]!,
-        ].join(' ');
-    void programme(Joueur j, Object? v) => setState(() {
-          c.travailIndiv.remove(j.id);
-          c.programmes.remove(j.id);
-          if (v is Attr) c.travailIndiv[j.id] = v;
-          if (v is Programme) c.programmes[j.id] = v;
-          sauver();
-        });
-    return ListView(children: [
-      carte([
-        titre(context, 'Entraînement collectif : ${pluriel(n, 'séance')} par semaine'),
-        const Text('Semaines types :', style: TextStyle(fontWeight: FontWeight.bold)),
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final e in semainesTypes.entries)
-            OutlinedButton(
-              onPressed: () => setState(() {
-                c.seances = e.value.take(n).toList();
-                sauver();
-              }),
-              child: Text(e.key),
-            ),
-        ]),
-        const SizedBox(height: 6),
-        for (var i = 0; i < n; i++) ...[
-          ligneReglage(context, 'Séance ${i + 1}', [
-            Expanded(
-              child: DropdownButton<Seance>(
-                isExpanded: true,
-                value: semaine[i],
-                items: [
-                  for (final t in Seance.values) DropdownMenuItem(value: t, child: Text(nomTheme[t]!, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => setState(() {
-                  c.seances = [...semaine]..[i] = v!;
-                  sauver();
-                }),
-              ),
-            ),
-          ]),
-          Text(detail(semaine[i]), style: petit),
-        ],
-        const SizedBox(height: 6),
-        const Text('Une semaine variée fait mieux progresser que la même séance répétée.', style: petit),
-        const SizedBox(height: 8),
-        const Text('Intensité', style: TextStyle(fontWeight: FontWeight.bold)),
-        SegmentedButton<Intensite>(
-          showSelectedIcon: false,
-          segments: [for (final i in Intensite.values) ButtonSegment(value: i, label: Text(nomIntensite[i]!))],
-          selected: {c.intensite},
-          onSelectionChanged: (s) => setState(() {
-            c.intensite = s.first;
-            sauver();
-          }),
-        ),
-        const SizedBox(height: 4),
-        const Text('Plus c\'est intense, plus on progresse… mais plus on se fatigue et on se blesse.', style: petit),
-        const SizedBox(height: 8),
-        Text('Ton staff : ${c.staff.isEmpty ? 'personne, tu fais tout toi-même' : c.staff.map((s) => '${nomRole[s.role]} (${texteEtoiles(etoilesStaff(s.competence))})').join(', ')}.',
-            style: const TextStyle(fontSize: 12)),
-      ]),
-      carte([
-        titre(context, 'Entraînement individuel'),
-        const Text('Un programme complet, ou une seule qualité travaillée à fond. Les jeunes et les bosseurs progressent '
-            'le plus vite ; après 30 ans, on entretient surtout.', style: petit),
-        const Text(legendeFleches, style: petit),
-        const SizedBox(height: 4),
-        Wrap(spacing: 6, children: [
-          OutlinedButton(
-            onPressed: () => setState(() {
-              for (final j in eff) {
-                c.travailIndiv.remove(j.id);
-                c.programmes[j.id] = programmeConseille(j);
-              }
-              sauver();
-            }),
-            child: const Text('Programmes conseillés pour tous'),
-          ),
-          OutlinedButton(
-            onPressed: () => setState(() {
-              c.travailIndiv.clear();
-              c.programmes.clear();
-              sauver();
-            }),
-            child: const Text('Tout effacer'),
-          ),
-        ]),
-        for (final j in eff)
-          Builder(builder: (context) {
-            final prog = c.programmes[j.id];
-            final nom = Row(children: [
-              SizedBox(width: 42, child: etiquettePoste(j.poste)),
-              const SizedBox(width: 4),
-              Expanded(child: Lien(() => ouvrirJoueur(context, j), Text('${j.complet} (${j.age} ans)', style: const TextStyle(fontWeight: FontWeight.bold)))),
-              SizedBox(width: 42, child: texteCellule('${j.forme}%', couleur: couleurPourcent(j.forme))),
-            ]);
-            final choix = DropdownButton<Object?>(
-              isExpanded: true,
-              value: prog ?? c.travailIndiv[j.id],
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Aucun programme')),
-                for (final p in Programme.values)
-                  if (programmePossible(p, j) || p == prog)
-                    DropdownMenuItem(value: p, child: Text(infoProgramme[p]!.$1, overflow: TextOverflow.ellipsis)),
-                for (final a in Attr.values)
-                  if (a == c.travailIndiv[j.id] || j.poste == Poste.gb || !attrsGardien.contains(a))
-                    DropdownMenuItem(value: a, child: Text('Seulement : ${nomAttr[a]!.toLowerCase()} (${j.v(a)})', overflow: TextOverflow.ellipsis)),
-              ],
-              onChanged: (v) => programme(j, v),
-            );
-            final info = prog == null ? null : infoProgramme[prog]!;
-            final progres = progresParSemaine(c, j);
-            final seul = c.travailIndiv[j.id];
-            final vises = [if (seul != null) seul, ...?info?.$2].where(progres.containsKey).toList();
-            final autres = progres.keys.where((a) => !vises.contains(a) && j.gain(a) != 0);
-            double net(Attr a) => progres[a]!.$1 - progres[a]!.$2;
-            Widget effet(String t, Widget f, int gain) => Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text('$t ', style: const TextStyle(fontSize: 12)),
-                  f,
-                  gainSaison(gain),
-                ]);
-            return Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (ecranEtroit(context)) ...[nom, choix] else Row(children: [Expanded(child: nom), const SizedBox(width: 8), Expanded(child: choix)]),
-                if (info != null && info.$3.isNotEmpty) Text(info.$3, style: petit),
-                Wrap(spacing: 12, runSpacing: 2, children: [
-                  for (final a in vises) effet('${nomAttr[a]!} ${j.v(a)}', fleches(net(a)), j.gain(a)),
-                  effet(vises.isEmpty ? 'Ensemble' : 'Le reste',
-                      fleches(progres.keys.where((a) => !vises.contains(a)).fold(0.0, (s, a) => s + net(a)) / max(1, progres.length - vises.length)), 0),
-                  // Points gagnés ou perdus ailleurs depuis le début de la saison.
-                  if (autres.length <= 3)
-                    for (final a in autres) effet(nomAttr[a]!, const SizedBox.shrink(), j.gain(a))
-                  else
-                    effet('${autres.length} autres qualités', const SizedBox.shrink(), autres.fold(0, (s, a) => s + j.gain(a))),
-                ]),
-              ]),
-            );
-          }),
-      ]),
-    ]);
-  }
-
   // ================================================================ staff
 
   Widget _staff() {
@@ -1361,7 +1235,7 @@ class _BureauState extends State<Bureau> {
       carte([
         titre(context, 'Finances'),
         Text('Trésorerie : ${euros(c.solde)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        Text('Salaires (joueurs et staff) : ${euros(masseSalariale(c))} par mois'),
+        Text('Salaires (joueurs, staff, recruteurs) : ${euros(masseSalariale(c) + salairesCellule(m))} par mois'),
         Text('Frais de fonctionnement (déplacements, arbitrage, licences) : ${euros(fraisFonctionnement(niv))} par semaine'),
         Text('Partenaires : ${euros(recettesSponsors)} par saison (versés en deux fois)'),
         Text('Subventions attendues : environ ${euros(budgetTypique(niv) * 0.3)} en début de saison'),
@@ -1654,8 +1528,7 @@ class Recrutement extends StatefulWidget {
 
 class _RecrutementState extends State<Recrutement> {
   Poste? poste;
-  int zone = 0; // 0 libres, 1 ma ligue, 2 mon comité, 3 toute la France, 4 liste de suivi
-  int ligueMission = 0;
+  int zone = 6; // 6 repérés, 0 libres, 1 ma ligue, 2 mon comité, 3 toute la France, 4 liste de suivi
   int ageMax = 40;
   final _tri = TriTableau();
   List<(Joueur, Club?)>? resultats;
@@ -1663,8 +1536,8 @@ class _RecrutementState extends State<Recrutement> {
 
   void _chercher() {
     final c = m.monClub;
-    if (zone == 4) {
-      setState(() => resultats = listeDeSuivi(m));
+    if (zone == 4 || zone == 6) {
+      setState(() => resultats = zone == 4 ? listeDeSuivi(m) : joueursReperes(m));
       return;
     }
     var res = rechercher(m,
@@ -1744,27 +1617,7 @@ class _RecrutementState extends State<Recrutement> {
               ),
           ],
         ),
-      if (c.staffDe(Role.recruteur) != null)
-        Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text(m.mission != null
-              ? 'Ton recruteur observe la ligue ${m.nomsLigues[m.mission!.$1]} (encore ${pluriel(m.mission!.$2, 'semaine')}).'
-              : 'Envoyer ton recruteur observer :'),
-          if (m.mission == null) ...[
-            DropdownButton<int>(
-              value: ligueMission,
-              items: [for (var i = 0; i < m.nomsLigues.length; i++) DropdownMenuItem(value: i, child: Text(m.nomsLigues[i]))],
-              onChanged: (v) => setState(() => ligueMission = v!),
-            ),
-            OutlinedButton(
-              onPressed: () => setState(() {
-                final rec = c.staffDe(Role.recruteur)!;
-                m.mission = (ligueMission, (5 - rec.competence ~/ 6).clamp(2, 5));
-                Jeu.sauver();
-              }),
-              child: const Text('Partir en mission'),
-            ),
-          ],
-        ]),
+      carte([titre(context, 'Cellule de recrutement'), PanneauRecruteurs(widget.maj)]),
       const SizedBox(height: 6),
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         DropdownButton<Poste?>(
@@ -1779,10 +1632,11 @@ class _RecrutementState extends State<Recrutement> {
         DropdownButton<int>(
           value: zone,
           items: const [
-            DropdownMenuItem(value: 0, child: Text('Joueurs libres')),
+            DropdownMenuItem(value: 6, child: Text('Joueurs repérés')),
+            DropdownMenuItem(value: 0, child: Text('Joueurs libres du coin')),
             DropdownMenuItem(value: 1, child: Text('Clubs de ma ligue')),
             DropdownMenuItem(value: 2, child: Text('Clubs de mon comité')),
-            DropdownMenuItem(value: 3, child: Text('Toute la France (niveau proche)')),
+            DropdownMenuItem(value: 3, child: Text('Toute la France')),
             DropdownMenuItem(value: 4, child: Text('Ma liste de suivi')),
             DropdownMenuItem(value: 5, child: Text('Championnats étrangers (pros)')),
           ],
@@ -1794,8 +1648,8 @@ class _RecrutementState extends State<Recrutement> {
           onChanged: (v) => setState(() => ageMax = v!),
         ),
         FilledButton.icon(onPressed: _chercher, icon: const Icon(Icons.search), label: const Text('Chercher')),
-        Text('Contours gris : niveau incertain. Précision de tes observateurs : ${['parfaite', 'bonne', 'moyenne', 'faible'][niveauFlou(m)]}',
-            style: const TextStyle(fontSize: 12, color: Colors.white54)),
+        const Text('Tu vois les joueurs de ta poule, les pros français et ceux que tes recruteurs ont repérés. Contours gris : niveau incertain.',
+            style: TextStyle(fontSize: 12, color: Colors.white54)),
       ]),
       const SizedBox(height: 6),
       if (resultats != null) ...[

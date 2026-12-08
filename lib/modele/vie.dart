@@ -13,6 +13,8 @@ import 'extras.dart';
 import 'carriere.dart';
 import 'transferts.dart';
 import 'amateurs.dart';
+import 'cellule.dart';
+import 'jeunes.dart';
 import 'supporters.dart';
 import 'europe.dart';
 import '../moteur.dart' show Match, Camp, detailDuMatch;
@@ -344,6 +346,8 @@ void semainePreparation(Monde m, Random r) {
   }
   c.cohesion = min(100, c.cohesion + 3);
   offresDesAutres(m, r);
+  avancerCellule(m, r);
+  solliciterPepites(m, r);
   _financesSemaine(m, r);
   _chantier(m);
   if (m.prepa == 0) m.message('Fin de la préparation', 'Le groupe est prêt. Le championnat peut commencer !');
@@ -359,6 +363,7 @@ void _semaineDeTreve(Monde m, Random r, {double entrainement = 0}) {
   for (final x in m.clubs) {
     if (x.idx == m.moi || x.effectif != null) _blessuresEtForme(m, x, r, monClub: x.idx == m.moi);
   }
+  avancerCellule(m, r);
   _chantier(m);
   m.treve--;
 }
@@ -533,7 +538,9 @@ void semaineSuivante(Monde m, Random r, {Match? monMatch, bool dirigerCoupes = f
   vieDeGroupe(m, r);
   departsDeLaSemaine(m);
   annoncerDeparts(m, r);
-  avancerMission(m);
+  avancerCellule(m, r);
+  solliciterPepites(m, r);
+  if (m.semaine == m.nbJournees ~/ 2) evoluerTemperaments(m, r);
   treveInternationale(m);
   offresDesAutres(m, r);
   _financesSemaine(m, r);
@@ -635,7 +642,7 @@ int fraisFonctionnement(int niveau) => (budgetTypique(niveau) * 0.5 / 30).round(
 void _financesSemaine(Monde m, Random r) {
   final c = m.monClub;
   final niv = m.niveauClub(m.moi);
-  final depenses = masseSalariale(c) * 12 / 52 + fraisFonctionnement(niv);
+  final depenses = (masseSalariale(c) + salairesCellule(m)) * 12 / 52 + fraisFonctionnement(niv);
   c.solde -= depenses;
   if (c.solde < 0 && m.semaine % 4 == 0) {
     m.message('Trésorerie dans le rouge',
@@ -706,6 +713,7 @@ Bilan finDeSaison(Monde m, Random r) {
   }
   noterHistorique(m);
   qualifierEurope(m, r); // d'après les classements, avant les montées et descentes
+  evoluerTemperaments(m, r, fin: true);
   staffFinDeSaison(m, r);
   supportersFinDeSaison(m, monRang, cl.length, bilan.lignes);
   bilan.lignes.addAll(trophees(m));
@@ -761,7 +769,11 @@ Bilan finDeSaison(Monde m, Random r) {
       }
       j.remiseAZeroSaison();
     }
-    jeunesQuiMontent(m, c, niv, r, bilan.lignes);
+    if (c.idx == m.moi) {
+      jeunesFinDeSaison(m, r, bilan.lignes);
+    } else {
+      jeunesDesAutres(m, c, r);
+    }
   }
   m.libres.removeWhere((j) => j.age > 36 || r.nextDouble() < 0.15);
   // Nouveaux joueurs libres pour garder un marché vivant.
@@ -782,6 +794,7 @@ Bilan finDeSaison(Monde m, Random r) {
   // 6. Nouvelle saison.
   m.saison++;
   m.semaine = 0;
+  completerJeunes(m);
   m.nouveauxCalendriers(r);
   m.coupe = nouvelleCoupe(m);
   m.offres.clear();
@@ -833,7 +846,7 @@ void _retraite(Monde m, Club c, Joueur j, Random r, Bilan bilan) {
         ? Role.gardiens
         : j.v(Attr.endurance) + j.v(Attr.force) > 30
             ? Role.preparateur
-            : (r.nextBool() ? Role.adjoint : Role.recruteur);
+            : Role.adjoint;
     final mb = creerMembre(r, role, m.niveauClub(c.idx), m.saison + 1, ancien: j);
     m.staffLibre.add(mb);
     if (c.idx == m.moi) {

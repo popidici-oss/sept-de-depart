@@ -197,7 +197,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
   // Le potentiel n'est qu'une estimation de l'adjoint (ou des recruteurs).
   (double, double) _potentielEstime() {
     final c = m.monClub;
-    final juge = _aMoi ? c.effet(Role.adjoint) : c.effet(Role.recruteur);
+    final juge = _aMoi ? c.effet(Role.adjoint) : (m.cellule.connus.containsKey(j.id) ? 0.7 : 0.2);
     final marge = (3 - juge * 3).round();
     final p = j.potentiel;
     return (etoilesNiveau(p - marge), etoilesNiveau(p + marge));
@@ -355,7 +355,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
         if (!m.suivis.contains(j.id) && flou(m, j) > 0)
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('En le suivant, tu observes ses matchs : ses vraies qualités apparaissent.',
+            child: Text('En le suivant, tu le connais un peu mieux. Pour en savoir plus, envoie un recruteur dans sa région.',
                 style: TextStyle(fontSize: 12, color: Colors.white60)),
           ),
       ];

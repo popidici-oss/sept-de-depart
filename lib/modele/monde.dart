@@ -12,6 +12,8 @@ import 'joueur.dart';
 import 'club.dart';
 import 'extras.dart';
 import 'amateurs.dart';
+import 'cellule.dart';
+import 'jeunes.dart';
 import 'supporters.dart';
 import 'europe.dart';
 
@@ -219,7 +221,13 @@ class Monde {
   Supporters supporters = Supporters();
   final List<Conflit> conflits = [];
   final List<CoupeEurope> europe = [];
-  (int, int)? mission; // recruteur en mission : (ligue, semaines restantes)
+  final Cellule cellule = Cellule(); // recruteurs et joueurs repérés
+  final List<Joueur> jeunes18 = []; // mon équipe de -18 ans
+  final Set<int> jeunesPartis = {}; // -18 ans qui ne sont plus dans l'équipe de jeunes de leur club
+  int monteesJeunes = 0; // -18 ans montés en équipe première cette saison
+  final Set<int> pepites = {}; // jeunes formés au club qui ont un avenir pro
+  final Set<int> proteges = {}; // pépites convaincues de rester cette saison
+  final List<Sollicitation> sollicitations = [];
   bool limoge = false;
   final List<Joueur> libres = []; // joueurs sans club
   final List<Membre> staffLibre = [];

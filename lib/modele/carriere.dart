@@ -5,6 +5,8 @@ import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
 import 'vie.dart';
+import 'cellule.dart';
+import 'jeunes.dart';
 import 'transferts.dart';
 import '../moteur.dart' show Match, Camp;
 
@@ -354,7 +356,21 @@ void changerDeClub(Monde m, int club) {
   m.stageFait = false;
   m.departs.clear();
   m.coupesEnAttente = false;
-  m.effectifDe(club);
+  m.cellule
+    ..recruteurs.clear()
+    ..dossiers.clear()
+    ..analyste = null;
+  amorcerCellule(m);
+  m.jeunes18.clear();
+  m.jeunesProposes.clear();
+  m.sollicitations.clear();
+  m.pepites.clear();
+  m.proteges.clear();
+  m.monteesJeunes = 0;
+  completerJeunes(m);
+  for (final j in m.effectifDe(club)) {
+    j.saisonsCoach = 0;
+  }
   for (final e in m.pouleDe(m.monEquipe).equipes) {
     m.effectifDe(m.equipes[e].club);
   }

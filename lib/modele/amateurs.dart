@@ -207,34 +207,6 @@ void travailTactique(Club c, {required bool match}) {
   }
 }
 
-// ------------------------------------------------------------------ jeunes qui montent
-
-void jeunesQuiMontent(Monde m, Club c, int niv, Random r, List<String> lignes) {
-  final palier = c.palier(Inst.formation);
-  final resp = c.effet(Role.formation);
-  // Même un petit club a sa section de -18 ans : un ou deux jeunes chaque saison.
-  final nb = 1 + r.nextInt(2) + palier + (resp > 0 ? 1 : 0);
-  for (var i = 0; i < min(nb, 6); i++) {
-    final p = ordrePostes[r.nextInt(7)];
-    final qualite = noteDuNiveau(niv) - 3.0 + palier * 0.5 + resp * 2 + r.nextDouble() * 2.2;
-    final j = creerJoueur(r, p, qualite, m.saison + 1, age: 17 + r.nextInt(2), niveauDivision: 9);
-    j.potentiel = (j.note + 1.5 + pow(r.nextDouble(), 2) * (4 + palier + resp * 4)).round().clamp(j.noteEntiere, 20);
-    j.salaire = 0;
-    j.finContrat = m.saison + 3;
-    if (c.idx == m.moi) {
-      m.jeunesProposes.add(j);
-    } else {
-      c.effectif!.add(j);
-    }
-  }
-  if (c.idx == m.moi && m.jeunesProposes.isNotEmpty) {
-    lignes.add('${pluralJeunes(m.jeunesProposes.length)} de -18 ans arrivent en âge de jouer en seniors : '
-        'à toi de choisir qui intégrer (accueil).');
-  }
-}
-
-String pluralJeunes(int n) => n > 1 ? '$n jeunes' : 'Un jeune';
-
 // ------------------------------------------------------------------ mutations professionnelles
 
 // Chez les amateurs, le handball n'est pas le métier : un employeur peut muter un joueur

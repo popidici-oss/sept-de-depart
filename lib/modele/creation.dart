@@ -5,6 +5,8 @@ import 'club.dart';
 import 'monde.dart';
 import 'extras.dart';
 import 'amateurs.dart';
+import 'cellule.dart';
+import 'jeunes.dart';
 import 'supporters.dart';
 import 'europe.dart';
 
@@ -86,6 +88,8 @@ Monde creerMonde(Map<String, dynamic> d, int moi, int graine) {
     m.staffLibre.add(creerMembre(r, Role.values[r.nextInt(Role.values.length)],
         1 + r.nextInt(12), saison));
   }
+  amorcerCellule(m);
+  completerJeunes(m);
   m.objectif = objectifSaison(m);
   nouvelleSaisonSupporters(m, r);
   m.message('Bienvenue au club',

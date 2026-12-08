@@ -67,9 +67,9 @@ List<Role> rolesPossibles(int niveau) {
   if (niveau == 6) return [Role.adjoint, Role.kine, Role.gardiens];
   if (niveau == 5) return [Role.adjoint, Role.kine, Role.gardiens, Role.preparateur];
   if (niveau == 4) {
-    return [Role.adjoint, Role.kine, Role.gardiens, Role.preparateur, Role.medecin, Role.recruteur];
+    return [Role.adjoint, Role.kine, Role.gardiens, Role.preparateur, Role.medecin];
   }
-  return Role.values;
+  return [for (final r in Role.values) if (r != Role.recruteur) r]; // les recruteurs : voir cellule.dart
 }
 
 // Salaire mensuel d'un membre du staff selon sa compétence et le niveau.
@@ -120,7 +120,7 @@ const aideInst = {
   Inst.infirmerie: 'Récupération plus rapide et blessures plus courtes.',
   Inst.formation: 'Des jeunes plus nombreux et plus doués chaque saison.',
   Inst.buvette: 'Recettes de buvette et sponsors plus généreux.',
-  Inst.recrutement: 'Permet d\'embaucher des recruteurs et d\'observer plus loin.',
+  Inst.recrutement: 'Tes recruteurs observent davantage de joueurs chaque semaine.',
 };
 
 const capaciteSalle = [150, 400, 1000, 2500, 5000, 9000];

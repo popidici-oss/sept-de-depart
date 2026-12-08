@@ -367,6 +367,7 @@ class Joueur {
   int discussion = 0; // semaine de la dernière discussion avec l'entraîneur (saison × 100 + semaine)
   List<int>? repere; // ses qualités au début de la saison (joueurs de mon club)
   int gain(Attr x) => repere == null ? 0 : v(x) - repere![x.index];
+  int saisonsCoach = 0; // saisons passées sous mes ordres
   double elan = 0; // effet de cette discussion sur le prochain match
   Blessure? blessure;
   int salaire; // euros par mois
@@ -520,6 +521,7 @@ class Joueur {
         if (derniereNote > 0) 'dn': derniereNote,
         if (discussion > 0) 'dl': discussion,
         if (elan != 0) 'el': elan,
+        if (saisonsCoach > 0) 'sc': saisonsCoach,
         if (emploi && employeur != null) 'emp': employeur,
         if (repere != null) 'rp': repere,
       };
@@ -538,6 +540,7 @@ class Joueur {
       ..discussion = j['dl'] ?? 0
       ..repere = j['rp'] == null || (j['rp'] as List).length != Attr.values.length ? null : List<int>.from(j['rp'])
       ..elan = ((j['el'] ?? 0) as num).toDouble()
+      ..saisonsCoach = j['sc'] ?? 0
       ..nation = j['nat'] ?? 'FRA'
       ..naissance = j['nai'] ?? 0
       ..taille = j['ta'] ?? 185
@@ -649,7 +652,7 @@ set prochainIdJoueur(int v) => _prochainId = v;
 
 // Crée un joueur dont la note tourne autour de « niveau » (1 à 20).
 Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
-    {int? age, Set<String>? nomsPris, int? numero, int niveauDivision = 9, String pays = 'FRA'}) {
+    {int? age, Set<String>? nomsPris, int? numero, int niveauDivision = 9, String pays = 'FRA', int? id}) {
   final ag = age ?? (18 + r.nextInt(17));
   final nat = tirerNation(r, niveauDivision, pays);
   // Gabarit typique du poste, puis écart propre au joueur.
@@ -689,7 +692,7 @@ Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
     n = lNoms[r.nextInt(lNoms.length)];
   } while (nomsPris != null && !nomsPris.add(n) && ++essais < 30);
   final j = Joueur(
-    id: _prochainId++,
+    id: id ?? _prochainId++,
     prenom: lPrenoms[r.nextInt(lPrenoms.length)],
     nom: n,
     poste: p,

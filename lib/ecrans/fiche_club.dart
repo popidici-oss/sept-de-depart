@@ -1,6 +1,8 @@
 // Fiche d'un club : sa division, son classement, ses matchs et son effectif.
 import 'package:flutter/material.dart';
 import '../etat.dart';
+import '../modele/cellule.dart';
+import '../modele/jeunes.dart';
 import '../modele/joueur.dart';
 import '../modele/monde.dart';
 import '../modele/transferts.dart';
@@ -27,7 +29,11 @@ class _FicheClubState extends State<FicheClub> {
     final c = m.clubs[widget.club];
     final e1 = m.equipes.indexWhere((e) => e.club == c.idx && e.numero == 1);
     final enJeu = e1 >= 0 && m.place.containsKey(e1);
-    final eff = effectifVisible(m, c);
+    final connu = clubConnu(m, c), moi = c.idx == m.moi;
+    final eff = effectifVisible(m, c).where((j) => joueurConnu(m, j, c)).toList();
+    final reserves = [for (var e = 0; e < m.equipes.length; e++) if (m.equipes[e].club == c.idx && m.equipes[e].numero > 1 && m.place.containsKey(e)) e]
+      ..sort((a, b) => m.equipes[a].numero - m.equipes[b].numero);
+    final jeunes = [...jeunesDe(m, c)]..sort((a, b) => b.age - a.age);
     Widget info(String t, String v) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(t, style: const TextStyle(fontSize: 11, color: Colors.white54)),
           Text(v, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
@@ -107,8 +113,42 @@ class _FicheClubState extends State<FicheClub> {
                 for (final r in joues.reversed.take(5).toList().reversed) rencontre(r),
                 if (prochain != null) rencontre(prochain),
               ]),
+            if (!connu)
+              const Padding(
+                padding: EdgeInsets.all(6),
+                child: Text('Tu connais mal ce club : seuls les joueurs repérés par tes recruteurs apparaissent.', style: TextStyle(color: Colors.white70)),
+              ),
             entete,
             ...lignes,
+            carte([
+              titre(context, 'Réserves'),
+              for (final e in reserves) Text('${m.nomEquipe(e)} : ${m.divisionDe(e).nom}'),
+              if (reserves.isEmpty) const Text('Pas d\'équipe 2 : la réserve, ce sont les -18 ans.'),
+            ]),
+            carte([
+              titre(context, 'Équipe -18 ans'),
+              if (moi) Text('À partir de 16 ans, un jeune peut monter en équipe première : encore ${monteesParSaison - m.monteesJeunes} cette saison.', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+              for (final j in jeunes)
+                Row(children: [
+                  SizedBox(width: 42, child: etiquettePoste(j.poste)),
+                  const SizedBox(width: 4),
+                  Expanded(
+                      child: Lien(() => ouvrirJoueur(context, j, consultation: moi || widget.consultation),
+                          Text('${j.complet}, ${j.age} ans', maxLines: 1, overflow: TextOverflow.ellipsis))),
+                  if (connu || joueurConnu(m, j, c)) etoilesJoueur(j.note, flou: flou(m, j), taille: 12),
+                  if (moi && j.age >= 16 && !widget.consultation)
+                    TextButton(
+                      onPressed: () async {
+                        final refus = faireMonter(m, j);
+                        setState(() {});
+                        Jeu.change.value++;
+                        Jeu.sauver();
+                        if (refus != null) await information(context, 'Impossible', refus);
+                      },
+                      child: const Text('Faire monter'),
+                    ),
+                ]),
+            ]),
             if (c.palmares.isNotEmpty) carte([titre(context, 'Palmarès'), for (final p in c.palmares) Text(p)]),
           ]);
         }),

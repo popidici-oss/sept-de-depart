@@ -135,9 +135,18 @@ void main() {
           await t.pump(const Duration(milliseconds: 600));
         }
         if (i == 3) {
-          await t.tap(find.text('Physique').first);
-          await t.pump();
           final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+          await t.scrollUntilVisible(find.text('Équilibrée'), 100, scrollable: page);
+          await t.ensureVisible(find.text('Physique').last);
+          await t.pump();
+          await t.tap(find.text('Physique').last);
+          await t.pump();
+          await photo('collectif');
+          await t.scrollUntilVisible(find.text('Individuel'), -100, scrollable: page);
+          await t.ensureVisible(find.text('Individuel'));
+          await t.pump();
+          await t.tap(find.text('Individuel'));
+          await t.pump();
           await t.scrollUntilVisible(find.text('Programmes conseillés pour tous'), 150, scrollable: page);
           await t.ensureVisible(find.text('Programmes conseillés pour tous'));
           await t.pump();
@@ -149,6 +158,18 @@ void main() {
         }
         if (i == 6) {
           final liste = find.descendant(of: find.byType(Recrutement), matching: find.byType(Scrollable)).first;
+          await t.scrollUntilVisible(find.text('Chercher'), 150, scrollable: liste);
+          await t.ensureVisible(find.text('Chercher'));
+          await t.pump();
+          // Le recruteur part en mission.
+          await t.scrollUntilVisible(find.text('Envoyer'), -100, scrollable: liste);
+          await t.ensureVisible(find.text('Envoyer'));
+          await t.pump();
+          await t.tap(find.text('Envoyer'));
+          await t.pump(const Duration(milliseconds: 500));
+          await photo('mission');
+          await t.tap(find.text('Annuler'));
+          await t.pump(const Duration(milliseconds: 500));
           await t.scrollUntilVisible(find.text('Chercher'), 150, scrollable: liste);
           await t.ensureVisible(find.text('Chercher'));
           await t.pump();

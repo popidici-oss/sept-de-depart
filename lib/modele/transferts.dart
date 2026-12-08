@@ -9,6 +9,8 @@ import 'club.dart';
 import 'monde.dart';
 import 'extras.dart';
 import 'amateurs.dart';
+import 'cellule.dart';
+import 'jeunes.dart';
 
 const distanceSansEmploi = 50.0; // km
 
@@ -34,7 +36,7 @@ Club? clubDe(Monde m, Joueur j) {
   for (final e in _apercus.entries) {
     if (e.value.contains(j)) return m.clubs[e.key];
   }
-  return null;
+  return clubDuJeune(m, j);
 }
 
 // Les partenaires qui ont encore une place, et combien. Un joueur embauché chez un partenaire
@@ -112,6 +114,12 @@ Reponse evaluer(Monde m, Joueur j, Proposition p) {
   final (la, lo) = domicile(m, j);
   final dist = distanceKm(la, lo, m.monClub.lat, m.monClub.lon);
   final plein = pleinTemps(monNiv);
+  // Un mineur reste près de ses parents, sauf pour un club qui a un vrai centre de formation.
+  if (j.age < 18) {
+    if (dist > 40 && monNiv > 3) return Reponse(false, 'Il a ${j.age} ans et habite à ${dist.round()} km : ses parents refusent.');
+    if (sonNiv < monNiv) return Reponse(false, 'Son club joue plus haut : il préfère y rester.');
+    return Reponse(true, 'Ses parents sont d\'accord : il rejoint tes -18 ans.');
+  }
   // 1. Distance : un amateur ne traverse pas la France sans travail.
   if (!plein && dist > distanceSansEmploi && !p.emploi) {
     return Reponse(false,
@@ -181,6 +189,15 @@ void signer(Monde m, Joueur j, Proposition p) {
     n = 2 + (n + 1) % 40;
   }
   j.numero = n;
+  if (j.id < 0) m.jeunesPartis.add(j.id);
+  if (j.age < 18) {
+    m.jeunes18.add(j);
+    j
+      ..salaire = 0
+      ..emploi = false;
+    m.message('Nouveau jeune : ${j.complet}', '${j.complet} (${nomPoste[j.poste]}, ${j.age} ans) rejoint tes -18 ans.');
+    return;
+  }
   c.effectif!.add(j);
   c.cohesion = (c.cohesion - 8).clamp(0, 100);
   m.message('Arrivée : ${j.complet}',
@@ -206,7 +223,7 @@ Reponse prolonger(Monde m, Joueur j, int salaire, int annees) {
   return Reponse(true, '${j.complet} prolonge jusqu\'en ${j.finContrat + 1}.');
 }
 
-// Recherche de joueurs : les libres, et les effectifs des clubs d'une zone
+// Recherche parmi les joueurs que je connais (voir cellule.dart) : les libres, et les effectifs des clubs d'une zone
 // (fabriqués à la volée, sans être sauvegardés tant qu'on ne les touche pas).
 List<(Joueur, Club?)> rechercher(Monde m,
     {Poste? poste, int? ligue, int? niveauMax, int? ageMax, double? noteMin, bool libresSeulement = false,
@@ -217,18 +234,18 @@ List<(Joueur, Club?)> rechercher(Monde m,
       (ageMax == null || j.age <= ageMax) &&
       (noteMin == null || j.note >= noteMin);
   for (final j in m.libres) {
-    if (garde(j)) res.add((j, null));
+    if (garde(j) && joueurConnu(m, j, null)) res.add((j, null));
   }
   if (!libresSeulement) {
     for (final c in m.clubs) {
-      if (c.idx == m.moi) continue;
+      if (c.idx == m.moi || (c.effectif == null && !clubConnu(m, c))) continue;
       if (ligue != null && c.ligue != ligue) continue;
       if (etrangers != null && (c.pays != 'FRA') != etrangers) continue;
       final niv = m.niveauClub(c.idx);
       if (niveauMax != null && niv < niveauMax) continue;
       final eff = c.effectif ?? _apercu(m, c);
       for (final j in eff) {
-        if (garde(j)) res.add((j, c));
+        if (garde(j) && joueurConnu(m, j, c)) res.add((j, c));
       }
     }
   }
@@ -256,41 +273,24 @@ void toucher(Monde m, Club c) {
 
 void viderApercus() => _apercus.clear();
 
-// Mission du recruteur : il observe une ligue, puis rapporte les meilleurs joueurs.
-void avancerMission(Monde m) {
-  final mi = m.mission;
-  if (mi == null) return;
-  if (mi.$2 > 1) {
-    m.mission = (mi.$1, mi.$2 - 1);
-    return;
-  }
-  m.mission = null;
-  final niv = m.niveauClub(m.moi);
-  final res = rechercher(m, ligue: mi.$1, noteMin: noteDuNiveau(niv) + 0.5)
-      .where((x) => x.$2 != null)
-      .toList()
-    ..sort((a, b) => b.$1.note.compareTo(a.$1.note));
-  final top = res.take(10).toList();
-  for (final (j, _) in top) {
-    m.suivis.add(j.id);
-  }
-  m.message('Rapport du recruteur : ${m.nomsLigues[mi.$1]}',
-      top.isEmpty
-          ? 'Rien d\'intéressant pour notre niveau dans cette ligue.'
-          : 'Joueurs repérés (ajoutés à ta liste de suivi) :\n${top.map((x) => '• ${x.$1.complet}, ${nomPoste[x.$1.poste]!.toLowerCase()}, ${x.$1.age} ans (${x.$2!.nom}) : ${texteEtoiles(etoilesNiveau(x.$1.note))}').join('\n')}');
-}
+List<(Joueur, Club?)> listeDeSuivi(Monde m) => [
+      for (final j in m.libres) if (m.suivis.contains(j.id)) (j, null),
+      for (final c in m.clubs)
+        if (c.idx != m.moi) for (final j in c.effectif ?? _apercus[c.idx] ?? <Joueur>[]) if (m.suivis.contains(j.id)) (j, c),
+    ];
 
-List<(Joueur, Club?)> listeDeSuivi(Monde m) =>
-    rechercher(m).where((x) => m.suivis.contains(x.$1.id)).toList();
+// Joueurs repérés par mes recruteurs.
+List<(Joueur, Club?)> joueursReperes(Monde m) => [
+      for (final id in m.cellule.connus.keys) if (jeuneDeNumero(m, id) != null) jeuneDeNumero(m, id)!,
+      for (final j in m.libres) if (m.cellule.connus.containsKey(j.id)) (j, null),
+      for (final c in m.clubs)
+        if (c.idx != m.moi) for (final j in c.effectif ?? <Joueur>[]) if (m.cellule.connus.containsKey(j.id)) (j, c),
+    ];
 
-// Ce que les recruteurs savent : sans recruteur, les notes des autres sont approximatives.
+// Imprécision de ce que je sais d'un joueur : 0 (parfaitement connu) à 3.
 int flou(Monde m, Joueur j) {
   if (m.monClub.effectif?.contains(j) ?? false) return 0;
-  if (m.suivis.contains(j.id)) return 0;
-  return niveauFlou(m);
-}
-
-int niveauFlou(Monde m) {
-  final rec = m.monClub.effet(Role.recruteur) + m.monClub.palier(Inst.recrutement) * 0.08;
-  return rec >= 0.8 ? 0 : rec >= 0.5 ? 1 : rec >= 0.25 ? 2 : 3;
+  if (m.jeunes18.contains(j) || m.jeunesProposes.contains(j)) return 0;
+  final f = m.cellule.connus[j.id] ?? 2;
+  return m.suivis.contains(j.id) ? max(0, f - 1) : f;
 }
