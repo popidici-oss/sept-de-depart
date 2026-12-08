@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'etat.dart';
 import 'modele/dates.dart';
@@ -77,6 +78,14 @@ class _AccueilState extends State<Accueil> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _partager(int n) async {
+    try {
+      await partagerFichier(await Jeu.copiePourPartage(n));
+    } catch (e) {
+      if (mounted) await information(context, 'Envoi impossible', '$e');
+    }
+  }
+
   void _nouvelle(int n) async {
     Jeu.emplacement = n;
     Jeu.monde = parties[n];
@@ -138,7 +147,7 @@ class _AccueilState extends State<Accueil> {
                   child: SizedBox(
                     width: 520,
                     child: Card(
-                      child: ListTile(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [ListTile(
                         leading: CircleAvatar(child: Text('$n')),
                         title: Text(parties[n] == null
                             ? 'Emplacement libre'
@@ -152,6 +161,13 @@ class _AccueilState extends State<Accueil> {
                           OutlinedButton(onPressed: () => _nouvelle(n), child: const Text('Nouvelle')),
                         ]),
                       ),
+                        if (parties[n] != null && Platform.isAndroid)
+                          TextButton.icon(
+                            onPressed: () => _partager(n),
+                            icon: const Icon(Icons.share, size: 18),
+                            label: const Text('Envoyer cette partie au PC (LocalSend)'),
+                          ),
+                      ]),
                     ),
                   ),
                 ),

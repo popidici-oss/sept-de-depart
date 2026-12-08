@@ -1,5 +1,6 @@
 package fr.popi.sept_de_depart
 
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -33,12 +34,28 @@ class MainActivity : FlutterActivity() {
                             reponse.success(null)
                         }
                         "installer" -> reponse.success(installer(File(appel.argument<String>("chemin")!!)))
+                        "partager" -> {
+                            partager(File(appel.argument<String>("chemin")!!))
+                            reponse.success(null)
+                        }
                         else -> reponse.notImplemented()
                     }
                 } catch (e: Exception) {
                     reponse.error("echec", e.toString(), null)
                 }
             }
+    }
+
+    // Ouvre le menu « Partager » d'Android (LocalSend y figure) pour une copie de la partie.
+    private fun partager(fichier: File) {
+        val adresse = FileProvider.getUriForFile(this, "$packageName.fichiers", fichier)
+        val envoi = Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, adresse)
+            clipData = ClipData.newRawUri(fichier.name, adresse)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(envoi, "Envoyer la partie"))
     }
 
     // « autorisation » : Android demande d'abord d'autoriser l'appli à installer (une seule fois).

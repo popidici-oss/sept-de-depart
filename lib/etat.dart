@@ -36,6 +36,14 @@ class Jeu {
 
   static Future<Monde?> charger([int? n]) async => sv.charger(await fixe(), await fichier(n));
 
+  // Une copie de la partie, à envoyer au PC : l'original n'est jamais touché.
+  static Future<File> copiePourPartage(int n) async {
+    await _derniere.catchError((_) {});
+    final dossier = Directory('${(await getTemporaryDirectory()).path}/partage');
+    await dossier.create(recursive: true);
+    return (await fichier(n)).copy('${dossier.path}/sept-de-depart-partie-$n.sav');
+  }
+
   static Future<void> effacer() async {
     await _derniere.catchError((_) {});
     final f = await fichier();

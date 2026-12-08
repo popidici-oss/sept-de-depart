@@ -26,6 +26,9 @@ Future<void> garderEcranAllume(bool oui) async {
   } catch (_) {}
 }
 
+// Ouvre le menu « Partager » d'Android pour un fichier du dossier temporaire « partage ».
+Future<void> partagerFichier(File f) => _canal.invokeMethod('partager', {'chemin': f.path});
+
 class VersionDisponible {
   final int code;
   final String nom, notes, adresse;

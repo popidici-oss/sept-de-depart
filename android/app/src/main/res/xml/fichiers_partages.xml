@@ -2,4 +2,6 @@
 <!-- Dossier où le jeu télécharge sa nouvelle version, partagé avec l'installateur d'Android. -->
 <paths>
     <cache-path name="mises_a_jour" path="mises_a_jour/" />
+    <!-- Copie de la partie, envoyée au PC avec LocalSend. -->
+    <cache-path name="partage" path="partage/" />
 </paths>
