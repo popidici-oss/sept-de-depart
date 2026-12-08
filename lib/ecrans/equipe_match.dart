@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import '../moteur.dart';
 import '../orientation.dart';
 import '../theme.dart';
+import 'combinaisons.dart';
 import 'commun.dart';
 import 'liens.dart';
 import 'stats.dart';
@@ -70,7 +71,7 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
 
   void _toucher(Joueur j) {
     final raison = m.indisponible(j);
-    if (raison != null) {
+    if (raison != null && !(m.estExclu(j) && widget.blesse == null)) {
       _info('${j.court} : $raison');
       return;
     }
@@ -79,16 +80,19 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
       setState(() => choisi = a == j ? null : j);
       return;
     }
-    if (_immediat) {
+    // Choisir qui entrera après une exclusion ne change rien au jeu en cours : c'est noté tout de suite.
+    final pourPlusTard = (m.estExclu(a) && _posteDe(j) == null) || (m.estExclu(j) && _posteDe(a) == null);
+    if (_immediat || pourPlusTard) {
       final texte = m.changer(widget.camp, a, j);
       if (texte == null) {
-        _info('Un gardien ne peut être remplacé que par un gardien.');
+        _info('Changement impossible.');
         return;
       }
       c.enAttente.removeWhere((p) => {p.$1, p.$2}.intersection({a, j}).isNotEmpty);
       widget.annoncer(texte);
+      if (pourPlusTard) _info(texte.substring(texte.indexOf(' ') + 1));
     } else if (!m.demander(widget.camp, a, j)) {
-      _info(m.indisponible(a) != null ? '${a.court} : ${m.indisponible(a)}' : 'Un gardien ne peut être remplacé que par un gardien.');
+      _info(m.indisponible(a) != null ? '${a.court} : ${m.indisponible(a)}' : 'Changement impossible.');
       return;
     }
     setState(() => choisi = null);
@@ -125,6 +129,8 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
             Expanded(
               child: Row(children: [
                 Flexible(child: texteCellule(j.court, gras: true, align: TextAlign.left, couleur: raison != null ? Colors.white38 : null)),
+                if (m.entrantPour(j) != null)
+                  Flexible(child: Text(' puis ${m.entrantPour(j)!.court}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.lightBlueAccent))),
                 if (c.enAttente.any((p) => p.$1 == j || p.$2 == j)) const Icon(Icons.swap_horiz, size: 16, color: Colors.lightBlueAccent)
                 else if (surTerrain && c.imposes.contains(poste)) const Icon(Icons.lock, size: 12, color: Colors.amber),
                 if (s.jaunes > 0) Container(width: 8, height: 11, margin: const EdgeInsets.only(left: 4), color: Colors.yellow),
@@ -181,6 +187,8 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
                         : '${b.court} doit sortir. Le staff propose ${remplacant.court} : valide, ou touche un autre joueur du banc.'
                     : choisi == null && c.enAttente.isNotEmpty
                         ? 'À ta prochaine attaque (hors contre-attaque) : ${c.enAttente.map((p) => '${p.$1.court} / ${p.$2.court}').join(', ')}. Redemande-le pour annuler.'
+                    : choisi != null && m.estExclu(choisi!)
+                        ? '${choisi!.court} est exclu. Banc : celui qui entrera ensuite à sa place. Terrain : celui qui prend son poste (le sien reste vide).'
                     : choisi == null
                         ? 'Touche un joueur pour lui parler ou l\'échanger avec un autre. Cadenas : changement imposé, le staff n\'y touche plus.'
                         : '${choisi!.court}${pVise != null ? ' (${nomPoste[pVise]!.toLowerCase()})' : ''} : touche maintenant le joueur à échanger.',
@@ -199,11 +207,19 @@ class _EquipeMatchState extends State<EquipeMatch> with SingleTickerProviderStat
                           style: _compact,
                           onPressed: m.peutParler(choisi!) ? () => _parler(choisi!, d) : null,
                           child: Text(t)),
-                  ] else if (widget.regler7m != null)
+                  ] else if (widget.regler7m != null) ...[
+                    OutlinedButton(
+                        style: _compact,
+                        onPressed: () async {
+                          await annoncerCombinaison(context, c);
+                          if (mounted) setState(() {});
+                        },
+                        child: Text(c.annoncee == null ? 'Combinaison' : infoCombinaison[c.annoncee]!.$1)),
                     OutlinedButton(
                         style: _compact,
                         onPressed: widget.regler7m,
-                        child: const Text('Tireurs et gardiens de 7 m')),
+                        child: const Text('Jets de 7 m')),
+                  ],
                 ]);
     return PopScope(
       canPop: b == null,

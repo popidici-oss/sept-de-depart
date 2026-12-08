@@ -107,7 +107,8 @@ int indemniteDemandee(Monde m, Joueur j) {
 Reponse evaluer(Monde m, Joueur j, Proposition p) {
   final monNiv = m.niveauClub(m.moi);
   final club = clubDe(m, j);
-  final sonNiv = club == null ? 13 : m.niveauClub(club.idx);
+  // Un joueur libre vise les clubs de sa valeur.
+  final valeur = niveauDeNote(j.note), sonNiv = club == null ? valeur + 1 : m.niveauClub(club.idx);
   final (la, lo) = domicile(m, j);
   final dist = distanceKm(la, lo, m.monClub.lat, m.monClub.lon);
   final plein = pleinTemps(monNiv);
@@ -126,8 +127,10 @@ Reponse evaluer(Monde m, Joueur j, Proposition p) {
     return Reponse(true, 'Il est ravi de trouver un club près de chez lui !');
   }
   // 2. Niveau : on ne descend pas de plusieurs divisions (sauf pour un vrai projet de vie).
-  if (club != null && monNiv > sonNiv + 1 && !(p.emploi && dist > distanceSansEmploi)) {
-    return Reponse(false, 'Il joue plus haut et ne veut pas descendre de niveau.');
+  // Un emploi sur place le décide à descendre un peu plus, pas à gâcher sa carrière.
+  final projet = p.emploi && dist > distanceSansEmploi ? 2 : 0;
+  if (monNiv > sonNiv + 1 + projet || (j.age < 33 && monNiv > valeur + 3 + projet)) {
+    return Reponse(false, club == null ? 'Il vaut mieux que cette division et attend un club plus haut.' : 'Il joue plus haut et ne veut pas descendre aussi bas.');
   }
   // 3. Hors période de mutations, un joueur sous contrat ne peut pas bouger.
   if (club != null && j.salaire > 0 && !fenetreOuverte(m)) {

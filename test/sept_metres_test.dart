@@ -86,7 +86,7 @@ void main() {
           if (e.balleA != null) {
             sept++;
             expect(dedans, contains(p.tireur));
-            expect(dedans.where((j) => j.poste == Poste.gb).length, 2);
+            if (!x.blesses.any((j) => j.poste == Poste.gb)) expect(dedans.where((j) => j.poste == Poste.gb).length, 2);
             for (final j in dedans.where((j) => j != p.tireur && j.poste != Poste.gb)) {
               expect(distance(places[j]!, d), greaterThan(9.9)); // le rond entier derrière la ligne
               expect((places[j]! - point(d, 7, 10)).norme, greaterThan(3));

@@ -2,6 +2,7 @@
 // de assets/monde.json ; on ne sauvegarde que ce qui change.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'joueur.dart';
 import 'club.dart';
 import 'monde.dart';
@@ -42,7 +43,7 @@ Map<String, dynamic> versJson(Monde m) => {
       'coupe': m.coupe?.versJson(),
       'histo': m.historique,
       'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee, 'prepa': m.prepa, 'acs': m.amicalCetteSemaine,
-      'ret': true, 'trv': m.treve, 'stg': m.stageFait, 'cea': m.coupesEnAttente,
+      'ret': true, 'eq22': true, 'trv': m.treve, 'stg': m.stageFait, 'cea': m.coupesEnAttente,
       'dep': [for (final d in m.departs) d.versJson()], 'tdp': m.toursDeparts,
       'prets': [for (final p in m.prets) [p.$1, p.$2]], 'actu': m.actualites, 'oe': m.offresEmploi,
       'suivis': m.suivis.toList(),
@@ -129,6 +130,18 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.conflits.addAll([for (final k in s['conf'] ?? []) Conflit(k[0], k[1], k[2], k[3])]);
   m.europe.addAll([for (final c in s['eur'] ?? []) CoupeEurope.depuisJson(c)]);
   if (s['mission'] != null) m.mission = (s['mission'][0], s['mission'][1]);
+  if (s['eq22'] == null) {
+    // Partie d'avant la version 22 : les clubs pros montent au nouveau niveau. Mes joueurs ne changent pas.
+    for (var e = 0; e < m.equipes.length; e++) {
+      final niv = m.niveauDe(e), q = m.equipes[e];
+      if (niv > 2 || q.club == m.moi) continue;
+      q.force += niv == 1 ? 1.4 : 0.4;
+      for (final j in m.clubs[q.club].effectif ?? <Joueur>[]) {
+        releverJoueur(j, min(19.5, j.note + (niv == 1 ? 1.0 : 0.3)));
+        releverJoueur(j, q.force - 0.8);
+      }
+    }
+  }
   if (s['ret'] == null) {
     // Partie d'avant la version 19. Quoi qu'il arrive, la partie doit s'ouvrir.
     try {

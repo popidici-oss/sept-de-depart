@@ -55,6 +55,7 @@ class Club {
   bool rotationsAuto = true; // le staff décide
   bool suite7 = false; // compter seulement les échecs d'affilée
   List<int> titulaires = []; // ids choisis par l'entraîneur (sinon composition automatique)
+  int seancesSemaine = 3; // selon le niveau du club ; tenu à jour par Monde.indexer
   int cohesion = 70; // 0 à 100 : les recrues doivent s'intégrer
   int? prixPlace; // null = prix conseillé
   final Map<int, int> tuteurs = {}; // id du jeune -> id de son tuteur
@@ -244,6 +245,11 @@ class Monde {
         }
       }
     }
+    final niveaux = <int, int>{};
+    for (final e in place.keys) {
+      niveaux[equipes[e].club] = min(niveaux[equipes[e].club] ?? 13, divisionDe(e).niveau);
+    }
+    niveaux.forEach((c, n) => clubs[c].seancesSemaine = nbSeances(n));
   }
 
   Club get monClub => clubs[moi];
@@ -486,18 +492,29 @@ List<Joueur> genererEffectif(Random r, double base, int niveau, int saison, Club
       num = 2 + r.nextInt(40);
     }
     final j = creerJoueur(r, p, niv, saison, nomsPris: pris, numero: num, niveauDivision: niveau, pays: club?.pays ?? 'FRA');
+    if (niveau <= 2) releverJoueur(j, base - 0.8);
     j.salaire = salaireJoueur(j, niveau, r);
     res.add(j);
   }
   return res;
 }
 
+// Chez les pros, pas de joueur très en dessous de son équipe : ses qualités utiles montent jusqu'à [mini].
+void releverJoueur(Joueur j, double mini) {
+  for (var k = 0; k < 12 && j.note < mini; k++) {
+    for (final a in poidsPoste(j.poste).keys) {
+      j.a[a.index] = min(20, j.a[a.index] + 1);
+    }
+  }
+  j.potentiel = max(j.potentiel, j.noteEntiere);
+}
+
 int salaireJoueur(Joueur j, int niveau, Random r) {
   final n = j.note / 10;
   final base = switch (niveau) {
     // Calé pour retrouver environ 6 300 € brut par mois en moyenne en D1 (chiffre réel Starligue).
-    1 => 1700.0,
-    2 => 1000.0,
+    1 => 1430.0,
+    2 => 950.0,
     3 => 320.0,
     4 => 150.0,
     5 => 60.0,

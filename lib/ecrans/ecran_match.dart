@@ -10,6 +10,7 @@ import '../modele/carriere.dart';
 import '../modele/vie.dart' show regler7m;
 import '../mise_a_jour.dart' show garderEcranAllume;
 import '../orientation.dart';
+import 'combinaisons.dart';
 import 'commun.dart';
 import 'equipe_match.dart';
 import 'liens.dart';
@@ -75,6 +76,7 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
     // L'adversaire prend parfois un temps mort quand il encaisse une série.
     _tempsMortAdverse();
     _blessureGrave();
+    _exclusion();
   }
 
   // ---------------------------------------------------------------- changements
@@ -116,6 +118,17 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
     if (!l.journal.take(8).any((a) => a.texte == p.texteBlessure) || !_blessuresVues.add(j)) return;
     if (equipeOuverte) Navigator.pop(context); // l'écran Équipe laisse la place au choix du remplaçant
     _ouvrirEquipe(blesse: j, poste: p.posteBlesse);
+  }
+
+  // Si l'entraîneur l'a demandé : une exclusion dans mon équipe met le jeu en pause et ouvre l'écran Équipe.
+  Possession? _exclusionVue;
+  void _exclusion() {
+    final p = l.possession;
+    if (p == null || p.exclu == null || p == _exclusionVue || !moi.tactique.pauseExclusion || l.fini || p.finMatch) return;
+    if (!moi.feuille.contains(p.exclu) || !l.journal.take(8).any((a) => a.texte == p.texteExclusion)) return;
+    _exclusionVue = p;
+    pause = true;
+    if (!equipeOuverte) _ouvrirEquipe();
   }
 
   // Le staff termine le match seul.
@@ -410,6 +423,14 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
             onChanged: (v) => setState(() => t.individuelle = v),
           ),
         ),
+        for (final (titre, w) in [
+          ('Exclusions de 2 minutes', ReglageExclusions(t, () => setState(() {}))),
+          ('Combinaisons d\'attaque', ReglageCombinaisons(t, () => setState(() {}), bilan: m.bilanCombinaisons[widget.moi])),
+        ])
+          Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(tilePadding: EdgeInsets.zero, title: Text(titre), children: [w]),
+          ),
         const SizedBox(height: 8),
         Text('Défense adverse : ${nomSysteme[m.eq(1 - widget.moi).tactique.defense]}',
             style: const TextStyle(fontSize: 12, color: Colors.white60)),

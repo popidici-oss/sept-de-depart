@@ -146,9 +146,9 @@ PetiteAnnonce reconversion(Monde m, Random r, int niv) {
   j.apprentissage = max(j.apprentissage, 11 + r.nextInt(8));
   // Marge de progression : réelle chez les jeunes, faible passé 27 ans.
   final marge = age <= 21
-      ? 4 + r.nextDouble() * 4
+      ? 2 + r.nextDouble() * 3
       : age <= 25
-          ? 2.5 + r.nextDouble() * 3
+          ? 1.5 + r.nextDouble() * 2
           : age <= 28
               ? 1 + r.nextDouble() * 2
               : r.nextDouble() * 1.5;
@@ -218,7 +218,7 @@ void jeunesQuiMontent(Monde m, Club c, int niv, Random r, List<String> lignes) {
     final p = ordrePostes[r.nextInt(7)];
     final qualite = noteDuNiveau(niv) - 3.0 + palier * 0.5 + resp * 2 + r.nextDouble() * 2.2;
     final j = creerJoueur(r, p, qualite, m.saison + 1, age: 17 + r.nextInt(2), niveauDivision: 9);
-    j.potentiel = (j.note + 3 + r.nextDouble() * (4 + palier + resp * 4)).round().clamp(j.noteEntiere, 20);
+    j.potentiel = (j.note + 1.5 + pow(r.nextDouble(), 2) * (4 + palier + resp * 4)).round().clamp(j.noteEntiere, 20);
     j.salaire = 0;
     j.finContrat = m.saison + 3;
     if (c.idx == m.moi) {

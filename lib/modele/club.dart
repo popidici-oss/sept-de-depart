@@ -6,9 +6,17 @@ import 'joueur.dart';
 
 // Note moyenne des joueurs selon le niveau de la division (1 = élite pro).
 double noteDuNiveau(int niveau) => const {
-      1: 15.6, 2: 14.2, 3: 13.0, 4: 12.0, 5: 11.2, 6: 10.4, 7: 9.8, 8: 9.2, 9: 8.6,
+      1: 17.0, 2: 14.6, 3: 13.0, 4: 12.0, 5: 11.2, 6: 10.4, 7: 9.8, 8: 9.2, 9: 8.6,
       10: 8.0, 11: 7.5, 12: 7.0, 13: 6.6,
     }[niveau.clamp(1, 13)]!;
+
+// Le niveau de division où un joueur de cette note serait à sa place.
+int niveauDeNote(double note) {
+  for (var n = 1; n < 13; n++) {
+    if (note >= noteDuNiveau(n) + 0.3) return n;
+  }
+  return 13;
+}
 
 bool estPro(int niveau) => niveau <= 2;
 
@@ -209,7 +217,57 @@ const nomSeptSix = {
   SeptSix.toujours: 'Toujours (très risqué)',
 };
 
+// Combinaisons d'attaque (sauvegarde par numéro : n'ajouter qu'à la fin).
+enum Combinaison {
+  libre, croiseOppose, croisePivot, ecran, rentreeAig, rentreeAid, rentreeDemi, decalage, duel, kempa,
+}
+
+const infoCombinaison = <Combinaison, (String, String)>{
+  Combinaison.libre: ('Jeu libre', 'Circulation du ballon, sans enclenchement.'),
+  Combinaison.croiseOppose: ('Croisé à l\'opposé du pivot', 'Le demi-centre croise avec l\'arrière du côté sans pivot, qui tire lancé. Bon contre une 6-0.'),
+  Combinaison.croisePivot: ('Croisé côté pivot', 'Même croisé du côté du pivot : tir ou passe au pivot. Bon contre les défenses étagées.'),
+  Combinaison.ecran: ('Écran du pivot', 'Le pivot bloque un défenseur pour libérer le tir de l\'arrière. Bon contre une 6-0.'),
+  Combinaison.rentreeAig: ('Rentrée de l\'ailier gauche', 'Il vient en deuxième pivot. Bon contre une 5-1 ou une 3-2-1.'),
+  Combinaison.rentreeAid: ('Rentrée de l\'ailier droit', 'Il vient en deuxième pivot. Bon contre une 5-1 ou une 3-2-1.'),
+  Combinaison.rentreeDemi: ('Rentrée du demi-centre', 'Il passe et plonge en deuxième pivot. Bon contre une 5-1 ou une 3-2-1.'),
+  Combinaison.decalage: ('Décalage jusqu\'à l\'aile', 'On fixe de proche en proche jusqu\'à l\'ailier. Idéal en supériorité numérique.'),
+  Combinaison.duel: ('Duel de l\'arrière', 'On écarte le jeu pour le meilleur dribbleur. Bon contre une 4-2 ou une 3-2-1.'),
+  Combinaison.kempa: ('Kempa', 'Passe lobée à un ailier en suspension dans la zone. Spectaculaire et risqué.'),
+};
+
+// Exclusion de 2 minutes : le poste laissé vide en attendant (n'ajouter qu'à la fin).
+enum PosteVide { staff, sonPoste, aig, arg, dc, ard, aid, piv }
+
+const nomPosteVide = {
+  PosteVide.staff: 'Le staff décide',
+  PosteVide.sonPoste: 'Le poste du joueur exclu',
+  PosteVide.aig: 'L\'ailier gauche',
+  PosteVide.arg: 'L\'arrière gauche',
+  PosteVide.dc: 'Le demi-centre',
+  PosteVide.ard: 'L\'arrière droit',
+  PosteVide.aid: 'L\'ailier droit',
+  PosteVide.piv: 'Le pivot',
+};
+
+const posteDuVide = {
+  PosteVide.aig: Poste.aig, PosteVide.arg: Poste.arg, PosteVide.dc: Poste.dc,
+  PosteVide.ard: Poste.ard, PosteVide.aid: Poste.aid, PosteVide.piv: Poste.piv,
+};
+
+enum Defense5 { staff, d50, d41 }
+
+const nomDefense5 = {
+  Defense5.staff: 'Le staff décide',
+  Defense5.d50: '5-0 (tous sur la ligne)',
+  Defense5.d41: '4-1 (un joueur avancé)',
+};
+
 class Tactique {
+  PosteVide posteVide = PosteVide.staff;
+  Defense5 defense5 = Defense5.staff;
+  bool pauseExclusion = false; // arrêter le match à chaque exclusion dans mon équipe
+  Map<Combinaison, int> combinaisons = {}; // 0 jamais, 1 parfois, 3 souvent ; vide : le staff choisit
+  Combinaison? enSuperiorite, enInferiorite; // null : comme d'habitude
   Systeme defense;
   Style style;
   Rythme rythme;
@@ -217,10 +275,24 @@ class Tactique {
   bool individuelle; // défense individuelle sur le meilleur attaquant adverse
   Tactique([this.defense = Systeme.d60, this.style = Style.equilibre, this.rythme = Rythme.normal,
       this.septSix = SeptSix.jamais, this.individuelle = false]);
-  Tactique copie() => Tactique(defense, style, rythme, septSix, individuelle);
-  List<int> versJson() => [defense.index, style.index, rythme.index, septSix.index, individuelle ? 1 : 0];
+  Tactique copie() => depuisJson(versJson());
+  List versJson() => [
+        defense.index, style.index, rythme.index, septSix.index, individuelle ? 1 : 0,
+        posteVide.index, defense5.index, pauseExclusion ? 1 : 0, enSuperiorite?.index, enInferiorite?.index,
+        [for (final e in combinaisons.entries) [e.key.index, e.value]],
+      ];
   static Tactique depuisJson(List j) => Tactique(Systeme.values[j[0]], Style.values[j[1]],
-      Rythme.values[j[2]], SeptSix.values[j.length > 3 ? j[3] : 0], j.length > 4 && j[4] == 1);
+      Rythme.values[j[2]], SeptSix.values[j.length > 3 ? j[3] : 0], j.length > 4 && j[4] == 1)
+    ..lireSuite(j);
+  void lireSuite(List j) {
+    if (j.length < 11) return; // partie d'avant la version 22
+    posteVide = PosteVide.values[j[5]];
+    defense5 = Defense5.values[j[6]];
+    pauseExclusion = j[7] == 1;
+    enSuperiorite = j[8] == null ? null : Combinaison.values[j[8]];
+    enInferiorite = j[9] == null ? null : Combinaison.values[j[9]];
+    combinaisons = {for (final x in j[10]) Combinaison.values[x[0]]: x[1] as int};
+  }
 }
 
 // L'ordre compte (sauvegarde par numéro) : n'ajouter qu'à la fin.

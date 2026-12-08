@@ -21,6 +21,7 @@ import '../modele/europe.dart';
 import '../orientation.dart';
 import '../theme.dart';
 import 'calendrier.dart';
+import 'combinaisons.dart';
 import 'bilan_histoire.dart';
 import 'commun.dart';
 import 'liens.dart';
@@ -963,6 +964,20 @@ class _BureauState extends State<Bureau> {
             sauver();
           }),
         ),
+      ]),
+      carte([
+        titre(context, 'Combinaisons d\'attaque'),
+        ReglageCombinaisons(t, () {
+          setState(() {});
+          sauver();
+        }),
+      ]),
+      carte([
+        titre(context, 'Exclusions de 2 minutes'),
+        ReglageExclusions(t, () {
+          setState(() {});
+          sauver();
+        }),
       ]),
       carte([
         titre(context, 'Le sept de départ'),

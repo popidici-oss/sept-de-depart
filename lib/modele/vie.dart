@@ -270,6 +270,9 @@ void entrainer(Club c, Random r, {double semaines = 1, double bonus = 1}) {
 
 // Ce que l'entraînement actuel apporte à un joueur en une semaine, qualité par qualité :
 // (points gagnés, points perdus avec l'âge).
+// Un club qui s'entraîne plus fait progresser plus vite (1 : un club de Nationale 3).
+double rythmeClub(Club c) => const {2: 0.7, 3: 0.85, 4: 1.0, 6: 1.25}[c.seancesSemaine] ?? 1.0;
+
 Map<Attr, (double, double)> progresParSemaine(Club c, Joueur j) {
   final intensite = switch (c.intensite) {
     Intensite.legere => 0.7,
@@ -281,8 +284,10 @@ Map<Attr, (double, double)> progresParSemaine(Club c, Joueur j) {
   final seances = c.semaineType;
   // Une semaine variée fait un peu mieux progresser ; répéter la même séance lasse.
   final variete = seances.length < 2 ? 1.0 : 0.92 + 0.16 * (seances.toSet().length - 1) / (seances.length - 1);
-  final base = 0.045 * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression;
-  final plafond = j.note >= j.potentiel;
+  // [nbSeances] : deux séances par semaine chez les petits, six chez les pros.
+  final base = 0.034 * rythmeClub(c) * _facteurAge(j.age) * (j.apprentissage / 12) * j.infoP.progression;
+  // Plus il approche de son plafond, plus c'est lent.
+  final reste = ((j.potentiel - j.note) / 1.5).clamp(0.06, 1.0);
   final boude = c.partBoudee(j);
   final prog = c.programmes[j.id];
   final res = <Attr, (double, double)>{};
@@ -303,7 +308,7 @@ Map<Attr, (double, double)> progresParSemaine(Club c, Joueur j) {
     g *= attrsGardien.contains(a) ? 0.7 + gbCoach * 0.8 : 0.75 + adj * 0.5;
     if (_physiques.contains(a)) g *= 1 + prep * 0.4 + muscu * 0.3;
     g *= intensite;
-    if (plafond) g *= 0.08;
+    g *= reste;
     // Déclin avec l'âge : le physique d'abord, plus tard pour les gardiens.
     var perte = 0.0;
     final seuil = j.poste == Poste.gb ? 32 : 29;
@@ -731,6 +736,7 @@ Bilan finDeSaison(Monde m, Random r) {
     final eff = c.effectif;
     if (eff == null) continue;
     // Les petits clubs gérés par l'ordinateur s'entraînent peu et mal.
+    c.seancesSemaine = nbSeances(m.niveauClub(c.idx));
     if (c.idx != m.moi) entrainer(c, r, semaines: m.niveauClub(c.idx) >= 6 ? 20 : m.niveauClub(c.idx) >= 3 ? 25 : 30);
     final niv = m.niveauClub(c.idx);
     for (final j in [...eff]) {
@@ -768,7 +774,7 @@ Bilan finDeSaison(Monde m, Random r) {
   // 4. Forces des équipes lointaines : elles se rapprochent de leur nouveau niveau.
   for (var e = 0; e < m.equipes.length; e++) {
     final q = m.equipes[e];
-    final cible = noteDuNiveau(m.niveauDe(e));
+    final cible = noteDuNiveau(m.niveauDe(e)) + m.clubs[q.club].bonusForce;
     q.force = q.force * 0.6 + cible * 0.4 + (r.nextDouble() - 0.5) * 0.8;
   }
   // 5. Budget de la nouvelle saison : subventions et partenaires (selon le niveau).

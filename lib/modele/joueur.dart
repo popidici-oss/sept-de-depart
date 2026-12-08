@@ -5,7 +5,7 @@ import 'dart:math';
 // bronze (départemental, régional), de 5 à 10 en argent (national), de 10 à 15 en or (élite).
 // Même échelle partout.
 double etoilesNiveau(num note) {
-  final e = note < 10.5 ? (note - 4) / 1.3 : note < 14 ? 5 + (note - 10.5) / 0.7 : 10 + (note - 14) / 0.9;
+  final e = note < 10.5 ? (note - 4) / 1.3 : note < 14.5 ? 5 + (note - 10.5) / 0.8 : 10 + (note - 14.5) / 1.0;
   return (e * 2).round().clamp(1, 30) / 2;
 }
 
@@ -705,9 +705,9 @@ Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
   );
   // Potentiel : les jeunes ont de la marge, les anciens ont atteint leur plafond.
   final marge = ag <= 19
-      ? 2 + r.nextDouble() * 6
+      ? 1 + pow(r.nextDouble(), 2.2) * 6
       : ag <= 22
-          ? 1 + r.nextDouble() * 4
+          ? 0.5 + pow(r.nextDouble(), 2) * 3.5
           : ag <= 25
               ? r.nextDouble() * 2
               : 0.0;

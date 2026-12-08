@@ -226,7 +226,7 @@ class Lecteur {
   // ------------------------------------------------------------ scénario d'une action
 
   Map<Joueur, P> _formation(Possession p, Joueur? tient,
-      {Set<Joueur> absents = const {}, bool avance = false, bool jetFranc = false}) {
+      {Set<Joueur> absents = const {}, bool avance = false, bool jetFranc = false, bool courses = false}) {
     final ia = p.att;
     final tA = ia == 0 ? p.terrainA : p.terrainB, tD = ia == 0 ? p.terrainB : p.terrainA;
     final campA = m.eq(ia), campD = m.eq(1 - ia);
@@ -254,7 +254,9 @@ class Lecteur {
         continue;
       }
       var (u, v) = _attaque[poste]!;
-      if (j == tient && avance) u -= 1.3;
+      final course = courses ? p.courses[j] : null;
+      if (course != null) (u, v) = course;
+      if (j == tient && avance && course == null) u -= 1.3;
       v += (_r.nextDouble() - 0.5) * 0.8;
       // Personne dans la zone des 6 m ; sur un jet franc, aucun attaquant dans les 9 m.
       res[j] = point(d, max(u, ligne6(v, jetFranc ? 4 : 0.4)), v);
@@ -284,7 +286,8 @@ class Lecteur {
 
   P _elan(Possession p, Joueur t, String zone) {
     final d = sensAttaque(p.att, p.miTemps);
-    final v0 = _attaque[t.poste]?.$2 ?? 10.0;
+    final poste = m.eq(p.att).terrain.entries.where((e) => e.value == t).firstOrNull?.key ?? t.poste;
+    final v0 = p.courses[t]?.$2 ?? _attaque[poste]?.$2 ?? 10.0;
     return switch (zone) {
       'pivot' => point(d, 5.6, 10),
       'aile' => point(d, 3.6, v0 < 10 ? 4.2 : 15.8),
@@ -301,7 +304,7 @@ class Lecteur {
     final etapes = <Etape>[];
     var absents = p.absents;
     final t = p.tireur!;
-    var zone = zoneDe(t.poste);
+    var zone = p.zone;
     final gbD = p.gardien7 ?? tD.firstWhere((j) => j.poste == Poste.gb, orElse: () => D.gardien);
     final debut = <Annonce>[
       if (p.texteChangement != null) Annonce(p.texteChangement!, -1),
@@ -353,7 +356,7 @@ class Lecteur {
         }
         if (i < p.passes.length) {
           etapes.add(Etape(0.55,
-              cibles: _formation(p, p.passes[i], absents: absents, avance: true), balleA: p.passes[i]));
+              cibles: _formation(p, p.passes[i], absents: absents, avance: true, courses: p.courses.isNotEmpty && i >= p.debutCourses), balleA: p.passes[i]));
         }
       }
     }

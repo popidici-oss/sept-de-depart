@@ -31,6 +31,7 @@ void main() {
         x.reprendre();
         final p = x.suivante()!;
         if (x.blesses.contains(sort) || x.blesses.contains(entre) || x.disqualifies.contains(sort)) break;
+        if (x.stats[sort]!.exclusions + x.stats[entre]!.exclusions > 0) break; // voir exclusions_test.dart
         if (x.a.enAttente.isEmpty) {
           expect(p.att, 0);
           expect(p.type, isNot(TypeAttaque.contreAttaque));
@@ -78,7 +79,7 @@ void main() {
         expect(p.terrainA.toSet().length, p.terrainA.length);
         if (p.blesse != null && x.serieuses.contains(p.blesse) && x.a.feuille.contains(p.blesse)) expect(p.posteBlesse, isNotNull);
       }
-      if (!x.blesses.contains(entre) && !x.disqualifies.contains(entre)) {
+      if (!x.blesses.contains(entre) && x.stats[entre]!.exclusions == 0) {
         expect(x.a.terrain[Poste.piv], entre); // le staff n'a pas défait le changement
         tenus++;
       }

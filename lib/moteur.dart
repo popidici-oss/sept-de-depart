@@ -6,7 +6,8 @@ import 'modele/club.dart';
 
 export 'modele/joueur.dart';
 export 'modele/club.dart'
-    show Systeme, nomSysteme, aideSysteme, Style, nomStyle, Rythme, nomRythme, Tactique, SeptSix, nomSeptSix;
+    show Systeme, nomSysteme, aideSysteme, Style, nomStyle, Rythme, nomRythme, Tactique, SeptSix, nomSeptSix,
+        Combinaison, infoCombinaison, PosteVide, nomPosteVide, Defense5, nomDefense5;
 
 // Une équipe le jour du match.
 class Camp {
@@ -33,6 +34,7 @@ class Camp {
   final Set<Poste> imposes = {}; // changements imposés : le staff n'y touche plus
   // Rotations attaque / défense : des défenseurs entrent à chaque défense à la place d'attaquants.
   final Map<Poste, Joueur> enDefense = {}; // poste -> joueur qui défend à la place de l'attaquant
+  Combinaison? annoncee; // combinaison demandée pour la prochaine attaque placée
   int jaunes = 0; // avertissements de l'équipe (3 au maximum)
   Camp(this.nom, this.couleur, this.feuille, this.tactique,
       {List<Joueur>? titulaires, this.cohesion = 0.7, this.maitriseDef = 0.6,
@@ -97,6 +99,35 @@ class Camp {
 
 enum TypeAttaque { placee, contreAttaque, septMetres }
 
+// Ce que chaque défense concède (+) ou gêne (-) face à une combinaison.
+const _face = {
+  Combinaison.croiseOppose: [0.04, 0.01, -0.04, -0.03],
+  Combinaison.croisePivot: [-0.02, 0.0, 0.04, 0.04],
+  Combinaison.ecran: [0.05, 0.0, -0.04, -0.05],
+  Combinaison.rentreeAig: [-0.03, 0.03, 0.05, 0.03],
+  Combinaison.rentreeAid: [-0.03, 0.03, 0.05, 0.03],
+  Combinaison.rentreeDemi: [-0.03, 0.04, 0.05, 0.02],
+  Combinaison.decalage: [0.0, 0.01, 0.02, -0.02],
+  Combinaison.duel: [-0.03, 0.0, 0.04, 0.05],
+  Combinaison.kempa: [0.02, 0.0, 0.0, 0.0],
+};
+
+// Équilibre entre les combinaisons : aucune n'est meilleure que le jeu libre dans l'absolu
+// (réglé avec tool/essai_combinaisons.dart).
+const equilibre = <Combinaison, double>{
+  Combinaison.croiseOppose: 0.0, Combinaison.croisePivot: 0.0, Combinaison.ecran: 0.0,
+  Combinaison.rentreeAig: 0.0, Combinaison.rentreeAid: 0.0, Combinaison.rentreeDemi: 0.0,
+  Combinaison.decalage: -0.01, Combinaison.duel: 0.025, Combinaison.kempa: 0.0,
+};
+
+// Une combinaison prête à jouer : les passes, qui peut conclure (poids, zone de tir), les courses.
+class Enclenchement {
+  final List<Joueur> passes;
+  final Map<Joueur, (double, String)> cibles;
+  final Map<Joueur, (double, double)> courses; // distance au but, position sur la largeur
+  Enclenchement(this.passes, this.cibles, this.courses);
+}
+
 enum Issue { but, arret, aCote, contree, perte }
 
 class Possession {
@@ -105,6 +136,10 @@ class Possession {
   final Issue issue;
   final List<Joueur> passes;
   final Joueur? tireur, defenseur, exclu, blesse;
+  final String zone; // d'où part le tir
+  final Combinaison combinaison;
+  final Map<Joueur, (double, double)> courses;
+  final int debutCourses; // numéro de la passe où la combinaison démarre
   final Poste? posteBlesse; // poste à pourvoir après une blessure
   final Joueur? gardien7; // gardien entré seulement pour ce jet de 7 m
   final Set<Joueur> absents;
@@ -121,6 +156,7 @@ class Possession {
     required this.tireur, required this.defenseur, required this.exclu, required this.blesse,
     required this.absents, required this.terrainA, required this.terrainB, required this.miTemps,
     required this.debut, required this.fin, required this.scoreA, required this.scoreB,
+    this.zone = 'loin', this.combinaison = Combinaison.libre, this.courses = const {}, this.debutCourses = 0,
     this.posteBlesse, this.gardien7,
     required this.texte, this.texteExclusion, this.texteBlessure, this.texteChangement,
     this.texteCarton, this.commentaires = const [],
@@ -190,9 +226,18 @@ class Match {
   final Set<Joueur> touches = {}; // petites blessures : ils peuvent continuer, diminués
   int scoreA = 0, scoreB = 0, miA = 0, miB = 0;
   final _exclusions = <Joueur, double>{};
-  // Spécialiste défensif exclu : il occupe une place du terrain (son équipe joue bien à un de moins
-  // en attaque aussi), à rendre au joueur qu'il remplaçait quand il a purgé ses 2 minutes.
-  final _aRendre = <Joueur, (Camp, Poste, Joueur)>{};
+  // Un exclu garde une place du terrain, vide pendant 2 minutes. [_entrants] : celui qui entrera
+  // à sa place ensuite (choix de l'entraîneur, ou l'attaquant que remplaçait un spécialiste).
+  final _entrants = <Joueur, Joueur>{};
+  // Poste laissé vide à la place du sien : (son poste, celui qui y joue, celui qui est sorti).
+  final _arranges = <Joueur, (Poste, Joueur, Joueur)>{};
+  final _choisis = <Joueur>{}; // exclus dont l'entraîneur a choisi lui-même le remplaçant
+  final _aPlacer = <Joueur>{}; // exclus dont il faut encore choisir le poste vide
+  Joueur? entrantPour(Joueur j) => _exclusions.containsKey(j) ? _entrants[j] : null;
+  bool estExclu(Joueur j) => _exclusions.containsKey(j);
+  // Combinaisons jouées par chaque équipe : (essais, buts), et les dernières, que la défense lit mieux.
+  final bilanCombinaisons = [<Combinaison, (int, int)>{}, <Combinaison, (int, int)>{}];
+  final _dernieres = [<Combinaison>[], <Combinaison>[]];
   double _t = 0;
   int _att = 0, _mt = 1;
   bool _contre = false;
@@ -242,14 +287,17 @@ class Match {
       : disqualifies.contains(j)
           ? 'disqualifié.'
           : _exclusions.containsKey(j)
-              ? 'exclu 2 minutes, impossible de le remplacer pour l\'instant.'
+              ? 'exclu 2 minutes.'
               : null;
 
   // Changement imposé par l'entraîneur : un remplacement, ou deux joueurs du terrain qui échangent
   // leurs postes. Rend le texte à annoncer, ou null si c'est impossible.
   String? changer(int camp, Joueur x, Joueur y) {
     final c = eq(camp);
-    if (x == y || indisponible(x) != null || indisponible(y) != null) return null;
+    if (x == y) return null;
+    if (_exclusions.containsKey(x)) return _changerExclu(c, x, y);
+    if (_exclusions.containsKey(y)) return _changerExclu(c, y, x);
+    if (indisponible(x) != null || indisponible(y) != null) return null;
     if ((x.poste == Poste.gb) != (y.poste == Poste.gb)) return null;
     Poste? poste(Joueur j) => c.terrain.entries.where((e) => e.value == j).firstOrNull?.key;
     final px = poste(x), py = poste(y);
@@ -266,11 +314,118 @@ class Match {
     return px != null ? '${minute(_t)} ${y.court} remplace ${x.court}.' : '${minute(_t)} ${x.court} remplace ${y.court}.';
   }
 
+  // Changement avec un exclu. Un joueur du banc entrera à sa place à la fin des 2 minutes (le
+  // redemander annule). Un joueur du terrain prend son poste : c'est le sien qui reste vide.
+  String? _changerExclu(Camp c, Joueur exclu, Joueur y) {
+    if (indisponible(y) != null || y.poste == Poste.gb || exclu.poste == Poste.gb) return null;
+    Poste? poste(Joueur j) => c.terrain.entries.where((e) => e.value == j).firstOrNull?.key;
+    final vide = poste(exclu), py = poste(y);
+    if (vide == null) return null;
+    _aPlacer.remove(exclu);
+    if (py == null) {
+      if (_entrants[exclu] == y && !disqualifies.contains(exclu)) {
+        _entrants.remove(exclu);
+        _choisis.remove(exclu);
+        return '${minute(_t)} ${exclu.court} reprendra lui-même sa place après son exclusion.';
+      }
+      _entrants.removeWhere((_, z) => z == y); // il ne peut remplacer qu'un seul exclu
+      _entrants[exclu] = y;
+      _choisis.add(exclu);
+      return '${minute(_t)} ${y.court} entrera à la place de ${exclu.court} à la fin de l\'exclusion.';
+    }
+    _arranges.remove(exclu);
+    c.terrain[vide] = y;
+    c.terrain[py] = exclu;
+    return '${minute(_t)} ${y.court} passe ${nomPoste[vide]!.toLowerCase()} : poste vide pendant l\'exclusion, ${nomPoste[py]!.toLowerCase()}.';
+  }
+
+  // Fin des 2 minutes : la place vide est de nouveau occupée, et chacun retrouve son poste.
+  void _finExclusion(Camp c, Joueur exclu) {
+    final voulu = _choisis.remove(exclu) ? _entrants[exclu] : null;
+    _reprendrePlace(c, exclu);
+    // Choix de l'entraîneur : le staff n'y touche plus.
+    for (final e in c.terrain.entries) {
+      if (voulu != null && e.value == voulu) c.imposes.add(e.key);
+    }
+  }
+
+  void _reprendrePlace(Camp c, Joueur exclu) {
+    _aPlacer.remove(exclu);
+    final voulu = _entrants.remove(exclu), arr = _arranges.remove(exclu);
+    final vide = c.terrain.entries.where((e) => e.value == exclu).firstOrNull?.key;
+    if (vide == null) return;
+    bool libre(Joueur? j) => j != null && indisponible(j) == null && !c.terrain.values.contains(j);
+    c.terrain.remove(vide);
+    final entrant = libre(voulu) ? voulu : libre(exclu) ? exclu : c.meilleur(vide, {...blesses, ...disqualifies, ..._exclusions.keys});
+    if (entrant == null) return;
+    if (arr != null && c.terrain[arr.$1] == arr.$2 && !_exclusions.containsKey(arr.$2) && arr.$3 != entrant && (arr.$2 == arr.$3 || libre(arr.$3))) {
+      c.terrain[arr.$1] = entrant;
+      c.terrain[vide] = arr.$3;
+      return;
+    }
+    c.terrain[vide] = entrant;
+    // Il n'est pas à son poste : il échange avec le partenaire qui y gagne aussi.
+    Poste? mieux;
+    var gain = 1.0;
+    for (final e in c.terrain.entries) {
+      if (e.key == Poste.gb || e.key == vide || _exclusions.containsKey(e.value) || c.imposes.contains(e.key)) continue;
+      final g = entrant.noteA(e.key) + e.value.noteA(vide) - entrant.noteA(vide) - e.value.noteA(e.key);
+      if (g > gain) {
+        gain = g;
+        mieux = e.key;
+      }
+    }
+    if (mieux != null) {
+      c.terrain[vide] = c.terrain[mieux]!;
+      c.terrain[mieux] = entrant;
+    }
+  }
+
+  // Le poste laissé vide pendant l'exclusion : consigne de l'entraîneur, ou choix du staff. Le plus
+  // souvent on remplace l'exclu poste pour poste et on se passe du pivot ou d'un ailier.
+  String? _placerExclu(Camp c, Joueur exclu) {
+    final p = c.terrain.entries.where((e) => e.value == exclu).firstOrNull?.key;
+    if (p == null || p == Poste.gb) return null;
+    final consigne = c.tactique.posteVide;
+    if (consigne == PosteVide.sonPoste) return null;
+    Poste? vide = posteDuVide[consigne];
+    if (consigne == PosteVide.staff) {
+      final aile = p == Poste.aig || p == Poste.aid;
+      if (r.nextDouble() < (aile ? 0.2 : p == Poste.piv ? 0.35 : 0.1)) return null;
+      final choix = [
+        for (final (q, n) in [(Poste.piv, 3), (Poste.aig, 2), (Poste.aid, 2)])
+          if (q != p && !c.enDefense.containsKey(q) && !c.imposes.contains(q)) for (var i = 0; i < n; i++) q
+      ];
+      if (choix.isEmpty) return null;
+      vide = choix[r.nextInt(choix.length)];
+    }
+    final sort = c.terrain[vide];
+    if (vide == p || sort == null || _exclusions.containsKey(sort)) return null;
+    // Spécialiste défensif exclu : l'attaquant qu'il remplaçait est prêt à jouer.
+    final prevu = _entrants[exclu];
+    final attaquant = exclu.poste == Poste.def && prevu != null && indisponible(prevu) == null && !c.terrain.values.contains(prevu);
+    final rempl = attaquant ? prevu : c.meilleur(p, {...blesses, ...disqualifies, ..._exclusions.keys, ...c.enDefense.values, ..._entrants.values, for (final (u, v) in c.enAttente) ...[u, v]});
+    final entre = rempl != null && rempl.poste != Poste.gb && rempl.noteA(p) >= sort.noteA(p) ? rempl : sort;
+    if (consigne == PosteVide.staff && entre.noteA(p) < exclu.noteA(p) * 0.7) return null;
+    c.terrain[p] = entre;
+    c.terrain[vide!] = exclu;
+    if (attaquant && entre == prevu) {
+      // Après l'exclusion, il reste à son poste et le joueur sorti revient.
+      _entrants[exclu] = sort;
+    } else {
+      _arranges[exclu] = (p, entre, sort);
+    }
+    return entre == sort
+        ? '${sort.court} passe ${nomPoste[p]!.toLowerCase()} pendant l\'exclusion de ${exclu.court}'
+        : '${entre.court} remplace ${sort.court} pendant l\'exclusion de ${exclu.court} (sans ${nomPoste[vide]!.toLowerCase()})';
+  }
+
   // Changement demandé en plein jeu : le match continue, il se fera au début de la prochaine attaque
   // de l'équipe, sauf contre-attaque. Redemander le même changement l'annule. Rend false si impossible.
   bool demander(int camp, Joueur x, Joueur y) {
     final c = eq(camp);
-    if (x == y || indisponible(x) != null || indisponible(y) != null) return false;
+    bool bloque(Joueur j) => blesses.contains(j) || (disqualifies.contains(j) && !_exclusions.containsKey(j));
+    if (x == y || bloque(x) || bloque(y) || (_exclusions.containsKey(x) && _exclusions.containsKey(y))) return false;
     if ((x.poste == Poste.gb) != (y.poste == Poste.gb)) return false;
     final postes = [for (final e in c.terrain.entries) if (e.value == x || e.value == y) e.key];
     if (postes.isEmpty) return false;
@@ -290,7 +445,6 @@ class Match {
     final faits = <String>[];
     for (final p in [...c.enAttente]) {
       final (x, y) = p;
-      if ([x, y].any((j) => _exclusions.containsKey(j) && !disqualifies.contains(j))) continue; // après ses 2 minutes
       c.enAttente.remove(p);
       final t = changer(camp, x, y);
       if (t != null) faits.add(t.substring(t.indexOf(' ') + 1).replaceAll(RegExp(r'\.$'), ''));
@@ -357,13 +511,18 @@ class Match {
   Possession? suivante() {
     if (termine || pauseMiTemps) return null;
     final limite = _mt == 1 ? 1800.0 : 3600.0;
-    _exclusions.removeWhere((j, f) => f <= _t);
-    for (final j in _aRendre.keys.where((j) => !_exclusions.containsKey(j)).toList()) {
-      final (c, p, ancien) = _aRendre.remove(j)!;
-      if (c.terrain[p] != j) continue;
-      c.terrain.remove(p);
-      final libre = indisponible(ancien) == null && !c.terrain.values.contains(ancien);
-      c.terrain[p] = libre ? ancien : c.meilleur(p, {...blesses, ...disqualifies, ..._exclusions.keys}) ?? j;
+    for (final j in [for (final e in _exclusions.entries) if (e.value <= _t) e.key]) {
+      _exclusions.remove(j);
+      _finExclusion(a.feuille.contains(j) ? a : b, j);
+    }
+    // Une fois le ballon récupéré ou l'attaque placée, l'équipe s'organise à un de moins.
+    final arrangements = <String>[];
+    if (!_contre) {
+      for (final j in _aPlacer.toList()) {
+        final t = _placerExclu(a.feuille.contains(j) ? a : b, j);
+        if (t != null) arrangements.add(t);
+      }
+      _aPlacer.clear();
     }
     for (final c in [a, b]) {
       for (final e in c.terrain.entries.toList()) {
@@ -375,7 +534,7 @@ class Match {
         }
       }
     }
-    final p = _action(_att, _t, _mt, _contre, limite, _contre ? const [] : _faireChangements(_att));
+    final p = _action(_att, _t, _mt, _contre, limite, _contre ? const [] : [...arrangements, ..._faireChangements(_att)]);
     possessions.add(p.$1);
     _contre = p.$2;
     _t = p.$1.fin;
@@ -429,7 +588,7 @@ class Match {
         changements.add('${voulu.court} remplace ${actuel.court}');
       }
     }
-    final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2], ...c.enDefense.values};
+    final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2], ...c.enDefense.values, ..._entrants.values};
     for (final p in ordrePostes) {
       if (c.partage.containsKey(p) || c.imposes.contains(p)) continue;
       final j = c.terrain[p];
@@ -486,7 +645,23 @@ class Match {
     final commentaires = <String>[];
     Issue issue;
     String zone;
-    double kA(Joueur j) => _k(j, ia) * (j == marque ? 0.85 : 1);
+    // Le poste occupé (pas forcément le sien) ; un spécialiste défensif garde son propre poste.
+    final occupe = {for (final e in A.terrain.entries) e.value: e.key};
+    Poste pj(Joueur j) => occupe[j] ?? j.poste;
+    final zones = <Joueur, String>{}; // courses d'une combinaison : d'où il peut tirer
+    String zj(Joueur j) => zones[j] ?? zoneDe(pj(j));
+    double kA(Joueur j) => _k(j, ia) * (j == marque ? 0.85 : 1) * (pj(j) == j.poste ? 1 : 0.9 + 0.1 * j.familiarite(pj(j)) / 100);
+    var combo = Combinaison.libre;
+    Enclenchement? enc;
+    var reussie = false, debutCourses = 0;
+    (Map<String, double>, double) modDef() {
+      final s = D.tactique.defense;
+      if (!contre && defenseurs.length == 5) {
+        final ligne = D.tactique.defense5 == Defense5.d50 || (D.tactique.defense5 == Defense5.staff && s == Systeme.d60);
+        return ligne ? (_modTir[Systeme.d60]!, -0.01) : (const {'loin': -0.05, 'pivot': 0.05, 'aile': 0.04}, 0.035);
+      }
+      return (_modTir[s]!, _modPerte[s]!);
+    }
     double kD(Joueur j) => _k(j, 1 - ia) * (j.desinteret == Desinteret.defense ? 0.94 : 1);
     double moyA(double Function(Joueur) f) =>
         attaquants.fold(0.0, (s, j) => s + f(j) * kA(j)) / max(1, attaquants.length);
@@ -519,11 +694,11 @@ class Match {
       }
     } else {
       final arrieres = attaquants
-          .where((j) => j.poste == Poste.arg || j.poste == Poste.dc || j.poste == Poste.ard)
+          .where((j) => pj(j) == Poste.arg || pj(j) == Poste.dc || pj(j) == Poste.ard)
           .toList();
       final circuit = arrieres.isNotEmpty ? arrieres : attaquants;
       Joueur porteur =
-          circuit.firstWhere((j) => j.poste == Poste.dc, orElse: () => circuit.first);
+          circuit.firstWhere((j) => pj(j) == Poste.dc, orElse: () => circuit.first);
       passes.add(porteur);
       final nb = 2 + r.nextInt(4);
       for (var i = 0; i < nb; i++) {
@@ -567,14 +742,40 @@ class Match {
         final place = D.enDefense.entries.where((e) => e.value == exclu).firstOrNull?.key, sorti = D.terrain[place];
         if (!D.terrain.values.contains(exclu) && place != null && sorti != null) {
           D.terrain[place] = exclu;
-          _aRendre[exclu] = (D, place, sorti);
+          _entrants[exclu] = sorti;
         }
+        _aPlacer.add(exclu);
       }
       final ecart = attaquants.length + (septSix ? 1 : 0) - defenseurs.length;
-      final pPerte = 0.10 +
+      final (mTir, mPerte) = modDef();
+      // La combinaison : annoncée par l'entraîneur, prévue pour la situation, ou tirée du répertoire.
+      combo = _choisirCombinaison(A, D, ia, ecart);
+      if (combo != Combinaison.libre) {
+        enc = _enclencher(combo, {for (final j in attaquants) pj(j): j});
+        if (enc == null) combo = Combinaison.libre;
+      }
+      var bonusPerte = 0.0;
+      if (enc != null) {
+        if (passes.length > 3) passes.removeRange(3, passes.length);
+        debutCourses = passes.length;
+        for (final j in enc.passes) {
+          if (passes.last != j) passes.add(j);
+        }
+        enc.cibles.forEach((j, c) => zones[j] = c.$2);
+        final meneurs = enc.passes;
+        final jeu = meneurs.fold(0.0, (s, j) => s + (combo == Combinaison.duel ? j.v(Attr.feinte) : j.jeuPasse) * kA(j)) / meneurs.length;
+        final lecture = moyD((j) => (combo == Combinaison.duel ? j.v(Attr.def1c1) : j.v(Attr.placement)).toDouble());
+        final deja = _dernieres[ia].where((c) => c == combo).length;
+        final pr = 0.62 + (jeu - lecture) * 0.025 + (A.maitriseAtt - 0.6) * 0.4 - max(0, deja - 2) * 0.07 - (combo == Combinaison.kempa ? 0.12 : 0);
+        reussie = r.nextDouble() < pr.clamp(0.15, 0.92);
+        bonusPerte = reussie ? -0.015 : combo == Combinaison.kempa ? 0.10 : 0.04;
+      }
+      _dernieres[ia].add(combo);
+      if (_dernieres[ia].length > 10) _dernieres[ia].removeAt(0);
+      final pPerte = 0.10 + bonusPerte +
           (moyD((j) => j.v(Attr.interception) * 0.5 + j.defense * 0.5) - moyA((j) => j.jeuPasse)) *
               0.008 +
-          _modPerte[D.tactique.defense]! * (0.3 + 0.7 * D.maitriseDef) -
+          mPerte * (0.3 + 0.7 * D.maitriseDef) -
           (A.maitriseAtt - 0.5) * 0.05 * A.poids +
           (D.maitriseDef - 0.5) * 0.04 * D.poids +
           (rythme == Rythme.rapide ? 0.025 : rythme == Rythme.lent ? -0.02 : 0) -
@@ -602,23 +803,23 @@ class Match {
         issue = Issue.but;
       } else {
         final st = A.tactique.style;
-        tireur = auHasard(attaquants, (j) {
-          var p = switch (j.poste) {
+        tireur = auHasard(reussie ? enc!.cibles.keys.toList() : attaquants, (j) {
+          var p = reussie ? enc!.cibles[j]!.$1 : switch (pj(j)) {
             Poste.arg || Poste.ard => 0.19,
             Poste.dc => 0.15,
             Poste.piv => 0.18,
             _ => 0.145,
           };
-          final z = zoneDe(j.poste);
+          final z = zj(j);
           if (st == Style.loin && z == 'loin') p *= 1.35;
           if (st == Style.pivot && z == 'pivot') p *= 1.6;
           if (st == Style.ailes && z == 'aile') p *= 1.6;
-          final zm = _modTir[D.tactique.defense]![z]!;
+          final zm = mTir[z]!;
           final val = z == 'loin' ? j.tirLoin : z == 'pivot' ? j.tirPivot : j.tirAile;
           return p * (val * kA(j) / 12) * (1 + zm * 3) * (j == marque ? 0.6 : 1);
         });
         if (passes.last != tireur) passes.add(tireur);
-        zone = zoneDe(tireur.poste);
+        zone = zj(tireur);
         issue = Issue.but;
       }
     }
@@ -635,13 +836,14 @@ class Match {
       };
       final valGb = (zone == 'loin' ? gb.gardien : gb.gardienFace) * kD(gb);
       var p = (butVide ? 0.9 : _base[zone]!) +
-          (placee ? _modTir[D.tactique.defense]![zone]! * (0.3 + 0.7 * D.maitriseDef) : 0) +
+          (placee ? modDef().$1[zone]! * (0.3 + 0.7 * D.maitriseDef) : 0) +
           (placee ? (A.maitriseAtt - 0.5) * 0.06 * A.poids - (D.maitriseDef - 0.5) * 0.06 * D.poids : 0) +
           (valTir * kA(tireur) - valGb) * 0.013 +
           (placee ? (moyA((j) => j.jeuPasse) - moyD((j) => j.defense)) * 0.006 : 0) +
           ecart * 0.07 +
           ((ia == 0) == domicileA ? bonusDomicile : 0) +
-          (marque != null && tireur != marque ? 0.015 : 0);
+          (marque != null && tireur != marque ? 0.015 : 0) +
+          (placee && enc != null ? (reussie ? 0.05 + _face[combo]![D.tactique.defense.index] * 1.5 : -0.04) + equilibre[combo]! : 0);
       if (butVide) p += 0.3;
       // Gestes techniques : roucoulette, lob, chabala. Tentés par les joueurs créatifs,
       // réussis grâce à la technique, à la finition et au sang-froid.
@@ -743,6 +945,10 @@ class Match {
       }
     }
 
+    if (enc != null) {
+      final (n, b) = bilanCombinaisons[ia][combo] ?? (0, 0);
+      bilanCombinaisons[ia][combo] = (n + 1, b + (issue == Issue.but ? 1 : 0));
+    }
     final tc = tireur.court;
     final m = minute(fin);
     final sur = passeur == null ? '' : ', passe de ${passeur.court}';
@@ -758,7 +964,7 @@ class Match {
       (TypeAttaque.septMetres, Issue.arret) => '$m Jet de 7 m de $tc arrêté par ${gb.court} !',
       (TypeAttaque.septMetres, _) => '$m Jet de 7 m de $tc sur le poteau',
       (TypeAttaque.contreAttaque, Issue.but) => '$m But en contre-attaque de $tc$sur',
-      (_, Issue.but) => '$m But de $tc (${abrPoste[tireur.poste]})$sur',
+      (_, Issue.but) => '$m But de $tc (${abrPoste[pj(tireur)]})$sur${reussie ? '. ${infoCombinaison[combo]!.$1} bien joué${combo == Combinaison.croiseOppose || combo == Combinaison.croisePivot || combo == Combinaison.ecran || combo == Combinaison.decalage || combo == Combinaison.duel || combo == Combinaison.kempa ? '' : 'e'} !' : ''}',
       (_, Issue.arret) => '$m Arrêt de ${gb.court} devant $tc',
       (_, Issue.aCote) => '$m Tir de $tc à côté',
       (_, Issue.contree) => '$m Tir de $tc contré par ${defenseur!.court}',
@@ -822,6 +1028,7 @@ class Match {
       return l;
     }
     final pos = Possession(
+      zone: zone, combinaison: combo, courses: enc?.courses ?? const {}, debutCourses: debutCourses,
       att: ia, type: type, issue: issue, passes: passes, tireur: tireur, defenseur: defenseur,
       exclu: exclu, blesse: blesse, posteBlesse: posteBlesse, gardien7: gardien7, absents: absents, terrainA: ordre(a), terrainB: ordre(b),
       miTemps: mt, debut: t, fin: fin, scoreA: scoreA, scoreB: scoreB, texte: texte,
@@ -831,6 +1038,81 @@ class Match {
       finMiTemps: mt == 1 && fin >= limite, finMatch: mt == 2 && fin >= limite,
     );
     return (pos, contreSuivante);
+  }
+
+  Combinaison _choisirCombinaison(Camp A, Camp D, int ia, int ecart) {
+    final annoncee = A.annoncee;
+    A.annoncee = null;
+    if (annoncee != null) return annoncee;
+    final t = A.tactique;
+    final prevue = ecart > 0 ? t.enSuperiorite : ecart < 0 ? t.enInferiorite : null;
+    if (prevue != null && r.nextDouble() < 0.7) return prevue;
+    final poids = t.combinaisons.isNotEmpty
+        ? t.combinaisons
+        : {
+            for (final c in Combinaison.values)
+              c: c == Combinaison.libre
+                  ? 6.0
+                  : c == Combinaison.kempa
+                      ? 0.3
+                      : c == Combinaison.decalage && ecart > 0 ? 4.0 : _face[c]![D.tactique.defense.index] >= 0 ? 1.5 : 0.6
+          };
+    final total = poids.values.fold(0.0, (s, x) => s + x);
+    if (total <= 0) return Combinaison.libre;
+    var x = r.nextDouble() * total;
+    for (final e in poids.entries) {
+      x -= e.value;
+      if (x < 0) return e.key;
+    }
+    return Combinaison.libre;
+  }
+
+  // Qui fait quoi (null : il manque un joueur pour la jouer). [s] : les attaquants par poste.
+  Enclenchement? _enclencher(Combinaison c, Map<Poste, Joueur> s) {
+    final dc = s[Poste.dc], piv = s[Poste.piv];
+    // Le côté du pivot ; un ailier qui rentre vient toujours de l'autre côté.
+    final g = c == Combinaison.rentreeAid || (c != Combinaison.rentreeAig && r.nextBool());
+    double v(double x) => g ? x : 20 - x; // x : mesuré depuis le côté du pivot
+    final arrP = s[g ? Poste.arg : Poste.ard], arrO = s[g ? Poste.ard : Poste.arg], ailO = s[g ? Poste.aid : Poste.aig];
+    final place = {if (piv != null) piv: (6.4, v(8))};
+    switch (c) {
+      case Combinaison.libre:
+        return null;
+      case Combinaison.croiseOppose:
+        if (dc == null || arrO == null) return null;
+        return Enclenchement([dc, arrO], {arrO: (0.6, 'loin'), dc: (0.2, 'loin'), if (ailO != null) ailO: (0.2, 'aile')},
+            {...place, dc: (9.2, v(14)), arrO: (8.6, v(10.5))});
+      case Combinaison.croisePivot:
+        if (dc == null || arrP == null || piv == null) return null;
+        return Enclenchement([dc, arrP], {piv: (0.4, 'pivot'), arrP: (0.45, 'loin'), dc: (0.15, 'loin')},
+            {...place, dc: (9.2, v(6)), arrP: (8.6, v(9.5))});
+      case Combinaison.ecran:
+        if (arrP == null || piv == null) return null;
+        return Enclenchement([if (dc != null) dc, arrP], {arrP: (0.75, 'loin'), piv: (0.25, 'pivot')},
+            {piv: (6.4, v(6.5)), arrP: (9.0, v(7))});
+      case Combinaison.rentreeAig || Combinaison.rentreeAid:
+        if (ailO == null || arrO == null) return null;
+        return Enclenchement([arrO, if (dc != null) dc],
+            {ailO: (0.3, 'pivot'), if (piv != null) piv: (0.25, 'pivot'), arrO: (0.25, 'loin'), if (arrP != null) arrP: (0.2, 'loin')},
+            {...place, ailO: (6.4, v(12.5))});
+      case Combinaison.rentreeDemi:
+        if (dc == null || arrO == null) return null;
+        return Enclenchement([dc, arrO],
+            {dc: (0.25, 'pivot'), if (piv != null) piv: (0.25, 'pivot'), arrO: (0.3, 'loin'), if (arrP != null) arrP: (0.2, 'loin')},
+            {...place, dc: (6.4, v(12))});
+      case Combinaison.decalage:
+        if (ailO == null || arrO == null) return null;
+        return Enclenchement([if (arrP != null) arrP, if (dc != null) dc, arrO],
+            {ailO: (0.7, 'aile'), arrO: (0.2, 'loin'), if (piv != null) piv: (0.1, 'pivot')}, {...place, arrO: (8.6, v(14))});
+      case Combinaison.duel:
+        final l = [if (arrO != null) arrO, if (arrP != null) arrP, if (dc != null) dc];
+        if (l.isEmpty) return null;
+        final x = l.reduce((a, b) => a.v(Attr.feinte) >= b.v(Attr.feinte) ? a : b);
+        return Enclenchement([if (dc != null && dc != x) dc, x], {x: (0.8, 'loin'), if (piv != null) piv: (0.2, 'pivot')}, {...place});
+      case Combinaison.kempa:
+        if (ailO == null || arrO == null) return null;
+        return Enclenchement([if (dc != null) dc, arrO], {ailO: (1.0, 'aile')}, {...place, ailO: (4.0, v(16.5))});
+    }
   }
 
   String _hasard(List<String> l) => l[r.nextInt(l.length)];

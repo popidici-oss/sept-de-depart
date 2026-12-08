@@ -300,7 +300,7 @@ void main() {
       }
       final sort = match.a.terrain[Poste.aig]!;
       final entre = match.a.feuille.firstWhere((j) => j.poste == Poste.aig && j != sort && match.indisponible(j) == null);
-      await toucher(find.text('Tireurs et gardiens de 7 m'));
+      await toucher(find.text('Jets de 7 m'));
       await t.pump(const Duration(milliseconds: 400));
       await photo('sept');
       await t.pageBack();
