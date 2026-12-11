@@ -239,7 +239,6 @@ class _BureauState extends State<Bureau> {
         ]),
       ]);
     }
-    final rc = m.monMatchDeLaSemaine();
     final prochaine = m.semaine + 1;
     final p = m.pouleDe(m.monEquipe);
     Rencontre? aVenir;

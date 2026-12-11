@@ -1,18 +1,19 @@
 // Mise à jour en un clic.
 //
 // Le jeu lit la dernière « version publiée » du dépôt GitHub public (releases/latest).
-// Chaque version porte le numéro « vN » (N = numéro de fabrication) et contient l'APK et
-// l'archive Linux. Si N dépasse le numéro de la version installée, l'accueil propose
-// « Mettre à jour » :
-//  - Android : l'APK est téléchargée puis l'écran « Installer » s'ouvre (même clé de
-//    signature : la partie en cours est conservée) ;
-//  - Linux : l'archive est téléchargée, décompressée par-dessus le jeu, puis le jeu redémarre.
+// Chaque version porte le numéro « vN » (N = numéro de fabrication) et contient l'APK.
+// Si N dépasse le numéro de la version installée, l'accueil propose « Mettre à jour » :
+// l'APK est téléchargée (seulement depuis les versions publiées du dépôt, en HTTPS) puis
+// l'écran « Installer » d'Android s'ouvre. Android vérifie que l'APK porte la même clé de
+// signature que le jeu installé (la partie en cours est conservée) et refuse sinon.
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 const _adresse = 'https://api.github.com/repos/popidici-oss/sept-de-depart/releases/latest';
+// Seules adresses de téléchargement acceptées.
+const _origine = 'https://github.com/popidici-oss/sept-de-depart/releases/download/';
 const _canal = MethodChannel('fr.popi.sept/mise_a_jour');
 
 // Numéro de la version installée, donné à la fabrication (--dart-define=CODE_VERSION=N).
@@ -48,7 +49,7 @@ Future<int> codeInstalle() async {
 }
 
 Future<VersionDisponible?> chercherMiseAJour() async {
-  if (!Platform.isAndroid && !Platform.isLinux) return null;
+  if (!Platform.isAndroid) return null;
   try {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     final req = await client.getUrl(Uri.parse(_adresse));
@@ -60,10 +61,10 @@ Future<VersionDisponible?> chercherMiseAJour() async {
     final tag = (j['tag_name'] ?? '') as String;
     final code = int.tryParse(tag.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
     if (code <= await codeInstalle()) return null;
-    final voulu = Platform.isAndroid ? '.apk' : 'linux.tar.gz';
     for (final a in j['assets'] as List) {
       final nom = a['name'] as String;
-      if (nom.endsWith(voulu)) {
+      final url = a['browser_download_url'] as String? ?? '';
+      if (nom.endsWith('.apk') && url.startsWith(_origine)) {
         return VersionDisponible(code, j['name'] ?? tag, j['body'] ?? '', a['browser_download_url'], a['size'] ?? 0);
       }
     }
@@ -73,33 +74,36 @@ Future<VersionDisponible?> chercherMiseAJour() async {
 
 // Télécharge puis installe. [progres] reçoit une valeur entre 0 et 1.
 Future<String> installer(VersionDisponible v, void Function(double) progres) async {
+  if (!Platform.isAndroid || !v.adresse.startsWith(_origine)) return 'Mise à jour impossible depuis cette adresse.';
   final dossier = Directory('${(await getTemporaryDirectory()).path}/mises_a_jour');
   await dossier.create(recursive: true);
-  final f = File('${dossier.path}/${Platform.isAndroid ? 'sept-de-depart.apk' : 'sept-de-depart-linux.tar.gz'}');
-  final client = HttpClient();
-  final req = await client.getUrl(Uri.parse(v.adresse));
-  req.headers.set('User-Agent', 'sept-de-depart');
-  final rep = await req.close();
-  if (rep.statusCode != 200) return 'Téléchargement impossible (${rep.statusCode}).';
-  final sortie = f.openWrite();
-  var recu = 0;
-  await for (final bloc in rep) {
-    sortie.add(bloc);
-    recu += bloc.length;
-    if (v.taille > 0) progres(recu / v.taille);
+  final f = File('${dossier.path}/sept-de-depart.apk');
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  try {
+    final req = await client.getUrl(Uri.parse(v.adresse));
+    req.headers.set('User-Agent', 'sept-de-depart');
+    final rep = await req.close().timeout(const Duration(seconds: 30));
+    if (rep.statusCode != 200) return 'Téléchargement impossible (${rep.statusCode}).';
+    final sortie = f.openWrite();
+    var recu = 0;
+    try {
+      // Plus d'une minute sans rien recevoir : on abandonne.
+      await for (final bloc in rep.timeout(const Duration(seconds: 60))) {
+        sortie.add(bloc);
+        recu += bloc.length;
+        if (v.taille > 0) progres(recu / v.taille);
+      }
+    } finally {
+      await sortie.close();
+    }
+  } catch (_) {
+    return 'Téléchargement interrompu : vérifie la connexion et réessaie.';
+  } finally {
+    client.close();
   }
-  await sortie.close();
   if (v.taille > 0 && await f.length() != v.taille) return 'Le fichier téléchargé est incomplet.';
-  if (Platform.isAndroid) {
-    final r = await _canal.invokeMethod<String>('installer', {'chemin': f.path});
-    return r == 'autorisation'
-        ? 'Autorise le jeu à installer des applications, puis appuie de nouveau sur « Mettre à jour ».'
-        : 'Confirme l\'installation sur l\'écran d\'Android.';
-  }
-  // Linux : le jeu est dans …/bundle/ ; l'archive contient « bundle/ ».
-  final bundle = File(Platform.resolvedExecutable).parent;
-  final res = await Process.run('tar', ['xzf', f.path, '-C', bundle.parent.path]);
-  if (res.exitCode != 0) return 'Décompression impossible : ${res.stderr}';
-  await Process.start(Platform.resolvedExecutable, [], mode: ProcessStartMode.detached);
-  exit(0);
+  final r = await _canal.invokeMethod<String>('installer', {'chemin': f.path});
+  return r == 'autorisation'
+      ? 'Autorise le jeu à installer des applications, puis appuie de nouveau sur « Mettre à jour ».'
+      : 'Confirme l\'installation sur l\'écran d\'Android.';
 }
