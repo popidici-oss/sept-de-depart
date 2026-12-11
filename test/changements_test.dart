@@ -21,7 +21,8 @@ void main() {
         x.suivante();
       }
       final sort = x.a.terrain[Poste.aig]!;
-      final entre = x.a.feuille.where((j) => j.poste == Poste.aig && j != sort).firstOrNull;
+      // Un remplaçant vraiment sur le banc (un ailier entré ailleurs ferait un échange de postes).
+      final entre = x.a.feuille.where((j) => j.poste == Poste.aig && j != sort && !x.a.terrain.values.contains(j)).firstOrNull;
       if (entre == null || !x.demander(0, sort, entre)) continue;
       x.demander(0, sort, entre); // annulé
       expect(x.a.enAttente, isEmpty);

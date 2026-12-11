@@ -1019,7 +1019,10 @@ class _BureauState extends State<Bureau> {
             'sauf sur contre-attaque. Liseré jaune : choisi par toi.',
             style: TextStyle(fontSize: 12, color: Colors.white60)),
         const SizedBox(height: 6),
-        DemiTerrains(m, camp, () => setState(() => sauver())),
+        DemiTerrains(m, camp, () {
+          setState(() {});
+          sauver();
+        }),
         Row(children: [
           Expanded(
             child: OutlinedButton(

@@ -622,7 +622,7 @@ class Match {
         changements.add('${voulu.court} remplace ${actuel.court}');
       }
     }
-    final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2], ...c.enDefense.values, ..._entrants.values};
+    final reserves = {for (final v in c.partage.values) ...[v.$1, v.$2], ...c.enDefense.values, ..._entrants.values, for (final (u, v) in c.enAttente) ...[u, v]};
     for (final p in ordrePostes) {
       if (c.partage.containsKey(p) || c.imposes.contains(p)) continue;
       final j = c.terrain[p];
