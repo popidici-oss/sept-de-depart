@@ -104,6 +104,7 @@ enum Attr {
   sangFroid, vision, combativite, leadership, discipline, // mental
   reflexes, placementGb, unContreUnGb, relance, // gardien
   creativite, // technique (ajoutée ensuite : rangée à la fin)
+  jeuPivot, // technique : passes au pivot (arrières), écrans et déblocages (pivot) — version 23
 }
 
 const nomAttr = {
@@ -130,6 +131,7 @@ const nomAttr = {
   Attr.unContreUnGb: 'Face-à-face',
   Attr.relance: 'Relance',
   Attr.creativite: 'Créativité',
+  Attr.jeuPivot: 'Jeu avec le pivot',
 };
 
 enum Groupe { technique, defense, physique, mental, gardien }
@@ -142,7 +144,7 @@ const nomGroupe = {
   Groupe.gardien: 'Gardien',
 };
 
-Groupe groupeDe(Attr a) => a == Attr.creativite
+Groupe groupeDe(Attr a) => a == Attr.creativite || a == Attr.jeuPivot
     ? Groupe.technique
     : a.index <= 4
     ? Groupe.technique
@@ -474,6 +476,15 @@ class Joueur {
     return h < 40 ? 100 : 66 + h % 30; // 4 fois sur 10 aussi bon ; sinon de 3 à 8 % de moins
   }
 
+  // Sauvegarde ancienne (moins de qualités que maintenant) : donne une valeur au jeu avec le pivot.
+  void reglerJeuPivot(int nbLues) {
+    if (nbLues > Attr.jeuPivot.index) return;
+    final base = poste == Poste.piv
+        ? (v(Attr.force) + v(Attr.placement) + v(Attr.passe) + v(Attr.vision)) / 4 + 2
+        : (v(Attr.passe) * 2 + v(Attr.vision)) / 3 + (bonusPoste(poste)[Attr.jeuPivot] ?? 0) - (poste == Poste.dc ? 2 : 0);
+    a[Attr.jeuPivot.index] = (base + (id.abs() % 5) - 2).round().clamp(1, 20);
+  }
+
   double get note => noteA(poste);
   int get noteEntiere => note.round();
 
@@ -545,6 +556,8 @@ class Joueur {
       finContrat: j['fc'],
       progresFins: [for (final v in j['pf']) (v as num).toDouble(), for (var i = (j['pf'] as List).length; i < Attr.values.length; i++) 0.0],
     )
+      // Partie d'avant la version 23 : le jeu avec le pivot se déduit de ses qualités (toujours la même valeur).
+      ..reglerJeuPivot((j['a'] as List).length)
       ..forme = j['f']
       ..moral = j['m']
       ..derniereNote = ((j['dn'] ?? 0) as num).toDouble()
@@ -636,24 +649,24 @@ Map<Attr, int> bonusPoste(Poste p) => switch (p) {
       Poste.gb => {
           Attr.reflexes: 2, Attr.placementGb: 2, Attr.unContreUnGb: 2, Attr.relance: 1,
           Attr.precision: -6, Attr.puissance: -6, Attr.feinte: -6, Attr.def1c1: -5,
-          Attr.contre: -5, Attr.interception: -4, Attr.septMetres: -6, Attr.passe: -3,
+          Attr.contre: -5, Attr.interception: -4, Attr.septMetres: -6, Attr.passe: -3, Attr.jeuPivot: -6,
         },
       Poste.aig || Poste.aid => {
           Attr.vitesse: 4, Attr.precision: 2, Attr.detente: 2, Attr.force: -2, Attr.puissance: -1,
           Attr.contre: -2, Attr.creativite: 1,
         },
       Poste.arg || Poste.ard => {
-          Attr.puissance: 4, Attr.detente: 2, Attr.force: 1, Attr.contre: 2, Attr.precision: 1,
+          Attr.puissance: 4, Attr.detente: 2, Attr.force: 1, Attr.contre: 2, Attr.precision: 1, Attr.jeuPivot: 1,
         },
-      Poste.dc => {Attr.passe: 4, Attr.vision: 4, Attr.feinte: 2, Attr.force: -1, Attr.creativite: 2},
+      Poste.dc => {Attr.passe: 4, Attr.vision: 4, Attr.feinte: 2, Attr.force: -1, Attr.creativite: 2, Attr.jeuPivot: 3},
       Poste.piv => {
           Attr.force: 4, Attr.placement: 2, Attr.contre: 2, Attr.vitesse: -2, Attr.passe: -1,
-          Attr.puissance: -1, Attr.creativite: -1,
+          Attr.puissance: -1, Attr.creativite: -1, Attr.jeuPivot: 4,
         },
       Poste.def => {
           Attr.def1c1: 4, Attr.contre: 3, Attr.placement: 3, Attr.force: 2, Attr.combativite: 2,
           Attr.precision: -4, Attr.puissance: -2, Attr.feinte: -4, Attr.septMetres: -4, Attr.passe: -2,
-          Attr.creativite: -3,
+          Attr.creativite: -3, Attr.jeuPivot: -3,
         },
     };
 
@@ -677,7 +690,12 @@ Joueur creerJoueur(Random r, Poste p, double niveau, int saison,
   final a = <int>[];
   for (final x in Attr.values) {
     final estGb = attrsGardien.contains(x);
-    double base = niveau + (bonus[x] ?? 0) + (r.nextDouble() * 6 - 3);
+    // Le jeu avec le pivot (ajouté en version 23) a son propre hasard, tiré des autres qualités : les
+    // joueurs recréés par leur graine (jeunes, réserves) restent exactement les mêmes qu'avant.
+    final alea = x == Attr.jeuPivot
+        ? Random(a.fold<int>(taille * 31 + poids * 7 + ag, (t, v) => (t * 33 + v) & 0x7fffffff)).nextDouble()
+        : r.nextDouble();
+    double base = niveau + (bonus[x] ?? 0) + (alea * 6 - 3);
     if (estGb && !gb) base = 1 + r.nextInt(4).toDouble();
     if (x == Attr.leadership && ag < 23) base -= 2;
     if (x == Attr.endurance && ag > 31) base -= (ag - 31) * 0.5;

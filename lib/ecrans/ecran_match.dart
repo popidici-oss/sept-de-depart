@@ -7,6 +7,7 @@ import '../moteur.dart';
 import '../animation.dart';
 import '../etat.dart';
 import '../modele/carriere.dart';
+import '../modele/rapport.dart' show rapportDuStaff;
 import '../modele/vie.dart' show regler7m;
 import '../mise_a_jour.dart' show garderEcranAllume;
 import '../orientation.dart';
@@ -484,6 +485,24 @@ class _EcranMatchState extends State<EcranMatch> with SingleTickerProviderStateM
         Text('Mi-temps : ${m.miA} - ${m.miB}'),
         if (m.blesses.isNotEmpty) TexteLie('Blessés : ${m.blesses.map((j) => j.court).join(', ')}', joueurs: _tous, consultation: true, style: const TextStyle(color: Colors.redAccent)),
         const SizedBox(height: 10),
+        ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Rapport du staff', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 4),
+                for (final l in rapportDuStaff(m, moi))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: TexteLie(l.texte, joueurs: _tous, consultation: true,
+                        style: TextStyle(fontSize: 13, color: l.conseil ? Colors.lightGreenAccent : Colors.white)),
+                  ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         equipe(m.a, m.scoreA),
         equipe(m.b, m.scoreB),
         Card(

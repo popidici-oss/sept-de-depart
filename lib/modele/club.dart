@@ -282,7 +282,11 @@ const nomSeptSix = {
 // Combinaisons d'attaque (sauvegarde par numéro : n'ajouter qu'à la fin).
 enum Combinaison {
   libre, croiseOppose, croisePivot, ecran, rentreeAig, rentreeAid, rentreeDemi, decalage, duel, kempa,
+  espagnole, yago, // version 23 (sauvegardées par numéro : n'ajouter qu'à la fin)
 }
+
+// La kempa n'est plus proposée (gardée seulement pour relire les anciennes sauvegardes).
+final List<Combinaison> combinaisonsJouables = [for (final c in Combinaison.values) if (c != Combinaison.kempa) c];
 
 const infoCombinaison = <Combinaison, (String, String)>{
   Combinaison.libre: ('Jeu libre', 'Circulation du ballon, sans enclenchement.'),
@@ -295,6 +299,8 @@ const infoCombinaison = <Combinaison, (String, String)>{
   Combinaison.decalage: ('Décalage jusqu\'à l\'aile', 'On fixe de proche en proche jusqu\'à l\'ailier. Idéal en supériorité numérique.'),
   Combinaison.duel: ('Duel de l\'arrière', 'On écarte le jeu pour le meilleur dribbleur. Bon contre une 4-2 ou une 3-2-1.'),
   Combinaison.kempa: ('Kempa', 'Passe lobée à un ailier en suspension dans la zone. Spectaculaire et risqué.'),
+  Combinaison.espagnole: ('L\'espagnole', 'Croisé du demi-centre avec un ailier : l\'ailier coupe dans l\'intervalle ouvert et tire de près. Bon contre une 6-0 ou une 5-1.'),
+  Combinaison.yago: ('Le yago', 'Croisé du demi-centre avec le pivot : on isole le défenseur central et le demi-centre le déborde. Bon contre une 6-0.'),
 };
 
 // Exclusion de 2 minutes : le poste laissé vide en attendant (n'ajouter qu'à la fin).
@@ -351,9 +357,9 @@ class Tactique {
     posteVide = PosteVide.values[j[5]];
     defense5 = Defense5.values[j[6]];
     pauseExclusion = j[7] == 1;
-    enSuperiorite = j[8] == null ? null : Combinaison.values[j[8]];
-    enInferiorite = j[9] == null ? null : Combinaison.values[j[9]];
-    combinaisons = {for (final x in j[10]) Combinaison.values[x[0]]: x[1] as int};
+    enSuperiorite = j[8] == null || j[8] == Combinaison.kempa.index ? null : Combinaison.values[j[8]];
+    enInferiorite = j[9] == null || j[9] == Combinaison.kempa.index ? null : Combinaison.values[j[9]];
+    combinaisons = {for (final x in j[10]) if (x[0] != Combinaison.kempa.index) Combinaison.values[x[0]]: x[1] as int};
   }
 }
 
@@ -405,7 +411,7 @@ const attrsTheme = {
   Seance.septMetres: [Attr.septMetres, Attr.sangFroid, Attr.reflexes],
   Seance.gestes: [Attr.creativite, Attr.feinte, Attr.precision],
   Seance.automatismesDef: [Attr.placement, Attr.interception, Attr.contre],
-  Seance.automatismesAtt: [Attr.passe, Attr.vision, Attr.creativite],
+  Seance.automatismesAtt: [Attr.passe, Attr.vision, Attr.creativite, Attr.jeuPivot],
   Seance.video: [Attr.vision, Attr.placement, Attr.placementGb],
   Seance.cohesion: <Attr>[],
   Seance.opposition: <Attr>[],
@@ -417,7 +423,7 @@ const effetSeance = {
   Seance.recuperation: 'Peu de progrès, mais les joueurs récupèrent beaucoup mieux.',
   Seance.tactique: 'Jouer à 6 contre 5 et à 5 contre 6 : mieux armés pendant les exclusions, tant que la séance est au programme.',
   Seance.automatismesDef: 'Chacun connaît sa place et ses glissements : la défense encaisse moins, tant que la séance est au programme.',
-  Seance.automatismesAtt: 'Les combinaisons de ton répertoire réussissent plus souvent, tant que la séance est au programme.',
+  Seance.automatismesAtt: 'Les combinaisons de ton répertoire réussissent plus souvent, tant que la séance est au programme. Travaille aussi le jeu avec le pivot.',
   Seance.video: 'Mieux préparés pour les matchs tant que la séance est au programme.',
   Seance.cohesion: 'Cohésion et moral en hausse, presque aucun progrès.',
   Seance.opposition: 'Un peu de tout. Fatigue un peu plus.',

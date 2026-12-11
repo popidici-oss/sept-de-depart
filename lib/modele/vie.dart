@@ -18,6 +18,7 @@ import 'jeunes.dart';
 import 'supporters.dart';
 import 'europe.dart';
 import '../moteur.dart' show Match, Camp, detailDuMatch;
+import 'rapport.dart' show texteRapport;
 
 // ------------------------------------------------------------------ feuille de match
 
@@ -190,6 +191,13 @@ void enregistrerMatch(Monde m, Match match, Random r) {
     }
   }
   memoriserMatch(m, match);
+  // Le rapport du staff, pour mon équipe.
+  final moi = [match.a, match.b].where((c) => c.feuille.any((j) => m.monClub.effectif?.contains(j) ?? false)).firstOrNull;
+  if (moi != null) {
+    final adv = identical(moi, match.a) ? match.b : match.a;
+    final (pour, contre) = identical(moi, match.a) ? (match.scoreA, match.scoreB) : (match.scoreB, match.scoreA);
+    m.message('Rapport du staff : ${moi.nom} $pour - $contre ${adv.nom}', texteRapport(match, moi));
+  }
   for (final j in match.blesses) {
     final club = m.clubs.where((c) => c.effectif?.contains(j) ?? false).firstOrNull;
     blesser(j, club, r, m, serieuse: match.serieuses.contains(j));

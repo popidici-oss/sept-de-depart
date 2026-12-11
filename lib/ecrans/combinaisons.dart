@@ -24,7 +24,7 @@ class ReglageExclusions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final noms = <Combinaison?, String>{null: 'Comme d\'habitude', for (final e in infoCombinaison.entries) e.key: e.value.$1};
+    final noms = <Combinaison?, String>{null: 'Comme d\'habitude', for (final c in combinaisonsJouables) c: infoCombinaison[c]!.$1};
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _liste('Un joueur exclu : on joue sans…', t.posteVide, nomPosteVide, (x) {
         t.posteVide = x;
@@ -80,12 +80,12 @@ class ReglageCombinaisons extends StatelessWidget {
             subtitle: const Text('Trop répétée, une combinaison est lue par la défense.', style: _petit),
             value: t.combinaisons.isEmpty,
             onChanged: (v) {
-              t.combinaisons = v ? {} : {for (final c in Combinaison.values) c: c == Combinaison.libre ? 3 : c == Combinaison.kempa ? 0 : 1};
+              t.combinaisons = v ? {} : {for (final c in combinaisonsJouables) c: c == Combinaison.libre ? 3 : 1};
               maj();
             },
           ),
         ),
-        for (final c in Combinaison.values)
+        for (final c in combinaisonsJouables)
           if (t.combinaisons.isNotEmpty || bilan.containsKey(c))
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -121,7 +121,7 @@ Future<void> annoncerCombinaison(BuildContext context, Camp c) async {
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       title: Text('Prochaine attaque', style: Theme.of(ctx).textTheme.titleLarge),
       children: [
-        for (final k in Combinaison.values)
+        for (final k in combinaisonsJouables)
           SimpleDialogOption(
             onPressed: () => Navigator.pop(ctx, k),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

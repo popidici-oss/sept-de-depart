@@ -103,7 +103,7 @@ void main() {
         final camp = x.eq(p.att);
         final poste = camp.terrain.entries.where((e) => e.value == p.tireur).firstOrNull?.key;
         switch (p.combinaison) {
-          case Combinaison.decalage || Combinaison.kempa:
+          case Combinaison.decalage:
             expect(p.zone, 'aile', reason: p.texte);
             expect(poste == Poste.aig || poste == Poste.aid, isTrue, reason: p.texte);
           case Combinaison.croisePivot:
@@ -115,6 +115,12 @@ void main() {
             expect(p.zone, 'pivot', reason: p.texte);
           case Combinaison.rentreeDemi:
             expect(poste, Poste.dc, reason: p.texte);
+          case Combinaison.espagnole:
+            expect(poste == Poste.aig || poste == Poste.aid, isTrue, reason: p.texte);
+          case Combinaison.yago:
+            expect(poste, Poste.dc, reason: p.texte);
+          case Combinaison.kempa:
+            fail('La kempa ne doit plus être jouée : ${p.texte}');
           default:
         }
       }

@@ -7,7 +7,7 @@ import 'modele/club.dart';
 export 'modele/joueur.dart';
 export 'modele/club.dart'
     show Systeme, nomSysteme, aideSysteme, Style, nomStyle, Rythme, nomRythme, Tactique, SeptSix, nomSeptSix,
-        Combinaison, infoCombinaison, PosteVide, nomPosteVide, Defense5, nomDefense5,
+        Combinaison, infoCombinaison, combinaisonsJouables, PosteVide, nomPosteVide, Defense5, nomDefense5,
         PlaceDef, placeNaturelle, zonePlace, nomPlace, valeurDefense, estAvance;
 
 // Une équipe le jour du match.
@@ -138,6 +138,8 @@ const _face = {
   Combinaison.decalage: [0.0, 0.01, 0.02, -0.02],
   Combinaison.duel: [-0.03, 0.0, 0.04, 0.05],
   Combinaison.kempa: [0.02, 0.0, 0.0, 0.0],
+  Combinaison.espagnole: [0.03, 0.03, 0.0, -0.02],
+  Combinaison.yago: [0.04, 0.02, -0.02, -0.03],
 };
 
 // Équilibre entre les combinaisons : aucune n'est meilleure que le jeu libre dans l'absolu
@@ -145,7 +147,7 @@ const _face = {
 const equilibre = <Combinaison, double>{
   Combinaison.croiseOppose: 0.0, Combinaison.croisePivot: 0.0, Combinaison.ecran: 0.0,
   Combinaison.rentreeAig: 0.0, Combinaison.rentreeAid: 0.0, Combinaison.rentreeDemi: 0.0,
-  Combinaison.decalage: -0.01, Combinaison.duel: 0.025, Combinaison.kempa: 0.0,
+  Combinaison.decalage: -0.01, Combinaison.duel: 0.025, Combinaison.kempa: 0.0, Combinaison.espagnole: 0.0, Combinaison.yago: 0.0,
 };
 
 // Une combinaison prête à jouer : les passes, qui peut conclure (poids, zone de tir), les courses.
@@ -714,6 +716,12 @@ class Match {
       return t == 0 ? 0 : s / t;
     }
 
+    // Jeu avec le pivot : celui des arrières qui le servent et celui du pivot lui-même.
+    final arr = attaquants.where((j) => baseArriere.contains(pj(j))).toList();
+    final pivotA = attaquants.where((j) => pj(j) == Poste.piv).firstOrNull;
+    final jeuPivot = (arr.isEmpty ? 10.0 : arr.fold(0.0, (t, j) => t + j.v(Attr.jeuPivot) * kA(j)) / arr.length) * 0.6 +
+        (pivotA == null ? 10.0 : pivotA.v(Attr.jeuPivot) * kA(pivotA)) * 0.4;
+
     // Le système convient-il aux défenseurs ? Positif : leurs qualités collent à leurs places.
     final adequation = defenseurs.isEmpty ? 0.0 : defenseurs.fold(0.0, (s, j) => s + vaut(j) - j.defense) / defenseurs.length;
 
@@ -815,7 +823,7 @@ class Match {
         final jeu = meneurs.fold(0.0, (s, j) => s + (combo == Combinaison.duel ? j.v(Attr.feinte) : j.jeuPasse) * kA(j)) / meneurs.length;
         final lecture = moyD((j) => (combo == Combinaison.duel ? j.v(Attr.def1c1) : j.v(Attr.placement)).toDouble());
         final deja = _dernieres[ia].where((c) => c == combo).length;
-        final pr = 0.62 + A.prepaComb * 0.07 + (jeu - lecture) * 0.025 + (A.maitriseAtt - 0.6) * 0.4 - max(0, deja - 2) * 0.07 - (combo == Combinaison.kempa ? 0.12 : 0);
+        final pr = 0.62 + A.prepaComb * 0.07 + (combo == Combinaison.croisePivot || combo == Combinaison.ecran || combo == Combinaison.yago ? (jeuPivot - 10) * 0.012 : 0) + (jeu - lecture) * 0.025 + (A.maitriseAtt - 0.6) * 0.4 - max(0, deja - 2) * 0.07 - (combo == Combinaison.kempa ? 0.12 : 0);
         reussie = r.nextDouble() < pr.clamp(0.15, 0.92);
         bonusPerte = reussie ? -0.015 : combo == Combinaison.kempa ? 0.10 : 0.04;
       }
@@ -827,7 +835,7 @@ class Match {
           mPerte -
           (A.maitriseAtt - 0.5) * 0.05 * A.poids +
           (D.maitriseDef - 0.5) * 0.04 * D.poids +
-          adequation * 0.015 +
+          adequation * 0.025 +
           (rythme == Rythme.rapide ? 0.025 : rythme == Rythme.lent ? -0.02 : 0) -
           ecart * 0.02;
       final pSept = 0.075 + (exclu != null ? 0.3 : 0);
@@ -868,6 +876,8 @@ class Match {
           if (st == Style.ailes && z == 'aile') p *= 1.6;
           final zm = mTir[z]!;
           final val = z == 'loin' ? j.tirLoin : z == 'pivot' ? j.tirPivot : j.tirAile;
+          // Le pivot ne reçoit des ballons que si ses arrières savent le trouver (et lui se démarquer).
+          if (z == 'pivot') p *= 0.6 + jeuPivot / 25;
           return p * (val * kA(j) / 12) * (1 + zm * 3) * (j == marque ? 0.6 : 1);
         });
         if (passes.last != tireur) passes.add(tireur);
@@ -888,12 +898,13 @@ class Match {
       };
       final valGb = (zone == 'loin' ? gb.gardien : gb.gardienFace) * kD(gb);
       var p = (butVide ? 0.9 : _base[zone]!) +
-          (placee ? modDef().$1[zone]! : 0) +
+          (placee ? modDef().$1[zone]! * 1.4 : 0) +
           (placee ? (A.maitriseAtt - 0.5) * 0.06 * A.poids - (D.maitriseDef - 0.5) * 0.06 * D.poids : 0) +
-          (valTir * kA(tireur) - valGb) * 0.013 +
-          (placee ? (moyA((j) => j.jeuPasse) - defZone(zone)) * 0.012 : 0) +
+          (valTir * kA(tireur) - valGb) * 0.016 +
+          (placee ? (moyA((j) => j.jeuPasse) - defZone(zone)) * 0.02 : 0) +
           ecart * 0.07 +
-          (placee ? -D.prepaDef * 0.02 - adequation * 0.04 : 0) +
+          (placee ? -D.prepaDef * 0.02 - adequation * 0.07 : 0) +
+          (zone == 'pivot' ? (jeuPivot - 10) * 0.006 : 0) +
           (ecart > 0 ? A.prepaNum * 0.03 : ecart < 0 ? -D.prepaNum * 0.03 : 0) +
           ((ia == 0) == domicileA ? bonusDomicile : 0) +
           (marque != null && tireur != marque ? 0.015 : 0) +
@@ -1008,7 +1019,7 @@ class Match {
     final sur = passeur == null ? '' : ', passe de ${passeur.court}';
     // Le commentaire suit la combinaison montrée par l'animation : réussie, elle finit par son tir prévu ;
     // lue par la défense, le dernier porteur force son tir.
-    final masc = const {Combinaison.croiseOppose, Combinaison.croisePivot, Combinaison.ecran, Combinaison.decalage, Combinaison.duel, Combinaison.kempa};
+    final masc = const {Combinaison.croiseOppose, Combinaison.croisePivot, Combinaison.ecran, Combinaison.decalage, Combinaison.duel, Combinaison.kempa, Combinaison.yago};
     final bienJoue = '${infoCombinaison[combo]!.$1} bien joué${masc.contains(combo) ? '' : 'e'}';
     final lue = enc != null && !reussie && type == TypeAttaque.placee
         ? const {
@@ -1016,6 +1027,7 @@ class Match {
             Combinaison.rentreeAig: 'la rentrée de l\'ailier', Combinaison.rentreeAid: 'la rentrée de l\'ailier',
             Combinaison.rentreeDemi: 'la rentrée du demi-centre', Combinaison.decalage: 'le décalage', Combinaison.duel: 'le duel',
             Combinaison.kempa: 'la kempa',
+            Combinaison.espagnole: 'l\'espagnole', Combinaison.yago: 'le yago',
           }[combo]
         : null;
     final passif = issue == Issue.perte && type == TypeAttaque.placee && rythme == Rythme.lent && r.nextDouble() < 0.35;
@@ -1116,12 +1128,10 @@ class Match {
     final poids = t.combinaisons.isNotEmpty
         ? t.combinaisons
         : {
-            for (final c in Combinaison.values)
+            for (final c in combinaisonsJouables)
               c: c == Combinaison.libre
                   ? 6.0
-                  : c == Combinaison.kempa
-                      ? 0.3
-                      : c == Combinaison.decalage && ecart > 0 ? 4.0 : _face[c]![D.tactique.defense.index] >= 0 ? 1.5 : 0.6
+                  : c == Combinaison.decalage && ecart > 0 ? 4.0 : _face[c]![D.tactique.defense.index] >= 0 ? 1.5 : 0.6
           };
     final total = poids.values.fold(0.0, (s, x) => s + x);
     if (total <= 0) return Combinaison.libre;
@@ -1175,6 +1185,18 @@ class Match {
         if (l.isEmpty) return null;
         final x = l.reduce((a, b) => a.v(Attr.feinte) >= b.v(Attr.feinte) ? a : b);
         return Enclenchement([if (dc != null && dc != x) dc, x], {x: (0.8, 'loin'), if (piv != null) piv: (0.2, 'pivot')}, {...place});
+      case Combinaison.espagnole:
+        // Le demi-centre part balle en main vers l'aile sans pivot, l'ailier coupe dans son dos.
+        if (dc == null || ailO == null) return null;
+        return Enclenchement([if (arrP != null) arrP, dc],
+            {ailO: (0.65, 'pivot'), dc: (0.2, 'loin'), if (arrO != null) arrO: (0.15, 'loin')},
+            {...place, dc: (9.0, v(15.0)), ailO: (6.8, v(13.2))});
+      case Combinaison.yago:
+        // Le pivot monte croiser avec le demi-centre et bloque le central : le demi-centre déborde.
+        if (dc == null || piv == null) return null;
+        return Enclenchement([if (arrP != null) arrP, dc],
+            {dc: (0.6, 'pivot'), piv: (0.25, 'pivot'), if (arrO != null) arrO: (0.15, 'loin')},
+            {piv: (7.6, v(10.5)), dc: (6.8, v(11.8))});
       case Combinaison.kempa:
         if (ailO == null || arrO == null) return null;
         return Enclenchement([if (dc != null) dc, arrO], {ailO: (1.0, 'aile')}, {...place, ailO: (4.0, v(16.5))});
