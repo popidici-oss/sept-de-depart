@@ -127,7 +127,9 @@ void main() {
           await t.ensureVisible(find.descendant(of: find.byType(DemiTerrains), matching: find.textContaining('Centre')).first);
           await t.pump();
           await t.tap(find.descendant(of: find.byType(DemiTerrains), matching: find.textContaining('Centre')).first);
+          await t.pump();
           await t.pump(const Duration(milliseconds: 600));
+          await t.pump();
           await photo('choix-defenseur');
           await t.ensureVisible(find.textContaining('Faire entrer').first);
           await t.pump();
