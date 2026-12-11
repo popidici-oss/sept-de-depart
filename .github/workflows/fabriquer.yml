@@ -1,4 +1,4 @@
-name: Fabriquer le jeu (Linux et Android)
+name: Fabriquer le jeu (Android)
 on:
   workflow_dispatch:
     inputs:
@@ -12,13 +12,10 @@ on:
 permissions:
   contents: write
 jobs:
-  linux:
-    # Ubuntu 22.04 et une compilation pour processeurs anciens (sans AVX2) :
-    # le PC de l'utilisateur doit pouvoir lancer le jeu.
-    runs-on: ubuntu-22.04
-    env:
-      CFLAGS: -march=x86-64 -mtune=generic
-      CXXFLAGS: -march=x86-64 -mtune=generic
+  # Les tests tournent ici, sur GitHub, et pas sur le PC de l'utilisateur (calculs lourds).
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -26,14 +23,14 @@ jobs:
           flutter-version: "3.50.0"
           channel: stable
           cache: true
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev
-      - run: flutter build linux --release --dart-define=CODE_VERSION=${{ github.run_number }}
-      - run: cd build/linux/x64/release && tar czf ../../../../sept-de-depart-linux.tar.gz bundle
+      - run: mkdir -p captures && CAPTURES=$PWD/captures flutter test
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: sept-de-depart-linux
-          path: sept-de-depart-linux.tar.gz
+          name: captures-ecrans
+          path: captures
   android:
+    needs: [tests]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -63,7 +60,7 @@ jobs:
           path: sept-de-depart.apk
   publier:
     if: ${{ inputs.publier }}
-    needs: [linux, android]
+    needs: [android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -74,4 +71,4 @@ jobs:
           gh release create "v${{ github.run_number }}" -R "${{ github.repository }}" \
             --title "Sept de départ — version ${{ github.run_number }}" \
             --notes "${{ inputs.notes }}" \
-            sept-de-depart-android/sept-de-depart.apk sept-de-depart-linux/sept-de-depart-linux.tar.gz
+            sept-de-depart-android/sept-de-depart.apk

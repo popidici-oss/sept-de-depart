@@ -7,6 +7,7 @@ import '../modele/monde.dart';
 import '../modele/transferts.dart';
 import '../modele/vie.dart';
 import '../modele/carriere.dart';
+import '../modele/jeunes.dart' show renvoyerEnJeunes;
 import '../orientation.dart';
 import 'commun.dart';
 import 'edition.dart';
@@ -420,6 +421,20 @@ class _FicheJoueurState extends State<FicheJoueur> {
           }),
           child: Text(j.reserve ? 'Rappeler en équipe première' : 'Envoyer en réserve'),
         ),
+        if (j.age < 18)
+          OutlinedButton(
+            onPressed: () async {
+              if (!await confirmer(context, 'Renvoyer ${j.complet} en -18 ans ?',
+                  'Il quitte le groupe seniors et rejoue avec les -18 ans. Tu pourras le faire remonter plus tard.', 'Renvoyer')) {
+                return;
+              }
+              final refus = renvoyerEnJeunes(m, j);
+              if (!mounted) return;
+              if (refus != null) return information(context, 'Impossible', refus);
+              Navigator.pop(context);
+            },
+            child: const Text('Renvoyer en -18 ans'),
+          ),
         if (j.age <= 23) OutlinedButton(onPressed: _preter, child: const Text('Prêter pour la saison')),
         TextButton(
           onPressed: () async {

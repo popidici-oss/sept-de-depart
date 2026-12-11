@@ -120,6 +120,26 @@ String? faireMonter(Monde m, Joueur j) {
   return null;
 }
 
+// Retour d'un moins de 18 ans dans sa catégorie (il quitte l'équipe première et la réserve).
+// Rend un refus, ou null.
+String? renvoyerEnJeunes(Monde m, Joueur j) {
+  if (j.age >= 18) return '${j.complet} a ${j.age} ans : il est trop âgé pour les -18 ans.';
+  final eff = m.effectifDe(m.moi);
+  if (!eff.remove(j)) return null;
+  final c = m.monClub;
+  c.titulaires.remove(j.id);
+  c.postesTitulaires.remove(j.id);
+  c.rotations.removeWhere((_, id) => id == j.id);
+  c.partage.removeWhere((_, v) => v.$1 == j.id);
+  c.tireurs7.removeWhere((x) => x.$1 == j.id);
+  c.gardiens7.removeWhere((x) => x.$1 == j.id);
+  if (c.capitaine == j.id) c.capitaine = null;
+  j.reserve = false;
+  m.jeunes18.add(j);
+  m.message('Retour en -18 ans', '${j.complet} (${j.age} ans) retourne jouer avec les -18 ans.');
+  return null;
+}
+
 void jeunesFinDeSaison(Monde m, Random r, List<String> lignes) {
   m.monteesJeunes = 0;
   m.recruesJeunes = 0;

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sept_de_depart/ecrans/demi_terrains.dart';
 import 'package:sept_de_depart/ecrans/bilan_histoire.dart';
 import 'package:sept_de_depart/ecrans/bureau.dart';
 import 'package:sept_de_depart/ecrans/ecran_match.dart';
@@ -112,13 +113,28 @@ void main() {
           await t.pump();
         }
         if (i == 2) {
+          // Les deux demi-terrains : on choisit qui défend à une place (panneau qui monte du bas).
           final page = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
-          await t.scrollUntilVisible(find.text('Laisser faire le staff'), 150, scrollable: page);
-          await t.ensureVisible(find.text('Laisser faire le staff'));
+          await t.scrollUntilVisible(find.byType(DemiTerrains), 150, scrollable: page);
+          await t.ensureVisible(find.byType(DemiTerrains));
           await t.pump();
-          if (Jeu.monde!.monClub.rotationsAuto) await t.tap(find.text('Laisser faire le staff'));
-          await t.pump(const Duration(milliseconds: 400));
+          await photo('terrains');
+          final bouclier = find.descendant(of: find.byType(SegmentedButton<bool>), matching: find.byIcon(Icons.shield));
+          if (bouclier.evaluate().isNotEmpty) {
+            await t.tap(bouclier);
+            await t.pump();
+          }
+          await t.ensureVisible(find.descendant(of: find.byType(DemiTerrains), matching: find.textContaining('Centre')).first);
+          await t.pump();
+          await t.tap(find.descendant(of: find.byType(DemiTerrains), matching: find.textContaining('Centre')).first);
+          await t.pump(const Duration(milliseconds: 600));
+          await photo('choix-defenseur');
+          await t.ensureVisible(find.textContaining('Faire entrer').first);
+          await t.pump();
+          await t.tap(find.textContaining('Faire entrer').first);
+          await t.pump(const Duration(milliseconds: 600));
           expect(Jeu.monde!.monClub.rotationsAuto, isFalse);
+          expect(Jeu.monde!.monClub.rotations, isNotEmpty);
           await photo('rotations');
         }
         if (i == 7) {

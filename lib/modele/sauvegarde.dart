@@ -45,7 +45,7 @@ Map<String, dynamic> versJson(Monde m) => {
       'coupe': m.coupe?.versJson(),
       'histo': m.historique,
       'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee, 'prepa': m.prepa, 'acs': m.amicalCetteSemaine,
-      'ret': true, 'eq22': true, 'trv': m.treve, 'stg': m.stageFait, 'cea': m.coupesEnAttente,
+      'ret': true, 'eq22': true, 'eq23': true, 'trv': m.treve, 'stg': m.stageFait, 'cea': m.coupesEnAttente,
       'dep': [for (final d in m.departs) d.versJson()], 'tdp': m.toursDeparts,
       'prets': [for (final p in m.prets) [p.$1, p.$2]], 'actu': m.actualites, 'oe': m.offresEmploi,
       'suivis': m.suivis.toList(),
@@ -171,6 +171,15 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
         'Pour découvrir des joueurs, envoie ton recruteur (onglet Recrutement).\n'
         'Tes -18 ans : onglet Effectif, bouton « -18 ».\n'
         'Combinaisons et exclusions : onglet Tactique.');
+  }
+  if (s['eq23'] == null) {
+    m.message('Les nouveautés de la version 23',
+        'Onglet Tactique : deux demi-terrains. En attaque, touche un poste pour choisir qui y joue ; en défense, touche une place '
+        'pour choisir qui y défend, ou fais entrer un défenseur du banc à la place d\'un attaquant.\n'
+        'Un arrière peut jouer à un autre poste de la base arrière sans travail : parfois aussi bien, parfois un peu moins bien.\n'
+        'Plus de pourcentage de maîtrise des systèmes : chaque défense et chaque attaque se jouent tout de suite.\n'
+        'Une combinaison réussie finit toujours par son tir (un décalage, à l\'aile) ; si la défense la lit, le commentaire le dit.\n'
+        'Effectif : bouton « Réserve » pour voir la réserve à part. Un moins de 18 ans peut être renvoyé en -18 ans depuis sa fiche.');
   }
   if (s['ret'] == null) {
     // Partie d'avant la version 19. Quoi qu'il arrive, la partie doit s'ouvrir.

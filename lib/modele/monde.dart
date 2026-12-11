@@ -55,8 +55,12 @@ class Club {
   // Rotations attaque / défense : poste -> id du joueur qui défend à la place de l'attaquant.
   final Map<Poste, int> rotations = {};
   bool rotationsAuto = true; // le staff décide
+  // Qui défend où : poste d'attaque -> place en défense de ce joueur (ou de celui qui défend à sa place).
+  // Vide : chacun à sa place habituelle (placeNaturelle).
+  final Map<Poste, PlaceDef> placesDef = {};
   bool suite7 = false; // compter seulement les échecs d'affilée
   List<int> titulaires = []; // ids choisis par l'entraîneur (sinon composition automatique)
+  final Map<int, Poste> postesTitulaires = {}; // id -> poste où il est titulaire, s'il n'y joue pas d'habitude
   int seancesSemaine = 3; // selon le niveau du club ; tenu à jour par Monde.indexer
   int cohesion = 70; // 0 à 100 : les recrues doivent s'intégrer
   int? prixPlace; // null = prix conseillé
@@ -98,6 +102,8 @@ class Club {
         if (seances.isNotEmpty) 'se': [for (final s in seances) s.index],
         if (programmes.isNotEmpty) 'pi': programmes.map((k, v) => MapEntry('$k', v.index)),
         if (!rotationsAuto) 'ro': rotations.map((k, v) => MapEntry('${k.index}', v)),
+        if (postesTitulaires.isNotEmpty) 'ptp': postesTitulaires.map((k, v) => MapEntry('$k', v.index)),
+        if (placesDef.isNotEmpty) 'pd': placesDef.map((k, v) => MapEntry('${k.index}', v.index)),
         'coh': cohesion, 'prix': prixPlace,
         'pt': partage.map((k, v) => MapEntry('${k.index}', [v.$1, v.$2])),
         'fp': formationPoste.map((k, v) => MapEntry('$k', v.index)),
@@ -128,6 +134,8 @@ class Club {
     suite7 = j['s7'] ?? false;
     rotationsAuto = j['ro'] == null;
     ((j['ro'] ?? {}) as Map).forEach((k, v) => rotations[Poste.values[int.parse(k)]] = v);
+    ((j['ptp'] ?? {}) as Map).forEach((k, v) => postesTitulaires[int.parse(k)] = Poste.values[v]);
+    ((j['pd'] ?? {}) as Map).forEach((k, v) => placesDef[Poste.values[int.parse(k)]] = PlaceDef.values[v]);
     titulaires = List<int>.from(j['tit']);
     cohesion = j['coh'] ?? 70;
     ((j['fp'] ?? {}) as Map).forEach((k, v) => formationPoste[int.parse(k)] = Poste.values[v]);

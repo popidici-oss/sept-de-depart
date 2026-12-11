@@ -89,6 +89,8 @@ const nomPoste = {
   Poste.def: 'Défenseur',
 };
 
+const baseArriere = {Poste.arg, Poste.dc, Poste.ard};
+
 const ordrePostes = [
   Poste.gb, Poste.aig, Poste.arg, Poste.dc, Poste.ard, Poste.aid, Poste.piv
 ];
@@ -455,12 +457,21 @@ class Joueur {
   int familiarite(Poste p) {
     if (p == poste) return 100;
     final appris = postesAppris[p];
-    if (appris != null) return appris;
+    if (appris != null) return max(appris, polyvalenceArriere(p) ?? 0);
     if (poste == Poste.def && p == Poste.piv) return 35;
-    if ((poste == Poste.arg && p == Poste.ard) || (poste == Poste.ard && p == Poste.arg)) return 40;
+    // Base arrière : un arrière passe à un autre poste de la base arrière sans travail. Selon le
+    // joueur, au même niveau, ou avec une petite décote (toujours la même pour lui).
+    final b = polyvalenceArriere(p);
+    if (b != null) return b;
     if ((poste == Poste.aig && p == Poste.aid) || (poste == Poste.aid && p == Poste.aig)) return 40;
-    if ((poste == Poste.dc && (p == Poste.arg || p == Poste.ard))) return 45;
     return 10;
+  }
+
+  // Habitude naturelle d'un autre poste de la base arrière (null hors base arrière).
+  int? polyvalenceArriere(Poste p) {
+    if (!baseArriere.contains(poste) || !baseArriere.contains(p) || p == poste) return null;
+    final h = ((id * 2654435761) ^ (p.index * 40503 + poste.index * 977)).abs() % 100;
+    return h < 40 ? 100 : 66 + h % 30; // 4 fois sur 10 aussi bon ; sinon de 3 à 8 % de moins
   }
 
   double get note => noteA(poste);

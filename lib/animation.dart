@@ -40,6 +40,9 @@ int sensAttaque(int equipe, int miTemps) => (equipe == 0) == (miTemps == 1) ? 1 
 
 P point(int d, double u, double v) => d == 1 ? P(longueur - u, v) : P(u, largeur - v);
 
+// Où se tient chaque attaquant : distance au but, position sur la largeur (0 à 20 m).
+const positionsAttaque = _attaque;
+
 const _attaque = {
   Poste.aig: (0.9, 1.3),
   Poste.arg: (9.6, 4.6),
@@ -56,22 +59,23 @@ double ligne6(double v, [double marge = 0.5]) {
   return dv >= r ? 0.4 : sqrt(r * r - dv * dv);
 }
 
-const _defense = {
+// Où se tient chaque place de la défense, selon le système (largeur, et distance au but pour les avancés).
+const defenseSchema = {
   Systeme.d60: [
-    (Poste.aid, 2.2, null), (Poste.ard, 5.4, null), (Poste.piv, 8.6, null),
-    (Poste.dc, 11.4, null), (Poste.arg, 14.6, null), (Poste.aig, 17.8, null),
+    (PlaceDef.extD, 2.2, null), (PlaceDef.deuxD, 5.4, null), (PlaceDef.centreD, 8.6, null),
+    (PlaceDef.centreG, 11.4, null), (PlaceDef.deuxG, 14.6, null), (PlaceDef.extG, 17.8, null),
   ],
   Systeme.d51: [
-    (Poste.aid, 2.2, null), (Poste.ard, 6.0, null), (Poste.piv, 10.0, null),
-    (Poste.arg, 14.0, null), (Poste.aig, 17.8, null), (Poste.dc, 10.0, 9.3),
+    (PlaceDef.extD, 2.2, null), (PlaceDef.deuxD, 6.0, null), (PlaceDef.centreD, 10.0, null),
+    (PlaceDef.deuxG, 14.0, null), (PlaceDef.extG, 17.8, null), (PlaceDef.centreG, 10.0, 9.3),
   ],
   Systeme.d321: [
-    (Poste.ard, 6.5, null), (Poste.piv, 10.0, null), (Poste.arg, 13.5, null),
-    (Poste.aid, 3.2, 8.2), (Poste.aig, 16.8, 8.2), (Poste.dc, 10.0, 10.8),
+    (PlaceDef.deuxD, 6.5, null), (PlaceDef.centreD, 10.0, null), (PlaceDef.deuxG, 13.5, null),
+    (PlaceDef.extD, 3.2, 8.2), (PlaceDef.extG, 16.8, 8.2), (PlaceDef.centreG, 10.0, 10.8),
   ],
   Systeme.d42: [
-    (Poste.aid, 2.2, null), (Poste.piv, 8.0, null), (Poste.dc, 12.0, null),
-    (Poste.aig, 17.8, null), (Poste.ard, 5.5, 9.0), (Poste.arg, 14.5, 9.0),
+    (PlaceDef.extD, 2.2, null), (PlaceDef.centreD, 8.0, null), (PlaceDef.centreG, 12.0, null),
+    (PlaceDef.extG, 17.8, null), (PlaceDef.deuxD, 5.5, 9.0), (PlaceDef.deuxG, 14.5, 9.0),
   ],
 };
 
@@ -263,11 +267,12 @@ class Lecteur {
     }
     final decal = (vBalle - 10) * 0.22;
     final defs = tD.where((j) => !absents.contains(j) && (postesD[j] ?? j.poste) != Poste.gb).toList();
-    final schema = _defense[campD.tactique.defense]!;
+    final schema = defenseSchema[campD.tactique.defense]!;
     if (defs.length == 6 && !jetFranc) {
+      final places = campD.placesDefenseurs(defs);
       final libres = [...defs];
-      for (final (poste, v0, u0) in schema) {
-        final j = libres.firstWhere((x) => (postesD[x] ?? x.poste) == poste, orElse: () => libres.first);
+      for (final (place, v0, u0) in schema) {
+        final j = libres.firstWhere((x) => places[x] == place, orElse: () => libres.first);
         libres.remove(j);
         final v = v0 + decal;
         res[j] = point(d, u0 ?? ligne6(v), v);

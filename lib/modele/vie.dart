@@ -35,14 +35,20 @@ List<Joueur> feuilleDe(Monde m, int c) {
     final j = eff.where((x) => x.id == id).firstOrNull;
     if (j != null && !choisis.contains(j)) choisis.add(j);
   }
-  for (final p in ordrePostes) {
-    final l = eff.where((j) => j.poste == p && !choisis.contains(j)).toList()
-      ..sort((a, b) => (b.note * b.condition).compareTo(a.note * a.condition));
-    choisis.addAll(l.take(max(0, 2 - choisis.where((j) => j.poste == p).length)));
+  // Un joueur par poste, puis le meilleur défenseur spécialiste (sinon, avec deux joueurs par poste,
+  // la feuille était pleine et il ne jouait jamais), puis un deuxième joueur par poste.
+  for (final n in [1, 2]) {
+    for (final p in ordrePostes) {
+      final l = eff.where((j) => j.poste == p && !choisis.contains(j)).toList()
+        ..sort((a, b) => (b.note * b.condition).compareTo(a.note * a.condition));
+      choisis.addAll(l.take(max(0, n - choisis.where((j) => j.poste == p).length)));
+    }
+    if (n == 1) {
+      final def = eff.where((j) => j.poste == Poste.def && !choisis.contains(j)).toList()
+        ..sort((a, b) => b.note.compareTo(a.note));
+      if (def.isNotEmpty && !choisis.any((j) => j.poste == Poste.def)) choisis.add(def.first);
+    }
   }
-  final def = eff.where((j) => j.poste == Poste.def && !choisis.contains(j)).toList()
-    ..sort((a, b) => b.note.compareTo(a.note));
-  if (def.isNotEmpty) choisis.add(def.first);
   final reste = eff.where((j) => !choisis.contains(j)).toList()
     ..sort((a, b) => b.note.compareTo(a.note));
   choisis.addAll(reste);
@@ -60,7 +66,8 @@ int couleurClub(Club c) => couleursClubs[c.graine % couleursClubs.length];
 void nommerTitulaire(Monde m, Joueur j) {
   final c = m.monClub;
   final ancien = campDe(m, m.moi).terrain[j.poste];
-  c.titulaires.removeWhere((id) => c.effectif!.any((x) => x.id == id && x.poste == j.poste));
+  c.titulaires.removeWhere((id) => c.effectif!.any((x) => x.id == id && (c.postesTitulaires[id] ?? x.poste) == j.poste));
+  c.postesTitulaires.remove(j.id);
   c.titulaires.add(j.id);
   final v = c.partage[j.poste];
   if (v != null && v.$1 == j.id) {
@@ -115,9 +122,10 @@ Camp campDe(Monde m, int c) {
   // Séances vidéo : un petit plus collectif en match.
   final video = min(2, club.seances.where((s) => s == Seance.video).length) * 0.04;
   final camp = Camp(club.nom, couleurClub(club), f, club.tactique.copie(),
-      titulaires: tit, cohesion: c == m.moi ? club.cohesion / 100 : 0.7,
-      maitriseDef: (club.autoDef[club.tactique.defense] ?? base) / 100 + video,
-      maitriseAtt: (club.autoAtt[club.tactique.style] ?? base) / 100 + video,
+      titulaires: tit, postesChoisis: c == m.moi ? club.postesTitulaires : const {}, cohesion: c == m.moi ? club.cohesion / 100 : 0.7,
+      // Plus de maîtrise des systèmes à travailler : la même, selon le niveau, pour toutes les équipes.
+      maitriseDef: base / 100 + video,
+      maitriseAtt: base / 100 + video,
       poids: poidsCollectif(niv),
       vivacite: niv <= 2 ? 1.1 : niv <= 5 ? 1.03 : 1.0);
   regler7m(camp, club);
@@ -127,6 +135,7 @@ Camp campDe(Monde m, int c) {
       final j = f.where((x) => x.id == id).firstOrNull;
       if (j != null && j.poste != Poste.gb) camp.enDefense[p] = j;
     });
+    camp.placesDef.addAll(club.placesDef);
   }
   club.partage.forEach((p, v) {
     final tit = camp.terrain[p];

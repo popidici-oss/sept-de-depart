@@ -191,6 +191,36 @@ const aideSysteme = {
   Systeme.d42: 'Coupe deux arrières adverses ; très exigeante physiquement, risquée au pivot.',
 };
 
+// Les six places de la défense, de gauche à droite (vues par les défenseurs). Leur nom change avec le système.
+enum PlaceDef { extG, deuxG, centreG, centreD, deuxD, extD }
+
+// La place où chaque attaquant défend d'habitude (ou celui qui le remplace en défense).
+const placeNaturelle = {
+  Poste.aig: PlaceDef.extG, Poste.arg: PlaceDef.deuxG, Poste.dc: PlaceDef.centreG,
+  Poste.piv: PlaceDef.centreD, Poste.ard: PlaceDef.deuxD, Poste.aid: PlaceDef.extD,
+};
+
+// Ce que surveille chaque place : 'aile', 'loin' (tirs des arrières) ou 'pivot'.
+const zonePlace = {
+  PlaceDef.extG: 'aile', PlaceDef.deuxG: 'loin', PlaceDef.centreG: 'pivot',
+  PlaceDef.centreD: 'pivot', PlaceDef.deuxD: 'loin', PlaceDef.extD: 'aile',
+};
+
+String nomPlace(PlaceDef p, Systeme s) => switch ((s, p)) {
+      (Systeme.d321, PlaceDef.extG) => 'Avancé gauche',
+      (Systeme.d321, PlaceDef.extD) => 'Avancé droit',
+      (Systeme.d321, PlaceDef.centreG) => 'Pointe (avancé central)',
+      (Systeme.d51, PlaceDef.centreG) => 'Avancé (le « 0 »)',
+      (Systeme.d42, PlaceDef.deuxG) => 'Avancé gauche',
+      (Systeme.d42, PlaceDef.deuxD) => 'Avancé droit',
+      (_, PlaceDef.extG) => 'Extérieur gauche (1)',
+      (_, PlaceDef.extD) => 'Extérieur droit (1)',
+      (_, PlaceDef.deuxG) => 'Demi gauche (2)',
+      (_, PlaceDef.deuxD) => 'Demi droit (2)',
+      (_, PlaceDef.centreG) => 'Central gauche (3)',
+      (_, PlaceDef.centreD) => 'Central droit (3)',
+    };
+
 enum Style { equilibre, loin, pivot, ailes }
 
 const nomStyle = {
@@ -225,7 +255,7 @@ enum Combinaison {
 const infoCombinaison = <Combinaison, (String, String)>{
   Combinaison.libre: ('Jeu libre', 'Circulation du ballon, sans enclenchement.'),
   Combinaison.croiseOppose: ('Croisé à l\'opposé du pivot', 'Le demi-centre croise avec l\'arrière du côté sans pivot, qui tire lancé. Bon contre une 6-0.'),
-  Combinaison.croisePivot: ('Croisé côté pivot', 'Même croisé du côté du pivot : tir ou passe au pivot. Bon contre les défenses étagées.'),
+  Combinaison.croisePivot: ('Croisé côté pivot', 'Même croisé du côté du pivot : il libère le pivot, qui reçoit et tire. Bon contre les défenses étagées.'),
   Combinaison.ecran: ('Écran du pivot', 'Le pivot bloque un défenseur pour libérer le tir de l\'arrière. Bon contre une 6-0.'),
   Combinaison.rentreeAig: ('Rentrée de l\'ailier gauche', 'Il vient en deuxième pivot. Bon contre une 5-1 ou une 3-2-1.'),
   Combinaison.rentreeAid: ('Rentrée de l\'ailier droit', 'Il vient en deuxième pivot. Bon contre une 5-1 ou une 3-2-1.'),
@@ -353,12 +383,12 @@ const attrsTheme = {
 const effetSeance = {
   Seance.equilibre: 'Tout progresse un peu.',
   Seance.recuperation: 'Peu de progrès, mais les joueurs récupèrent beaucoup mieux.',
-  Seance.tactique: 'Les systèmes choisis s\'apprennent plus vite.',
-  Seance.automatismesDef: 'Ton système de défense s\'apprend très vite.',
-  Seance.automatismesAtt: 'Ton style d\'attaque s\'apprend très vite.',
+  Seance.tactique: 'Le mental et la lecture du jeu.',
+  Seance.automatismesDef: 'Placement, interceptions et contres travaillés ensemble.',
+  Seance.automatismesAtt: 'Passes, vision du jeu et créativité.',
   Seance.video: 'Mieux préparés pour les matchs tant que la séance est au programme.',
   Seance.cohesion: 'Cohésion et moral en hausse, presque aucun progrès.',
-  Seance.opposition: 'Un peu de tout, les systèmes aussi. Fatigue un peu plus.',
+  Seance.opposition: 'Un peu de tout. Fatigue un peu plus.',
 };
 
 // Nombre de séances collectives par semaine.

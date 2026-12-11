@@ -51,14 +51,11 @@ List<(String, List<String>)> bilanMiSaison(Monde m) {
     if (eff.where((j) => j.poste == p).length < 2) conseils.add('Personne pour remplacer ton ${nomPoste[p]!.toLowerCase()} en cas de blessure.');
   }
   if (l.j > 0 && place((x) => -x.bc / x.j) > joues.length * 0.6) {
-    conseils.add('La défense encaisse trop : travaille les automatismes défensifs à l\'entraînement.');
+    conseils.add('La défense encaisse trop : vérifie qui défend où (Tactique) et travaille la défense à l\'entraînement.');
   }
   if (l.j > 0 && place((x) => x.bp / x.j) > joues.length * 0.6) {
     conseils.add('L\'attaque marque peu : ajoute du tir et des enclenchements à l\'entraînement.');
   }
-  final md = c.autoDef[c.tactique.defense] ?? 30, ma = c.autoAtt[c.tactique.style] ?? 30;
-  if (md < 50) conseils.add('Ta défense ${nomSysteme[c.tactique.defense]} n\'est maîtrisée qu\'à $md %.');
-  if (ma < 50) conseils.add('Ton style d\'attaque n\'est maîtrisé qu\'à $ma %.');
   final fatigues = eff.where((j) => j.disponible && j.forme < 65).toList();
   if (fatigues.length >= 3) conseils.add('${fatigues.length} joueurs sont fatigués : allège l\'entraînement ou fais tourner.');
   final tristes = eff.where((j) => j.moral < 40).toList();

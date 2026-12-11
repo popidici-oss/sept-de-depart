@@ -7,7 +7,8 @@ import 'modele/club.dart';
 export 'modele/joueur.dart';
 export 'modele/club.dart'
     show Systeme, nomSysteme, aideSysteme, Style, nomStyle, Rythme, nomRythme, Tactique, SeptSix, nomSeptSix,
-        Combinaison, infoCombinaison, PosteVide, nomPosteVide, Defense5, nomDefense5;
+        Combinaison, infoCombinaison, PosteVide, nomPosteVide, Defense5, nomDefense5,
+        PlaceDef, placeNaturelle, zonePlace, nomPlace;
 
 // Une équipe le jour du match.
 class Camp {
@@ -34,17 +35,25 @@ class Camp {
   final Set<Poste> imposes = {}; // changements imposés : le staff n'y touche plus
   // Rotations attaque / défense : des défenseurs entrent à chaque défense à la place d'attaquants.
   final Map<Poste, Joueur> enDefense = {}; // poste -> joueur qui défend à la place de l'attaquant
+  // Qui défend où : poste d'attaque -> place en défense (vide : la place habituelle).
+  final Map<Poste, PlaceDef> placesDef = {};
+  PlaceDef placeDe(Poste p) => placesDef[p] ?? placeNaturelle[p] ?? PlaceDef.centreD;
   Combinaison? annoncee; // combinaison demandée pour la prochaine attaque placée
   int jaunes = 0; // avertissements de l'équipe (3 au maximum)
   Camp(this.nom, this.couleur, this.feuille, this.tactique,
-      {List<Joueur>? titulaires, this.cohesion = 0.7, this.maitriseDef = 0.6,
+      {List<Joueur>? titulaires, Map<int, Poste> postesChoisis = const {}, this.cohesion = 0.7, this.maitriseDef = 0.6,
       this.maitriseAtt = 0.6, this.poids = 0.5, this.vivacite = 1.0}) {
     for (final j in feuille) {
       fatigue[j] = 0;
     }
+    // Les titulaires choisis, à leur poste ou à celui que l'entraîneur leur a donné ; le staff complète.
+    final choix = <Poste, Joueur>{};
+    for (final j in titulaires ?? const <Joueur>[]) {
+      final p = postesChoisis[j.id] ?? j.poste;
+      if (feuille.contains(j) && ordrePostes.contains(p) && !choix.containsKey(p)) choix[p] = j;
+    }
     for (final p in ordrePostes) {
-      final choisi = titulaires?.where((j) => j.poste == p && feuille.contains(j)).firstOrNull;
-      final j = choisi ?? meilleur(p, const {});
+      final j = choix[p] ?? meilleur(p, choix.values.toSet());
       if (j != null) terrain[p] = j;
     }
     final defs = feuille.where((j) => j.poste == Poste.def && !terrain.values.contains(j)).toList()
@@ -93,6 +102,22 @@ class Camp {
     });
     return l;
   }
+  // La place de chacun des défenseurs présents : celle du poste qu'il occupe ou qu'il remplace en défense.
+  Map<Joueur, PlaceDef> placesDefenseurs(List<Joueur> defs) {
+    final res = <Joueur, PlaceDef>{};
+    terrain.forEach((p, j) {
+      if (p == Poste.gb) return;
+      final s = enDefense[p];
+      final qui = s != null && defs.contains(s) ? s : j;
+      if (defs.contains(qui) && !res.containsKey(qui)) res[qui] = placeDe(p);
+    });
+    final libres = PlaceDef.values.where((x) => !res.values.contains(x)).toList();
+    for (final j in defs) {
+      if (!res.containsKey(j) && j != terrain[Poste.gb] && libres.isNotEmpty) res[j] = libres.removeAt(0);
+    }
+    return res;
+  }
+
   List<Joueur> get champ =>
       [for (final p in ordrePostes.skip(1)) if (terrain[p] != null) terrain[p]!];
 }
@@ -126,6 +151,8 @@ class Enclenchement {
   final Map<Joueur, (double, String)> cibles;
   final Map<Joueur, (double, double)> courses; // distance au but, position sur la largeur
   Enclenchement(this.passes, this.cibles, this.courses);
+  // Celui qui conclut quand la combinaison réussit : la combinaison finit toujours par son tir prévu.
+  Joueur get finisseur => cibles.entries.reduce((a, b) => a.value.$1 >= b.value.$1 ? a : b).key;
 }
 
 enum Issue { but, arret, aCote, contree, perte }
@@ -667,6 +694,18 @@ class Match {
         attaquants.fold(0.0, (s, j) => s + f(j) * kA(j)) / max(1, attaquants.length);
     double moyD(double Function(Joueur) f) =>
         defenseurs.fold(0.0, (s, j) => s + f(j) * kD(j)) / max(1, defenseurs.length);
+    // La défense face à un tir : ceux qui gardent la zone du tir comptent double.
+    double defZone(String z) {
+      final pl = D.placesDefenseurs(defenseurs);
+      var s = 0.0, t = 0.0;
+      for (final j in defenseurs) {
+        final zp = zonePlace[pl[j]];
+        final w = zp == z ? 2.0 : z == 'loin' && zp == 'pivot' ? 1.5 : 1.0;
+        s += j.defense * kD(j) * w;
+        t += w;
+      }
+      return t == 0 ? 0 : s / t;
+    }
 
     Joueur auHasard(List<Joueur> l, double Function(Joueur) poids) {
       final total = l.fold<double>(0, (s, j) => s + max(0.01, poids(j)));
@@ -803,8 +842,10 @@ class Match {
         issue = Issue.but;
       } else {
         final st = A.tactique.style;
-        tireur = auHasard(reussie ? enc!.cibles.keys.toList() : attaquants, (j) {
-          var p = reussie ? enc!.cibles[j]!.$1 : switch (pj(j)) {
+        // Combinaison réussie : le tir prévu (un décalage finit à l'aile). Lue par la défense : celui qui
+        // a le ballon à la fin de la combinaison doit forcer son tir.
+        tireur = enc != null ? (reussie ? enc.finisseur : enc.passes.last) : auHasard(attaquants, (j) {
+          var p = switch (pj(j)) {
             Poste.arg || Poste.ard => 0.19,
             Poste.dc => 0.15,
             Poste.piv => 0.18,
@@ -839,7 +880,7 @@ class Match {
           (placee ? modDef().$1[zone]! * (0.3 + 0.7 * D.maitriseDef) : 0) +
           (placee ? (A.maitriseAtt - 0.5) * 0.06 * A.poids - (D.maitriseDef - 0.5) * 0.06 * D.poids : 0) +
           (valTir * kA(tireur) - valGb) * 0.013 +
-          (placee ? (moyA((j) => j.jeuPasse) - moyD((j) => j.defense)) * 0.006 : 0) +
+          (placee ? (moyA((j) => j.jeuPasse) - defZone(zone)) * 0.006 : 0) +
           ecart * 0.07 +
           ((ia == 0) == domicileA ? bonusDomicile : 0) +
           (marque != null && tireur != marque ? 0.015 : 0) +
@@ -952,6 +993,18 @@ class Match {
     final tc = tireur.court;
     final m = minute(fin);
     final sur = passeur == null ? '' : ', passe de ${passeur.court}';
+    // Le commentaire suit la combinaison montrée par l'animation : réussie, elle finit par son tir prévu ;
+    // lue par la défense, le dernier porteur force son tir.
+    final masc = const {Combinaison.croiseOppose, Combinaison.croisePivot, Combinaison.ecran, Combinaison.decalage, Combinaison.duel, Combinaison.kempa};
+    final bienJoue = '${infoCombinaison[combo]!.$1} bien joué${masc.contains(combo) ? '' : 'e'}';
+    final lue = enc != null && !reussie && type == TypeAttaque.placee
+        ? const {
+            Combinaison.croiseOppose: 'le croisé', Combinaison.croisePivot: 'le croisé côté pivot', Combinaison.ecran: 'l\'écran',
+            Combinaison.rentreeAig: 'la rentrée de l\'ailier', Combinaison.rentreeAid: 'la rentrée de l\'ailier',
+            Combinaison.rentreeDemi: 'la rentrée du demi-centre', Combinaison.decalage: 'le décalage', Combinaison.duel: 'le duel',
+            Combinaison.kempa: 'la kempa',
+          }[combo]
+        : null;
     final passif = issue == Issue.perte && type == TypeAttaque.placee && rythme == Rythme.lent && r.nextDouble() < 0.35;
     final texte = passif
         ? '$m Jeu passif sifflé contre ${A.nom}'
@@ -964,10 +1017,10 @@ class Match {
       (TypeAttaque.septMetres, Issue.arret) => '$m Jet de 7 m de $tc arrêté par ${gb.court} !',
       (TypeAttaque.septMetres, _) => '$m Jet de 7 m de $tc sur le poteau',
       (TypeAttaque.contreAttaque, Issue.but) => '$m But en contre-attaque de $tc$sur',
-      (_, Issue.but) => '$m But de $tc (${abrPoste[pj(tireur)]})$sur${reussie ? '. ${infoCombinaison[combo]!.$1} bien joué${combo == Combinaison.croiseOppose || combo == Combinaison.croisePivot || combo == Combinaison.ecran || combo == Combinaison.decalage || combo == Combinaison.duel || combo == Combinaison.kempa ? '' : 'e'} !' : ''}',
-      (_, Issue.arret) => '$m Arrêt de ${gb.court} devant $tc',
-      (_, Issue.aCote) => '$m Tir de $tc à côté',
-      (_, Issue.contree) => '$m Tir de $tc contré par ${defenseur!.court}',
+      (_, Issue.but) => '$m But de $tc (${abrPoste[pj(tireur)]})$sur${reussie ? '. $bienJoue !' : lue != null ? ', malgré la défense qui avait lu $lue' : ''}',
+      (_, Issue.arret) => reussie ? '$m $bienJoue, mais ${gb.court} arrête le tir de $tc' : '$m ${lue != null ? '${D.nom} a lu $lue : $tc force et ' : 'Arrêt de '}${lue != null ? '${gb.court} arrête' : '${gb.court} devant $tc'}',
+      (_, Issue.aCote) => reussie ? '$m $bienJoue, mais $tc tire à côté' : lue != null ? '$m ${D.nom} a lu $lue : $tc force, à côté' : '$m Tir de $tc à côté',
+      (_, Issue.contree) => lue != null ? '$m ${D.nom} a lu $lue : tir forcé de $tc, contré par ${defenseur!.court}' : '$m Tir de $tc contré par ${defenseur!.court}',
       (_, Issue.perte) => '$m Ballon perdu par $tc, récupéré par ${defenseur!.court}',
     };
 
@@ -1084,7 +1137,7 @@ class Match {
             {...place, dc: (9.2, v(14)), arrO: (8.6, v(10.5))});
       case Combinaison.croisePivot:
         if (dc == null || arrP == null || piv == null) return null;
-        return Enclenchement([dc, arrP], {piv: (0.4, 'pivot'), arrP: (0.45, 'loin'), dc: (0.15, 'loin')},
+        return Enclenchement([dc, arrP], {piv: (0.6, 'pivot'), arrP: (0.3, 'loin'), dc: (0.1, 'loin')},
             {...place, dc: (9.2, v(6)), arrP: (8.6, v(9.5))});
       case Combinaison.ecran:
         if (arrP == null || piv == null) return null;
@@ -1093,12 +1146,12 @@ class Match {
       case Combinaison.rentreeAig || Combinaison.rentreeAid:
         if (ailO == null || arrO == null) return null;
         return Enclenchement([arrO, if (dc != null) dc],
-            {ailO: (0.3, 'pivot'), if (piv != null) piv: (0.25, 'pivot'), arrO: (0.25, 'loin'), if (arrP != null) arrP: (0.2, 'loin')},
+            {ailO: (0.35, 'pivot'), if (piv != null) piv: (0.25, 'pivot'), arrO: (0.25, 'loin'), if (arrP != null) arrP: (0.15, 'loin')},
             {...place, ailO: (6.4, v(12.5))});
       case Combinaison.rentreeDemi:
         if (dc == null || arrO == null) return null;
         return Enclenchement([dc, arrO],
-            {dc: (0.25, 'pivot'), if (piv != null) piv: (0.25, 'pivot'), arrO: (0.3, 'loin'), if (arrP != null) arrP: (0.2, 'loin')},
+            {dc: (0.35, 'pivot'), if (piv != null) piv: (0.25, 'pivot'), arrO: (0.25, 'loin'), if (arrP != null) arrP: (0.15, 'loin')},
             {...place, dc: (6.4, v(12))});
       case Combinaison.decalage:
         if (ailO == null || arrO == null) return null;

@@ -23,6 +23,7 @@ import '../orientation.dart';
 import '../theme.dart';
 import 'calendrier.dart';
 import 'combinaisons.dart';
+import 'demi_terrains.dart';
 import 'bilan_histoire.dart';
 import 'commun.dart';
 import 'entrainement.dart';
@@ -58,6 +59,7 @@ class _BureauState extends State<Bureau> {
   int onglet = 0;
   bool occupe = false;
   final _triEffectif = TriTableau();
+  bool _vueReserve = false; // l'onglet Effectif montre la réserve
   bool _vueStats = false; // effectif : statistiques au lieu de la vue générale
   Monde get m => Jeu.monde!;
   Club get c => m.monClub;
@@ -875,7 +877,10 @@ class _BureauState extends State<Bureau> {
   }
 
   Widget _effectif() {
-    final eff = [...m.effectifDe(m.moi)]
+    // L'équipe première, ou la réserve : un joueur envoyé en réserve quitte la liste de l'équipe première.
+    final nbReserve = m.effectifDe(m.moi).where((j) => j.reserve).length;
+    if (nbReserve == 0) _vueReserve = false;
+    final eff = [...m.effectifDe(m.moi).where((j) => j.reserve == _vueReserve)]
       ..sort((a, b) => a.poste.index != b.poste.index ? a.poste.index.compareTo(b.poste.index) : b.note.compareTo(a.note));
     final camp = campDe(m, m.moi);
     final tit = camp.terrain.values.toSet();
@@ -896,9 +901,16 @@ class _BureauState extends State<Bureau> {
             icon: Icon(_vueStats ? Icons.groups : Icons.bar_chart, size: 18),
             label: Text(_vueStats ? 'Général' : 'Stats'),
           ),
+          const SizedBox(width: 6),
+          if (nbReserve > 0 || _vueReserve)
+            OutlinedButton(
+              onPressed: () => setState(() => _vueReserve = !_vueReserve),
+              style: _vueReserve ? OutlinedButton.styleFrom(backgroundColor: Colors.white12) : null,
+              child: Text(_vueReserve ? 'Équipe 1' : 'Réserve ($nbReserve)'),
+            ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text('${pluriel(eff.length, 'joueur')} · ${euros(masseSalariale(c))} / mois',
+            child: Text('${_vueReserve ? 'Réserve : ' : ''}${pluriel(eff.length, 'joueur')} · ${euros(masseSalariale(c))} / mois',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70)),
           ),
           OutlinedButton(
@@ -970,13 +982,8 @@ class _BureauState extends State<Bureau> {
       carte([
         titre(context, 'Consignes de jeu'),
         choix('Défense', t.defense, nomSysteme, (v) => t.defense = v,
-            '${aideSysteme[t.defense]}\nMaîtrise par ton équipe : ${c.autoDef[t.defense] ?? 30} %'),
-        choix('Attaque', t.style, nomStyle, (v) => t.style = v, 'Maîtrise par ton équipe : ${c.autoAtt[t.style] ?? 30} %'),
-        Text(
-            'Un système mal maîtrisé perd beaucoup de son efficacité, surtout en amateur : travaille-le à '
-            'l\'entraînement (thème « Tactique et mental ») et en match. Les systèmes délaissés s\'oublient peu à peu.',
-            style: const TextStyle(fontSize: 12, color: Colors.white60)),
-        const SizedBox(height: 8),
+            aideSysteme[t.defense]),
+        choix('Attaque', t.style, nomStyle, (v) => t.style = v),
         choix('Rythme', t.rythme, nomRythme, (v) => t.rythme = v),
         choix('Jouer à 7 contre 6 (sans gardien)', t.septSix, nomSeptSix, (v) => t.septSix = v,
             'Un joueur de champ remplace le gardien en attaque : plus de solutions, mais le but est vide si on perd le ballon.'),
@@ -1006,28 +1013,40 @@ class _BureauState extends State<Bureau> {
         }),
       ]),
       carte([
-        titre(context, 'Le sept de départ'),
-        const Text('Laisse « Automatique » pour que le staff aligne les joueurs les plus en forme.',
+        titre(context, 'Le sept de départ et qui défend où'),
+        const Text('Touche un poste ou une place pour choisir le joueur. Un arrière peut jouer à un autre poste de la base arrière '
+            'sans travail (parfois aussi bien, parfois un peu moins bien : « habitude »). En défense, un joueur du banc '
+            'peut entrer à la place d\'un attaquant (rond orange) : ils s\'échangent à chaque changement de possession, '
+            'sauf sur contre-attaque. Liseré jaune : choisi par toi.',
             style: TextStyle(fontSize: 12, color: Colors.white60)),
-        for (final p in ordrePostes)
-          ligneReglage(context, nomPoste[p]!, [
-            Expanded(
-              child: DropdownButton<int?>(
-                isExpanded: true,
-                value: c.titulaires.where((id) => eff.any((j) => j.id == id && j.poste == p)).firstOrNull,
-                items: [
-                  DropdownMenuItem(value: null, child: Text('Automatique (${camp.terrain[p]?.complet ?? '—'})')),
-                  for (final j in eff.where((j) => j.poste == p && j.disponible))
-                    DropdownMenuItem(value: j.id, child: Text('${j.complet} (${texteEtoiles(etoilesNiveau(j.note))}, forme ${j.forme} %)')),
-                ],
-                onChanged: (id) => setState(() {
-                  c.titulaires.removeWhere((x) => eff.any((j) => j.id == x && j.poste == p));
-                  if (id != null) c.titulaires.add(id);
-                  sauver();
-                }),
-              ),
+        const SizedBox(height: 6),
+        DemiTerrains(m, camp, () => setState(() => sauver())),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => setState(() {
+                c.titulaires.clear();
+                c.postesTitulaires.clear();
+                sauver();
+              }),
+              child: const Text('Attaque : le staff choisit'),
             ),
-          ]),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton(
+              onPressed: c.rotationsAuto
+                  ? null
+                  : () => setState(() {
+                        c.rotationsAuto = true;
+                        c.rotations.clear();
+                        c.placesDef.clear();
+                        sauver();
+                      }),
+              child: Text(c.rotationsAuto ? 'Défense : le staff décide' : 'Défense : rendre au staff'),
+            ),
+          ),
+        ]),
       ]),
       carte([
         titre(context, 'Temps de jeu partagé'),
@@ -1043,7 +1062,7 @@ class _BureauState extends State<Bureau> {
                 value: c.partage[p] != null && eff.any((j) => j.id == c.partage[p]!.$1) ? c.partage[p]!.$1 : null,
                 items: [
                   const DropdownMenuItem(value: null, child: Text('Automatique (selon la fatigue)')),
-                  for (final j in eff.where((j) => j.disponible && j != camp.terrain[p]))
+                  for (final j in eff.where((j) => j.disponible && !j.reserve && j != camp.terrain[p]))
                     DropdownMenuItem(value: j.id, child: Text('Relais : ${j.complet} (${abrPoste[j.poste]})')),
                 ],
                 onChanged: (id) => setState(() {
@@ -1068,54 +1087,6 @@ class _BureauState extends State<Bureau> {
               ),
             ],
           ]),
-      ]),
-      carte([
-        titre(context, 'Rotations attaque / défense'),
-        const Text('Un joueur attaque, un autre défend à sa place : ils s\'échangent à chaque changement de possession. '
-            'Sur une contre-attaque, pas le temps de changer : ceux qui sont sur le terrain y restent.',
-            style: TextStyle(fontSize: 12, color: Colors.white60)),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: const Text('Laisser faire le staff'),
-          subtitle: Text(
-              camp.enDefense.isEmpty
-                  ? 'Aucune rotation en ce moment.'
-                  : 'En ce moment : ${camp.enDefense.entries.map((e) => '${e.value.court} défend pour ${camp.terrain[e.key]?.court ?? '—'}').join(', ')}.',
-              style: const TextStyle(fontSize: 12)),
-          value: c.rotationsAuto,
-          onChanged: (v) => setState(() {
-            c.rotationsAuto = v;
-            // On part de ce que faisait le staff.
-            if (!v && c.rotations.isEmpty) c.rotations.addAll(camp.enDefense.map((p, j) => MapEntry(p, j.id)));
-            sauver();
-          }),
-        ),
-        if (!c.rotationsAuto)
-          for (final p in ordrePostes.skip(1))
-            ligneReglage(context, '${abrPoste[p]} : ${camp.terrain[p]?.court ?? '—'}', [
-              Expanded(
-                child: DropdownButton<int?>(
-                  key: ValueKey('rotation-${p.name}'),
-                  isExpanded: true,
-                  value: eff.any((j) => j.id == c.rotations[p] && j.poste != Poste.gb) ? c.rotations[p] : null,
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('Il défend lui-même')),
-                    for (final j in eff.where((j) => j.id == c.rotations[p] || (j.poste != Poste.gb && j.disponible && !camp.terrain.values.contains(j))).toList()
-                      ..sort((a, b) => b.noteA(Poste.def).compareTo(a.noteA(Poste.def))))
-                      DropdownMenuItem(
-                          value: j.id,
-                          child: Text('Défend : ${j.court} (${abrPoste[j.poste]}, ${texteEtoiles(etoilesNiveau(j.noteA(Poste.def)))})',
-                              overflow: TextOverflow.ellipsis)),
-                  ],
-                  onChanged: (id) => setState(() {
-                    c.rotations.removeWhere((q, x) => x == id || q == p);
-                    if (id != null) c.rotations[p] = id;
-                    sauver();
-                  }),
-                ),
-              ),
-            ]),
       ]),
       carte([
         titre(context, 'Rôles'),
