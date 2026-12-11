@@ -1,0 +1,32 @@
+name: Mesurer l'équilibre du jeu
+# Calculs lourds faits ici, pas sur le PC de l'utilisateur. Sur des parties générées (jamais sa sauvegarde).
+on:
+  workflow_dispatch:
+    inputs:
+      matchs:
+        description: "Matchs par réglage"
+        default: "300"
+permissions:
+  contents: read
+jobs:
+  mesurer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        niveau: [3, 6, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Effet des choix (niveau ${{ matrix.niveau }})
+        run: dart run tool/essai_influence.dart niveau:${{ matrix.niveau }} ${{ inputs.matchs }} | tee resultat.txt
+      - run: |
+          echo "### Niveau ${{ matrix.niveau }}" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat resultat.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY

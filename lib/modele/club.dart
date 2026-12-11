@@ -221,6 +221,38 @@ String nomPlace(PlaceDef p, Systeme s) => switch ((s, p)) {
       (_, PlaceDef.centreD) => 'Central droit (3)',
     };
 
+// Les places avancées de chaque système (les autres sont sur la ligne des 6 m).
+bool estAvance(PlaceDef p, Systeme s) => switch (s) {
+      Systeme.d60 => false,
+      Systeme.d51 => p == PlaceDef.centreG,
+      Systeme.d321 => p == PlaceDef.extG || p == PlaceDef.extD || p == PlaceDef.centreG,
+      Systeme.d42 => p == PlaceDef.deuxG || p == PlaceDef.deuxD,
+    };
+
+// Ce que demande chaque place de la défense (qualités et leur poids).
+Map<Attr, double> qualitesPlace(PlaceDef p, Systeme s) => estAvance(p, s)
+    ? const {Attr.interception: 3, Attr.vitesse: 2, Attr.def1c1: 2, Attr.endurance: 1, Attr.combativite: 1}
+    : switch (p) {
+        PlaceDef.extG || PlaceDef.extD => const {Attr.vitesse: 3, Attr.interception: 2, Attr.def1c1: 2, Attr.placement: 1},
+        PlaceDef.deuxG || PlaceDef.deuxD => const {Attr.def1c1: 3, Attr.contre: 2, Attr.force: 2, Attr.placement: 1},
+        _ => const {Attr.force: 3, Attr.contre: 3, Attr.placement: 2, Attr.detente: 1},
+      };
+
+// Ce que vaut un joueur à une place de la défense (même échelle que ses qualités, sur 20).
+// Les centraux profitent de leur taille, les avancés souffrent d'un joueur lourd.
+double valeurDefense(Joueur j, PlaceDef p, Systeme s) {
+  var t = 0.0, n = 0.0;
+  qualitesPlace(p, s).forEach((a, w) {
+    t += j.v(a) * w;
+    n += w;
+  });
+  var v = t / n;
+  final avance = estAvance(p, s);
+  if (!avance && (p == PlaceDef.centreG || p == PlaceDef.centreD)) v += ((j.taille - 188) / 6).clamp(-1.5, 1.5);
+  if (avance) v -= ((j.poids - 95) / 10).clamp(0, 1.5);
+  return v;
+}
+
 enum Style { equilibre, loin, pivot, ailes }
 
 const nomStyle = {
@@ -339,7 +371,7 @@ const nomTheme = <Seance, String>{
   Seance.tir: 'Tir',
   Seance.defense: 'Défense',
   Seance.gardiens: 'Gardiens',
-  Seance.tactique: 'Tactique et mental',
+  Seance.tactique: 'Supériorité et infériorité numériques',
   Seance.recuperation: 'Récupération',
   Seance.endurance: 'Endurance (course, fractionné)',
   Seance.musculation: 'Musculation',
@@ -348,8 +380,8 @@ const nomTheme = <Seance, String>{
   Seance.contreAttaque: 'Montée de balle et contre-attaque',
   Seance.septMetres: 'Jets de 7 m',
   Seance.gestes: 'Gestes techniques',
-  Seance.automatismesDef: 'Automatismes défensifs',
-  Seance.automatismesAtt: 'Enclenchements d\'attaque',
+  Seance.automatismesDef: 'Mise en place défensive',
+  Seance.automatismesAtt: 'Répétition des combinaisons',
   Seance.video: 'Vidéo : étude de l\'adversaire',
   Seance.cohesion: 'Sortie d\'équipe',
   Seance.opposition: 'Match d\'entraînement',
@@ -383,9 +415,9 @@ const attrsTheme = {
 const effetSeance = {
   Seance.equilibre: 'Tout progresse un peu.',
   Seance.recuperation: 'Peu de progrès, mais les joueurs récupèrent beaucoup mieux.',
-  Seance.tactique: 'Le mental et la lecture du jeu.',
-  Seance.automatismesDef: 'Placement, interceptions et contres travaillés ensemble.',
-  Seance.automatismesAtt: 'Passes, vision du jeu et créativité.',
+  Seance.tactique: 'Jouer à 6 contre 5 et à 5 contre 6 : mieux armés pendant les exclusions, tant que la séance est au programme.',
+  Seance.automatismesDef: 'Chacun connaît sa place et ses glissements : la défense encaisse moins, tant que la séance est au programme.',
+  Seance.automatismesAtt: 'Les combinaisons de ton répertoire réussissent plus souvent, tant que la séance est au programme.',
   Seance.video: 'Mieux préparés pour les matchs tant que la séance est au programme.',
   Seance.cohesion: 'Cohésion et moral en hausse, presque aucun progrès.',
   Seance.opposition: 'Un peu de tout. Fatigue un peu plus.',

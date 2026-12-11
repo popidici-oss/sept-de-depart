@@ -129,6 +129,14 @@ Camp campDe(Monde m, int c) {
       poids: poidsCollectif(niv),
       vivacite: niv <= 2 ? 1.1 : niv <= 5 ? 1.03 : 1.0);
   regler7m(camp, club);
+  // Séances de préparation au programme de la semaine (les clubs de l'ordinateur : une demi en moyenne).
+  if (c == m.moi) {
+    double n(Seance x) => club.seances.isEmpty ? (club.theme == x ? 1.0 : 0.0) : min(2, club.seances.where((s) => s == x).length).toDouble();
+    camp
+      ..prepaDef = n(Seance.automatismesDef)
+      ..prepaComb = n(Seance.automatismesAtt)
+      ..prepaNum = n(Seance.tactique);
+  }
   if (!club.rotationsAuto) {
     camp.enDefense.clear();
     club.rotations.forEach((p, id) {
@@ -178,6 +186,7 @@ void enregistrerMatch(Monde m, Match match, Random r) {
       j.detail.ajouter(detailDuMatch(match, j));
       final perte = (s.minutes / 60) * (22 - j.v(Attr.endurance) * 0.5);
       j.forme = max(20, j.forme - perte.round());
+      progresEnMatch(j, s.minutes);
     }
   }
   memoriserMatch(m, match);
@@ -229,6 +238,29 @@ void blesser(Joueur j, Club? club, Random r, Monde m, {bool? serieuse}) {
         'Indisponible environ ${j.blessure!.semaines} semaine${j.blessure!.semaines > 1 ? 's' : ''}.'
         '${rechute && deja > 0 ? ' Encore ${zonesCorps[zone] == 'épaule' || zonesCorps[zone] == 'main' || zonesCorps[zone] == 'cheville' || zonesCorps[zone] == 'cuisse' ? 'la' : 'le'} ${zonesCorps[zone]} : le médecin parle d\'une fragilité qui s\'installe.' : ''}');
   }
+}
+
+// ------------------------------------------------------------------ progrès en match
+
+// Jouer en équipe première fait progresser un jeune bien plus vite que l'entraînement seul : un match
+// complet vaut à peu près une semaine d'entraînement de plus, sur les qualités de son poste.
+// Rien pour la réserve ni pour les -18 ans (ils ne jouent pas les matchs de l'équipe première).
+void progresEnMatch(Joueur j, double minutes) {
+  if (j.age > 23 || minutes <= 0) return;
+  final reste = ((j.potentiel - j.note) / 1.5).clamp(0.0, 1.0);
+  if (reste <= 0) return;
+  final f = (j.age <= 19 ? 1.0 : j.age <= 21 ? 0.75 : 0.4) * min(1.0, minutes / 50) * reste * (j.apprentissage / 12) * j.infoP.progression;
+  final w = poidsPoste(j.poste);
+  final total = w.values.fold(0.0, (a, b) => a + b);
+  w.forEach((a, x) {
+    final i = a.index;
+    j.progresFins[i] += 0.09 * f * x / total * w.length;
+    while (j.progresFins[i] >= 1 && j.a[i] < 20) {
+      j.a[i]++;
+      j.progresFins[i] -= 1;
+    }
+    j.progresFins[i] = j.progresFins[i].clamp(-1.0, 1.0);
+  });
 }
 
 // ------------------------------------------------------------------ entraînement

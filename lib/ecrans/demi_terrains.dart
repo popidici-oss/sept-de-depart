@@ -196,20 +196,20 @@ class _DemiTerrainsState extends State<DemiTerrains> {
     final banc = [
       for (final j in _dispos)
         if (j.poste != Poste.gb && !camp.terrain.values.contains(j) && j != spe) j
-    ]..sort((a, b) => b.defense.compareTo(a.defense));
+    ]..sort((a, b) => valeurDefense(b, pl, sys).compareTo(valeurDefense(a, pl, sys)));
     final autres = [for (final q in ordrePostes.skip(1)) if (q != p && camp.terrain[q] != null) q];
     final meilleur = banc.firstOrNull;
     final choix = await _liste(context, '${nomPlace(pl, sys)} : qui défend ici ?', [
       if (spe != null && att != null)
-        _Choix(att, '${att.complet} défend lui-même', 'Plus de rotation : ${spe.court} reste sur le banc', -1, note: att.defense),
+        _Choix(att, '${att.complet} défend lui-même', 'Plus de rotation : ${spe.court} reste sur le banc', -1, note: valeurDefense(att, pl, sys)),
       for (final j in banc)
         _Choix(j, 'Faire entrer ${j.complet}', '${abrPoste[j.poste]}${att == null ? '' : ' · remplace ${att.court} à chaque défense'}', j.id,
-            note: j.defense, conseille: j == meilleur && j.defense > (spe ?? att)!.defense),
+            note: valeurDefense(j, pl, sys), conseille: j == meilleur && valeurDefense(j, pl, sys) > valeurDefense((spe ?? att)!, pl, sys)),
       for (final q in autres)
         _Choix(_specialiste(q) ?? camp.terrain[q]!, (_specialiste(q) ?? camp.terrain[q]!).complet,
             'Échange : il défend en ce moment en ${_court(nomPlace(_placeActuelle(q), sys)).toLowerCase()}', -10 - q.index,
-            note: (_specialiste(q) ?? camp.terrain[q]!).defense),
-    ], legende: 'Étoiles : qualités de défenseur.');
+            note: valeurDefense(_specialiste(q) ?? camp.terrain[q]!, pl, sys)),
+    ], legende: 'Étoiles : ce que vaut le joueur à cette place (vitesse et interceptions aux extérieurs, duels et contres aux demis, force, contres et taille au centre, vitesse et interceptions pour un avancé).');
     if (choix == null) return;
     _manuel();
     if (choix == -1) {

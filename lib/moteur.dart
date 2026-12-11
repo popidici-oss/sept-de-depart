@@ -8,7 +8,7 @@ export 'modele/joueur.dart';
 export 'modele/club.dart'
     show Systeme, nomSysteme, aideSysteme, Style, nomStyle, Rythme, nomRythme, Tactique, SeptSix, nomSeptSix,
         Combinaison, infoCombinaison, PosteVide, nomPosteVide, Defense5, nomDefense5,
-        PlaceDef, placeNaturelle, zonePlace, nomPlace;
+        PlaceDef, placeNaturelle, zonePlace, nomPlace, valeurDefense, estAvance;
 
 // Une équipe le jour du match.
 class Camp {
@@ -40,6 +40,9 @@ class Camp {
   PlaceDef placeDe(Poste p) => placesDef[p] ?? placeNaturelle[p] ?? PlaceDef.centreD;
   Combinaison? annoncee; // combinaison demandée pour la prochaine attaque placée
   int jaunes = 0; // avertissements de l'équipe (3 au maximum)
+  // Préparation de la semaine (nombre de séances au programme, 0 à 2) : mise en place défensive,
+  // répétition des combinaisons, travail des supériorités et infériorités numériques.
+  double prepaDef = 0.5, prepaComb = 0.5, prepaNum = 0.5;
   Camp(this.nom, this.couleur, this.feuille, this.tactique,
       {List<Joueur>? titulaires, Map<int, Poste> postesChoisis = const {}, this.cohesion = 0.7, this.maitriseDef = 0.6,
       this.maitriseAtt = 0.6, this.poids = 0.5, this.vivacite = 1.0}) {
@@ -529,7 +532,7 @@ class Match {
 
   double _k(Joueur j, int camp) {
     final fat = (eq(camp).fatigue[j] ?? 0) / 100;
-    var k = j.condition * (touches.contains(j) ? 0.85 : 1) * (1 - fat * 0.25) * (_humeur[j] ?? 1) * (0.96 + 0.06 * eq(camp).cohesion);
+    var k = j.condition * (touches.contains(j) ? 0.85 : 1) * (1 - fat * 0.4) * (_humeur[j] ?? 1) * (0.96 + 0.06 * eq(camp).cohesion);
     if (_t > 2700 && (scoreA - scoreB).abs() <= 2) k *= 1 + j.infoP.pression;
     return k;
   }
@@ -591,7 +594,9 @@ class Match {
     for (final j in c.feuille) {
       final f = c.fatigue[j] ?? 0;
       if (enJeu.contains(j) && !absents.contains(j)) {
-        final e = j.poste == Poste.gb ? 0.35 : 1.6 - j.v(Attr.endurance) / 20;
+        // Les défenses avancées (3-2-1, 4-2) usent plus vite ceux qui défendent.
+        final usante = defend && (c.tactique.defense == Systeme.d321 || c.tactique.defense == Systeme.d42) ? 1.15 : 1.0;
+        final e = j.poste == Poste.gb ? 0.35 : (1.6 - j.v(Attr.endurance) / 20) * usante;
         c.fatigue[j] = min(100, f + duree / 60 * 2.2 * e * rythme);
         stats[j]!.minutes += duree / 60;
       } else {
@@ -695,17 +700,22 @@ class Match {
     double moyD(double Function(Joueur) f) =>
         defenseurs.fold(0.0, (s, j) => s + f(j) * kD(j)) / max(1, defenseurs.length);
     // La défense face à un tir : ceux qui gardent la zone du tir comptent double.
+    // Chacun vaut ce que vaut un joueur à sa place dans ce système (qualités, taille, poids).
+    final placesD = D.placesDefenseurs(defenseurs);
+    double vaut(Joueur j) => valeurDefense(j, placesD[j] ?? PlaceDef.centreD, D.tactique.defense);
     double defZone(String z) {
-      final pl = D.placesDefenseurs(defenseurs);
       var s = 0.0, t = 0.0;
       for (final j in defenseurs) {
-        final zp = zonePlace[pl[j]];
+        final zp = zonePlace[placesD[j]];
         final w = zp == z ? 2.0 : z == 'loin' && zp == 'pivot' ? 1.5 : 1.0;
-        s += j.defense * kD(j) * w;
+        s += vaut(j) * kD(j) * w;
         t += w;
       }
       return t == 0 ? 0 : s / t;
     }
+
+    // Le système convient-il aux défenseurs ? Positif : leurs qualités collent à leurs places.
+    final adequation = defenseurs.isEmpty ? 0.0 : defenseurs.fold(0.0, (s, j) => s + vaut(j) - j.defense) / defenseurs.length;
 
     Joueur auHasard(List<Joueur> l, double Function(Joueur) poids) {
       final total = l.fold<double>(0, (s, j) => s + max(0.01, poids(j)));
@@ -805,7 +815,7 @@ class Match {
         final jeu = meneurs.fold(0.0, (s, j) => s + (combo == Combinaison.duel ? j.v(Attr.feinte) : j.jeuPasse) * kA(j)) / meneurs.length;
         final lecture = moyD((j) => (combo == Combinaison.duel ? j.v(Attr.def1c1) : j.v(Attr.placement)).toDouble());
         final deja = _dernieres[ia].where((c) => c == combo).length;
-        final pr = 0.62 + (jeu - lecture) * 0.025 + (A.maitriseAtt - 0.6) * 0.4 - max(0, deja - 2) * 0.07 - (combo == Combinaison.kempa ? 0.12 : 0);
+        final pr = 0.62 + A.prepaComb * 0.07 + (jeu - lecture) * 0.025 + (A.maitriseAtt - 0.6) * 0.4 - max(0, deja - 2) * 0.07 - (combo == Combinaison.kempa ? 0.12 : 0);
         reussie = r.nextDouble() < pr.clamp(0.15, 0.92);
         bonusPerte = reussie ? -0.015 : combo == Combinaison.kempa ? 0.10 : 0.04;
       }
@@ -814,9 +824,10 @@ class Match {
       final pPerte = 0.10 + bonusPerte +
           (moyD((j) => j.v(Attr.interception) * 0.5 + j.defense * 0.5) - moyA((j) => j.jeuPasse)) *
               0.008 +
-          mPerte * (0.3 + 0.7 * D.maitriseDef) -
+          mPerte -
           (A.maitriseAtt - 0.5) * 0.05 * A.poids +
           (D.maitriseDef - 0.5) * 0.04 * D.poids +
+          adequation * 0.015 +
           (rythme == Rythme.rapide ? 0.025 : rythme == Rythme.lent ? -0.02 : 0) -
           ecart * 0.02;
       final pSept = 0.075 + (exclu != null ? 0.3 : 0);
@@ -877,11 +888,13 @@ class Match {
       };
       final valGb = (zone == 'loin' ? gb.gardien : gb.gardienFace) * kD(gb);
       var p = (butVide ? 0.9 : _base[zone]!) +
-          (placee ? modDef().$1[zone]! * (0.3 + 0.7 * D.maitriseDef) : 0) +
+          (placee ? modDef().$1[zone]! : 0) +
           (placee ? (A.maitriseAtt - 0.5) * 0.06 * A.poids - (D.maitriseDef - 0.5) * 0.06 * D.poids : 0) +
           (valTir * kA(tireur) - valGb) * 0.013 +
-          (placee ? (moyA((j) => j.jeuPasse) - defZone(zone)) * 0.006 : 0) +
+          (placee ? (moyA((j) => j.jeuPasse) - defZone(zone)) * 0.012 : 0) +
           ecart * 0.07 +
+          (placee ? -D.prepaDef * 0.02 - adequation * 0.04 : 0) +
+          (ecart > 0 ? A.prepaNum * 0.03 : ecart < 0 ? -D.prepaNum * 0.03 : 0) +
           ((ia == 0) == domicileA ? bonusDomicile : 0) +
           (marque != null && tireur != marque ? 0.015 : 0) +
           (placee && enc != null ? (reussie ? 0.05 + _face[combo]![D.tactique.defense.index] * 1.5 : -0.04) + equilibre[combo]! : 0);

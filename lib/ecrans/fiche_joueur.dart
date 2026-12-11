@@ -375,6 +375,12 @@ class _FicheJoueurState extends State<FicheJoueur> {
       _discussion(),
       if (j.reserve) const Text('Il joue avec la réserve : il n\'est pas retenu pour les matchs de l\'équipe première.',
           style: TextStyle(color: Colors.amber)),
+      if (j.age <= 23 && j.potentiel > j.note + 0.5)
+        Text(
+            j.reserve
+                ? 'Jeune : en réserve, il ne progresse qu\'à l\'entraînement. En équipe première, chaque match le ferait progresser plus vite.'
+                : 'Jeune : chaque match joué en équipe première le fait progresser plus vite${j.age <= 19 ? ' (beaucoup, à son âge)' : ''}.',
+            style: const TextStyle(fontSize: 12, color: Colors.lightGreenAccent)),
       if (j.aVendre) const Text('Sur la liste des transferts : les clubs intéressés feront des offres.',
           style: TextStyle(color: Colors.amber)),
       if (j.age <= 21)
