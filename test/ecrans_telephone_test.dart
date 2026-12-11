@@ -27,6 +27,10 @@ import 'package:sept_de_depart/theme.dart';
 void main() {
   final dossier = Platform.environment['CAPTURES'];
   setUpAll(() async {
+    // Comme sur un téléphone : un dossier où le jeu peut enregistrer la partie pendant l'essai.
+    final dossier = Directory.systemTemp.createTempSync('sept-essai');
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (appel) async => dossier.path);
     final racine = Platform.environment['FLUTTER_ROOT'];
     for (final (famille, fichier) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
       final f = File('$racine/bin/cache/artifacts/material_fonts/$fichier');
