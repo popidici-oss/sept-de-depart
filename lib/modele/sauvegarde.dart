@@ -44,7 +44,7 @@ Map<String, dynamic> versJson(Monde m) => {
       'offres': [for (final o in m.offres) o.versJson()],
       'coupe': m.coupe?.versJson(),
       'histo': m.historique,
-      'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee, 'prepa': m.prepa, 'acs': m.amicalCetteSemaine,
+      'repc': m.reputationCoach, 'ami': m.amicaux, 'ral': m.rallongeDemandee, 'prepa': m.prepa, 'acs': m.amicalCetteSemaine, 'edi': m.modeEdition,
       'ret': true, 'eq22': true, 'eq23': true, 'trv': m.treve, 'stg': m.stageFait, 'cea': m.coupesEnAttente,
       'dep': [for (final d in m.departs) d.versJson()], 'tdp': m.toursDeparts,
       'prets': [for (final p in m.prets) [p.$1, p.$2]], 'actu': m.actualites, 'oe': m.offresEmploi,
@@ -117,6 +117,7 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
   m.amicaux = s['ami'] ?? 0;
   m.prepa = s['prepa'] ?? 0;
   m.amicalCetteSemaine = s['acs'] ?? false;
+  m.modeEdition = s['edi'] ?? false;
   m.treve = s['trv'] ?? 0;
   m.stageFait = s['stg'] ?? false;
   m.coupesEnAttente = s['cea'] ?? false;
@@ -182,7 +183,8 @@ Monde depuisJson(Map<String, dynamic> fixe, Map<String, dynamic> s) {
         'combinaisons, supériorité et infériorité numériques) : leur effet dure tant qu\'elles sont au programme.\n'
         'Nouvelle qualité « Jeu avec le pivot ». Nouvelles combinaisons : l\'espagnole et le yago (la kempa disparaît).\n'
         'Un arrière peut jouer à un autre poste de la base arrière sans travail. Un jeune qui joue en équipe première progresse plus vite.\n'
-        'Effectif : bouton « Réserve ». Un moins de 18 ans peut être renvoyé en -18 ans depuis sa fiche.');
+        'Effectif : bouton « Réserve ». Un moins de 18 ans peut être renvoyé en -18 ans depuis sa fiche.\n'
+        'Mode édition : à activer dans l\'onglet Club. Les crayons (joueurs, nom des clubs) n\'apparaissent qu\'en mode édition.');
   }
   if (s['ret'] == null) {
     // Partie d'avant la version 19. Quoi qu'il arrive, la partie doit s'ouvrir.

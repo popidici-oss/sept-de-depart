@@ -9,6 +9,7 @@ import 'package:sept_de_depart/modele/club.dart';
 import 'package:sept_de_depart/modele/creation.dart';
 import 'package:sept_de_depart/modele/jeunes.dart';
 import 'package:sept_de_depart/modele/monde.dart';
+import 'package:sept_de_depart/modele/sauvegarde.dart';
 import 'package:sept_de_depart/modele/vie.dart';
 import 'package:sept_de_depart/moteur.dart';
 
@@ -144,5 +145,18 @@ void main() {
     vieux.reserve = true;
     expect(feuilleDe(m, m.moi), isNot(contains(vieux)));
     vieux.reserve = false;
+  });
+
+  test('Mode édition et nom de club gardés dans la sauvegarde', () {
+    expect(m.modeEdition, isFalse);
+    m.modeEdition = true;
+    final autre = m.clubs.firstWhere((x) => x.idx != m.moi);
+    final ancien = autre.nom;
+    autre.nom = 'Les Lions du Pilat';
+    final m2 = depuisJson(fixe, jsonDecode(jsonEncode(versJsonComplet(m))) as Map<String, dynamic>);
+    expect(m2.modeEdition, isTrue);
+    expect(m2.clubs[autre.idx].nom, 'Les Lions du Pilat');
+    autre.nom = ancien;
+    m.modeEdition = false;
   });
 }

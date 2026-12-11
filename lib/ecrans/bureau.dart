@@ -922,7 +922,7 @@ class _BureauState extends State<Bureau> {
           const SizedBox(width: 6),
           OutlinedButton(onPressed: () => ouvrirClub(context, m.moi), child: const Text('-18')),
           const SizedBox(width: 6),
-          OutlinedButton(onPressed: _ajouterCopain, child: Text(bc.maxWidth > 560 ? 'Ajouter un joueur' : 'Ajouter')),
+          if (m.modeEdition) OutlinedButton(onPressed: _ajouterCopain, child: Text(bc.maxWidth > 560 ? 'Ajouter un joueur' : 'Ajouter')),
         ]),
         if (_vueStats)
           Expanded(child: TableauStats([for (final j in eff) LigneStats.saison(j)], saison: true, toucher: _fiche))
@@ -1202,6 +1202,22 @@ class _BureauState extends State<Bureau> {
           label: const Text('Histoire du club : records, gloires, palmarès'),
         ),
       ),
+      carte([
+        titre(context, 'Mode édition'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Activer le mode édition'),
+          subtitle: const Text('Un crayon apparaît sur la fiche des joueurs (nom, poste, qualités) et des clubs (nom), '
+              'et l\'Effectif propose « Ajouter un joueur ». Désactivé : rien ne peut être modifié par erreur.',
+              style: TextStyle(fontSize: 12)),
+          value: m.modeEdition,
+          onChanged: (v) => setState(() {
+            m.modeEdition = v;
+            sauver();
+          }),
+        ),
+      ]),
       carte([
         titre(context, 'Finances'),
         Text('Trésorerie : ${euros(c.solde)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),

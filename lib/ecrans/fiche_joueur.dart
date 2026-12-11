@@ -44,7 +44,7 @@ class _FicheJoueurState extends State<FicheJoueur> {
             : Text('${j.complet} — ${nomPoste[j.poste]}'),
         actions: [
           const BoutonRotation(),
-          if (!widget.consultation) IconButton(
+          if (!widget.consultation && m.modeEdition) IconButton(
             tooltip: 'Mode édition',
             icon: const Icon(Icons.edit),
             onPressed: () async {

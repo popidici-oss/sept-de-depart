@@ -24,6 +24,27 @@ class _FicheClubState extends State<FicheClub> {
   final _tri = TriTableau();
   Monde get m => Jeu.monde!;
 
+  // Mode édition : changer le nom d'un club (le sien ou un autre). Le nom est gardé dans la sauvegarde.
+  Future<void> _renommer(Club c) async {
+    final champ = TextEditingController(text: c.nom);
+    final nom = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nom du club'),
+        content: TextField(controller: champ, autofocus: true, maxLength: 60, textCapitalization: TextCapitalization.words),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, champ.text.trim()), child: const Text('Renommer')),
+        ],
+      ),
+    );
+    champ.dispose();
+    if (nom == null || nom.isEmpty || nom == c.nom) return;
+    setState(() => c.nom = nom);
+    Jeu.change.value++;
+    await Jeu.sauver();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = m.clubs[widget.club];
@@ -69,7 +90,11 @@ class _FicheClubState extends State<FicheClub> {
           const SizedBox(width: 10),
           Flexible(child: Text(c.nom, overflow: TextOverflow.ellipsis)),
         ]),
-        actions: const [BoutonRotation()],
+        actions: [
+          if (m.modeEdition)
+            IconButton(tooltip: 'Renommer le club (mode édition)', icon: const Icon(Icons.edit), onPressed: () => _renommer(c)),
+          const BoutonRotation(),
+        ],
       ),
       body: SafeArea(
         child: LayoutBuilder(builder: (context, bc) {

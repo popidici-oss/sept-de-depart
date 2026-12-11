@@ -214,6 +214,7 @@ class Monde {
   int amicaux = 0; // matchs amicaux joués cette avant-saison
   int prepa = 4; // semaines de préparation restantes avant la reprise du championnat
   bool amicalCetteSemaine = false;
+  bool modeEdition = false; // crayons pour modifier joueurs et clubs (réglage du Club)
   int treve = 0; // semaines de trêve à passer avant la prochaine journée
   bool coupesEnAttente = false; // mon match de coupe de la semaine reste à jouer
   final List<Depart> departs = []; // joueurs qui pensent partir
